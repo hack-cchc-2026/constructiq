@@ -28,6 +28,7 @@ from constructiq.domain.models import (
 from constructiq.planning.compiled import (
     CAct,
     CMode,
+    CUsage,
     CompiledProblem,
     min_we_for_calendar_end,
     min_ws_for_calendar_start,
@@ -43,6 +44,7 @@ class Placement:
     ce: int
     ws: int | None = None
     we: int | None = None
+    resume_w: int | None = None  # reanudacion del trabajo restante (actividades iniciadas)
 
 
 @dataclass
@@ -258,6 +260,23 @@ class SerialScheduler:
     def _place_fixed(self, a: CAct, profiles, reservoirs) -> Placement:
         f = a.fixed
         m = a.modes[f.mode_k]
+        if a.labor and not f.completed and f.resumable:
+            # trabajo restante como bloque que puede reanudarse despues del corte
+            usages = []
+            for u in m.usages:
+                lo, hi = max(u.offset, f.done_h), u.offset + u.dur
+                if hi > lo:
+                    usages.append(CUsage(u.r, u.qty, lo - f.done_h, hi - lo))
+            rest = CMode(m.k, m.id, f.rem, usages, [], 0, None, [])
+            r = self._earliest_labor(a, rest, f.res_from_w, profiles, reservoirs) if not self.ignore_resources \
+                else f.res_from_w
+            if not self.ignore_resources:
+                for u in usages:
+                    profiles[u.r].reserve(r + u.offset, r + u.offset + u.dur, u.qty)
+            if not self.ignore_materials:
+                for mk, q in m.mats:
+                    reservoirs[mk].consume(f.ws, q)
+            return Placement(f.mode_k, f.cs, self.cal.T_end(r + f.rem), f.ws, r + f.rem, r)
         if a.labor and not f.completed and not self.ignore_resources:
             # recursos desde el corte hasta el termino, solo usos que caen en lo restante
             for u in m.usages:
@@ -269,7 +288,7 @@ class SerialScheduler:
         if a.labor and not self.ignore_materials:
             for mk, q in m.mats:
                 reservoirs[mk].consume(f.ws, q)
-        return Placement(f.mode_k, f.cs, f.ce, f.ws, f.we)
+        return Placement(f.mode_k, f.cs, f.ce, f.ws, f.we, f.res_from_w if not f.completed else None)
 
     def _mode_candidates(self, a: CAct, pl: dict[int, Placement]) -> list[CMode]:
         if a.modes[0].coupled is not None:
@@ -486,7 +505,8 @@ def to_schedule(cp: CompiledProblem, res: HeuristicResult, method: str) -> Sched
     for i, p in sorted(res.placements.items()):
         a = cp.acts[i]
         acts.append(ScheduledActivity(activity_id=a.id, mode_id=a.modes[p.mode_k].id,
-                                      start_h=p.cs, end_h=p.ce, fixed=a.fixed is not None))
+                                      start_h=p.cs, end_h=p.ce, fixed=a.fixed is not None,
+                                      resume_h=cp.cal.T_start(p.resume_w) if p.resume_w is not None else None))
     return Schedule(project_id=cp.project.id, project_version=cp.project.version, method=method,
                     activities=acts, extra_units={cp.res[r].id: u for r, u in res.extra_units.items() if u},
                     makespan_h=res.makespan, cost_clp=res.cost,

@@ -167,8 +167,13 @@ def verify_schedule(project: Project, schedule: Schedule, reference: Schedule | 
         if a.status == ActivityStatus.IN_PROGRESS:
             rem = max(0, math.ceil((1 - a.progress) * d - 1e-9))
             remaining[aid] = rem
-            got = clock.count(max(s.start_h, cut), s.end_h)
-            if rem > 0 and got != rem:
+            anchor = s.resume_h if s.resume_h is not None else max(s.start_h, cut)
+            if anchor < cut:
+                V.append(Violation(code="STARTS_BEFORE_CUT", activity_id=aid, message="reanudacion antes del corte"))
+            if s.resume_h is not None and not a.interruptible and clock.count(cut, anchor) > 0:
+                V.append(Violation(code="INDIVISIBLE", activity_id=aid, message="actividad no interrumpible pausada"))
+            got = clock.count(anchor, s.end_h)
+            if rem > 0 and (got != rem or not clock.working(s.end_h - 1)):
                 V.append(Violation(code="DURATION", activity_id=aid, message=f"restante {got} != {rem}"))
             continue
         if not clock.working(s.start_h):
@@ -223,7 +228,8 @@ def verify_schedule(project: Project, schedule: Schedule, reference: Schedule | 
         if mode is None or a.time_basis != TimeBasis.LABOR or a.status == ActivityStatus.COMPLETED:
             continue
         if a.status == ActivityStatus.IN_PROGRESS:
-            hours = clock.working_hours(max(s.start_h, cut), s.end_h)
+            anchor = s.resume_h if s.resume_h is not None else max(s.start_h, cut)
+            hours = clock.working_hours(anchor, s.end_h)
             first_k = mode.duration_h - remaining.get(aid, len(hours))
         else:
             hours = clock.working_hours(s.start_h, s.end_h)

@@ -115,6 +115,7 @@ class _Model:
         self.H_c, self.H_w = self._horizon()
         n = len(cp.acts)
         self.ws, self.we, self.cs, self.ce, self.x = [None] * n, [None] * n, [None] * n, [None] * n, [None] * n
+        self.resume: dict[int, object] = {}
         res_intervals = {r.idx: ([], []) for r in cp.res}
         reservoir = {mt.idx: ([], [], []) for mt in cp.mats}
         cost_terms = []
@@ -138,15 +139,25 @@ class _Model:
             if a.labor:
                 if f is not None:
                     ws = m.new_constant(f.ws)
-                    we = m.new_constant(f.we)
                     cs = m.new_constant(f.cs)
-                    ce = m.new_constant(f.ce)
+                    if f.resumable:
+                        rsm = m.new_int_var(f.res_from_w, self.H_w, f"resume_{i}")
+                        self.resume[i] = rsm
+                        we = m.new_int_var(f.res_from_w + f.rem, self.H_w + f.rem, f"we_{i}")
+                        m.add(we == rsm + f.rem)
+                        ce, _ = self._cal_from_w(we, f"e{i}", end=True)
+                    else:
+                        rsm = f.res_from_w
+                        if not f.completed:
+                            self.resume[i] = m.new_constant(f.res_from_w)
+                        we = m.new_constant(f.we)
+                        ce = m.new_constant(f.ce)
                     if not f.completed:
                         md = a.modes[f.mode_k]
                         for u in md.usages:
                             lo, hi = max(u.offset, f.done_h), u.offset + u.dur
                             if hi > lo:
-                                s0 = f.res_from_w + (lo - f.done_h)
+                                s0 = rsm + (lo - f.done_h)
                                 iv = m.new_fixed_size_interval_var(s0, hi - lo, f"fx_{i}_{u.r}_{u.offset}")
                                 res_intervals[u.r][0].append(iv)
                                 res_intervals[u.r][1].append(u.qty)
@@ -209,7 +220,7 @@ class _Model:
         # precedencias
         for e in cp.edges:
             ai, aj = cp.acts[e.i], cp.acts[e.j]
-            if ai.fixed is not None and aj.fixed is not None:
+            if ai.fixed is not None and aj.fixed is not None and not (ai.fixed.resumable or aj.fixed.resumable):
                 continue
             if e.mode_lags:
                 lag = sum(e.lag_for(k) * self.x[e.i][k] for k in range(len(ai.modes)))
@@ -302,6 +313,8 @@ class _Model:
         for i, p in h.placements.items():
             a = self.cp.acts[i]
             if a.fixed is not None:
+                if i in self.resume and a.fixed.resumable and p.resume_w is not None:
+                    m.add_hint(self.resume[i], p.resume_w)
                 continue
             if a.labor:
                 m.add_hint(self.ws[i], p.ws)
@@ -387,6 +400,7 @@ def _extract(model: _Model, solver) -> dict:
         i = a.idx
         k = next(k for k, x in enumerate(model.x[i]) if solver.value(x) == 1)
         vals["acts"][i] = {"k": k, "cs": int(solver.value(model.cs[i])), "ce": int(solver.value(model.ce[i])),
+                           "resume": int(solver.value(model.resume[i])) if i in model.resume else None,
                            "ws": int(solver.value(model.ws[i])) if a.labor else None,
                            "we": int(solver.value(model.we[i])) if a.labor else None}
     return vals
@@ -397,6 +411,8 @@ def _hint_from_values(model: _Model, v: dict):
     for i, d in v["acts"].items():
         a = model.cp.acts[i]
         if a.fixed is not None:
+            if i in model.resume and a.fixed.resumable:
+                m.add_hint(model.resume[i], d["resume"])
             continue
         if a.labor:
             m.add_hint(model.ws[i], d["ws"])
@@ -415,7 +431,8 @@ def _to_schedule(cp, model, v, status, lb, elapsed, cfg) -> Schedule:
     for i, d in sorted(v["acts"].items()):
         a = cp.acts[i]
         acts.append(ScheduledActivity(activity_id=a.id, mode_id=a.modes[d["k"]].id, start_h=d["cs"],
-                                      end_h=d["ce"], fixed=a.fixed is not None))
+                                      end_h=d["ce"], fixed=a.fixed is not None,
+                                      resume_h=cp.cal.T_start(d["resume"]) if d.get("resume") is not None else None))
     mk = max(d["ce"] for d in v["acts"].values())
     gap = (mk - lb) / mk if mk > 0 and lb is not None else None
     sched = Schedule(project_id=cp.project.id, project_version=cp.project.version, method="CP-SAT",

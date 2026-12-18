@@ -170,3 +170,29 @@ def test_freeze_progress_states(small_building):
     from constructiq.verification.independent_validator import verify_schedule
     rep = verify_schedule(f, s.model_copy(update={"activities": [a.model_copy(update={"fixed": True}) for a in s.activities]}))
     assert rep.passed, rep.violations[:3]
+
+
+def test_crew_absence_pauses_in_progress_activity(small_building):
+    """Ausencia parcial de cuadrilla durante una actividad iniciada: se pausa y se reanuda."""
+    from constructiq.domain.models import Unavailability
+    from constructiq.planning.compiled import compile_project
+    from constructiq.planning.heuristic import best_of, run_portfolio, to_schedule
+    from constructiq.planning.replanning import optimize_scenario
+    from constructiq.verification.independent_validator import verify_schedule
+    cp = compile_project(small_building)
+    s = to_schedule(cp, best_of(run_portfolio(cp, n_orders=2)), "h")
+    enf = s.by_id()["P01-M2-ENF"]
+    cut = enf.start_h + 2  # iniciada, 2 h productivas ejecutadas
+    f = freeze_progress(small_building, s, cut)
+    assert f.activity("P01-M2-ENF").status == ActivityStatus.IN_PROGRESS
+    f.resource("enf").unavailability.append(Unavailability(start_h=cut, end_h=cut + 24, units=1))
+    r = optimize_scenario(f, s, FAST)
+    assert r.schedule is not None and r.report.passed
+    a = r.schedule.by_id()["P01-M2-ENF"]
+    assert a.start_h == enf.start_h and a.resume_h >= cut + 24
+    # mutacion: reanudar durante la ausencia debe ser detectado
+    bad = r.schedule.model_copy(update={"activities": [
+        x.model_copy(update={"resume_h": cut, "end_h": enf.end_h}) if x.activity_id == a.activity_id else x
+        for x in r.schedule.activities]})
+    codes = verify_schedule(f, bad, reference=s).codes()
+    assert codes & {"RESOURCE_CAPACITY", "DURATION", "MAKESPAN_MISMATCH"}

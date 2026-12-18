@@ -151,7 +151,11 @@ def schedule_to_placements(cp: CompiledProblem, schedule: Schedule):
             return None
         if a.fixed is not None:
             f = a.fixed
-            pl[a.idx] = Placement(f.mode_k, f.cs, f.ce, f.ws, f.we)
+            if f.completed or not a.labor:
+                pl[a.idx] = Placement(f.mode_k, f.cs, f.ce, f.ws, f.we)
+            else:
+                rw = cp.cal.W(s.resume_h) if s.resume_h is not None else f.res_from_w
+                pl[a.idx] = Placement(f.mode_k, f.cs, s.end_h, f.ws, cp.cal.W(s.end_h), rw)
         elif a.labor:
             pl[a.idx] = Placement(k, s.start_h, s.end_h, cp.cal.W(s.start_h), cp.cal.W(s.end_h))
         else:

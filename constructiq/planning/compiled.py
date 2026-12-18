@@ -51,6 +51,8 @@ class CFixed:
     completed: bool
     res_from_w: int | None  # para iniciadas: recursos ocupados desde W(corte)
     done_h: int = 0  # horas productivas ya ejecutadas
+    rem: int = 0  # horas productivas restantes
+    resumable: bool = False  # iniciada e interrumpible: la reanudacion es variable (>= corte)
 
 
 @dataclass
@@ -262,7 +264,8 @@ def compile_project(project: Project) -> CompiledProblem:
                 ws = cal.W(s)
                 we = cut_w + rem if rem > 0 else max(cut_w, ws + 1)
                 ce = cal.T_end(we)
-                ca.fixed = CFixed(mk, s, ce, ws, we, False, cut_w, cm.duration - rem)
+                ca.fixed = CFixed(mk, s, ce, ws, we, False, cut_w, cm.duration - rem, rem,
+                                  resumable=a.interruptible and rem > 0)
             else:
                 ca.fixed = CFixed(mk, s, s + cm.duration, None, None, False, None)
 

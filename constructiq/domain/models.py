@@ -428,6 +428,7 @@ class ScheduledActivity(_Base):
     start_h: int
     end_h: int
     fixed: bool = False  # congelada por replanificacion (completada / iniciada)
+    resume_h: int | None = None  # iniciadas: instante en que se reanuda el trabajo restante
 
 
 class Schedule(_Base):
