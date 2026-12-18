@@ -1,0 +1,489 @@
+"""Orquestador multiagente de replanificacion.
+
+Agentes (componentes deterministas con herramientas autorizadas y registro de decisiones):
+- monitoreo:     valida eventos, duplicados y contradicciones -> READY / NEEDS_EVIDENCE.
+- logistico:     consulta proveedores, OC, stock y certificados (puerto de logistica).
+- matematico:    congela avance, aplica eventos, impacto pasivo, heuristicas + CP-SAT.
+- verificador:   comprobacion independiente con poder de VETO.
+- investigador:  analiza restricciones activas y evalua hasta N hipotesis (no repetidas).
+- materiales:    evalua opciones de mezcla (madurez) y su evidencia.
+- pareto:        elimina alternativas dominadas.
+- comunicador:   recomendacion comprensible basada SOLO en resultados verificados.
+El orquestador administra presupuesto de tiempo, permisos y estado. Nunca aprueba.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from dataclasses import dataclass, field
+
+from pydantic import BaseModel
+
+from constructiq.agents.llm import LLMError, LLMProvider, NullProvider
+from constructiq.agents.tools import NoArgs, ToolRegistry, ToolSpec, Workspace, build_registry
+from constructiq.domain.models import (
+    Alternative,
+    ApprovalStatus,
+    DataStatus,
+    DisruptionEvent,
+    Proposal,
+    Schedule,
+    VerificationStatus,
+)
+from constructiq.optimization.economics import evaluate, hypothesis_effect, recovery_metrics
+from constructiq.optimization.pareto import non_dominated
+from constructiq.optimization.scenarios import (
+    Hypothesis,
+    apply_hypothesis,
+    extended_shift_premium,
+)
+from constructiq.planning.events import apply_event, detect_contradictions, freeze_progress, validate_event
+from constructiq.planning.replanning import (
+    EngineConfig,
+    affected_activities,
+    critical_chain,
+    optimize_scenario,
+    passive_impact,
+    summarize_chain,
+)
+
+AGENT_PERMISSIONS = {
+    "monitoreo": {"read"},
+    "logistico": {"read"},
+    "matematico": {"read", "compute"},
+    "verificador": {"read", "compute"},
+    "investigador": {"read", "compute"},
+    "materiales": {"read", "compute"},
+    "pareto": {"compute"},
+    "comunicador": {"read"},
+}
+
+
+@dataclass
+class Decision:
+    agent: str
+    action: str
+    detail: dict = field(default_factory=dict)
+    t: float = field(default_factory=time.time)
+
+
+class _Ctx:
+    def __init__(self):
+        self.frozen = None
+        self.disrupted = None
+        self.events: list[DisruptionEvent] = []
+        self.cut_h = 0
+
+
+class HypArgs(BaseModel):
+    hypothesis: dict
+
+
+class Orchestrator:
+    def __init__(self, ws: Workspace, cfg: EngineConfig | None = None, llm: LLMProvider | None = None,
+                 processed_event_ids: set[str] | None = None):
+        self.ws = ws
+        self.cfg = cfg or EngineConfig()
+        self.llm = llm or NullProvider()
+        self.reg: ToolRegistry = build_registry(ws)
+        self.log: list[Decision] = []
+        self.processed = processed_event_ids if processed_event_ids is not None else set()
+        self.ctx = _Ctx()
+        self._register_compute_tools()
+
+    # ------------------------------------------------------------------ utilidades
+    def _d(self, agent: str, action: str, **detail):
+        self.log.append(Decision(agent, action, detail))
+
+    def _tool(self, agent: str, name: str, args: dict | None = None):
+        return self.reg.call(name, args or {}, agent=agent, agent_permissions=AGENT_PERMISSIONS[agent])
+
+    def _register_compute_tools(self):
+        ws, ctx, cfg = self.ws, self.ctx, self.cfg
+
+        def passive(_ws, _a):
+            s, rep = passive_impact(ctx.disrupted, ws.approved)
+            if s is not None:
+                ws.schedules["passive"] = s
+                ws.scenario_projects["passive"] = ctx.disrupted
+            return {"makespan_h": s.makespan_h if s else None, "verified": bool(rep and rep.passed)}
+
+        def optimize(_ws, _a):
+            r = optimize_scenario(ctx.disrupted, ws.approved, cfg, label="reprogramacion",
+                                  seeds=[ws.schedules.get("passive")])
+            if r.schedule is not None:
+                ws.schedules["optimized"] = r.schedule
+                ws.scenario_projects["optimized"] = ctx.disrupted
+            ctx.last_opt = r
+            return {"makespan_h": r.schedule.makespan_h if r.schedule else None, "lower_bound_h": r.lower_bound,
+                    "heuristic_makespan_h": r.heuristic_makespan, "cpsat_status": r.cpsat_status,
+                    "engine_trace": r.trace}
+
+        def baseline(_ws, _a):
+            r = optimize_scenario(ctx.frozen, ws.approved, cfg, label="sin_contingencia",
+                                  time_s=cfg.hypothesis_cp_time_s, seeds=[ws.approved])
+            ctx.no_contingency = r
+            return {"makespan_h": r.schedule.makespan_h if r.schedule else None}
+
+        def evaluate_h(_ws, a: HypArgs):
+            return self._evaluate_hypothesis(Hypothesis.model_validate(a.hypothesis))
+
+        for spec in [
+            ToolSpec("calculate_passive_impact", "Programa pasivo: mantiene el orden vigente con la contingencia",
+                     NoArgs, passive, "compute"),
+            ToolSpec("run_cp_sat", "Portafolio heuristico + CP-SAT lexicografico sobre la contingencia",
+                     NoArgs, optimize, "compute"),
+            ToolSpec("generate_baseline", "Reoptimiza el programa sin contingencia (referencia C_B0)",
+                     NoArgs, baseline, "compute"),
+            ToolSpec("evaluate_hypothesis", "Evalua una hipotesis (cuadrilla, proveedor, material, turno, despacho)",
+                     HypArgs, evaluate_h, "compute"),
+        ]:
+            self.reg.register(spec)
+
+    # ------------------------------------------------------------------ flujo principal
+    def handle(self, events: list[DisruptionEvent], cut_h: int | None = None,
+               time_budget_s: float | None = None) -> Proposal:
+        t_start = time.perf_counter()
+        ws, cfg, ctx = self.ws, self.cfg, self.ctx
+        if ws.approved is None:
+            raise ValueError("no existe programa aprobado sobre el cual replanificar")
+        base_version = ws.project.version
+        self._tool("monitoreo", "get_project_state")
+
+        # 1-4 monitoreo: interpretar, validar, deduplicar
+        fresh = []
+        for ev in events:
+            if ev.id in self.processed:
+                self._d("monitoreo", "evento_duplicado_ignorado", event_id=ev.id)
+                continue
+            fresh.append(ev)
+        contradictions = detect_contradictions(fresh)
+        for c in contradictions:
+            self._d("monitoreo", "contradiccion", detail=c)
+        ready, pending = [], []
+        for ev in fresh:
+            v = validate_event(ws.project, ev)
+            self._d("monitoreo", "validacion", event_id=ev.id, status=v.status.value, issues=v.issues)
+            (ready if v.status == DataStatus.READY else pending).append((ev, v))
+        if contradictions:
+            tokens = {tok for c in contradictions for tok in c.split()}
+            bad = {e.id for e in fresh if e.id in tokens}
+            pending += [(e, v) for e, v in ready if e.id in bad]
+            ready = [(e, v) for e, v in ready if e.id not in bad]
+        if not ready:
+            status = ApprovalStatus.MANUAL_REVIEW if contradictions else ApprovalStatus.NEEDS_EVIDENCE
+            return self._empty_proposal(status, base_version, [e.id for e, _ in pending],
+                                        "Sin eventos validados: se requiere evidencia o revision manual.")
+        ctx.events = [e for e, _ in ready]
+        ctx.cut_h = cut_h if cut_h is not None else max(ws.project.status_h, min(e.effective_h for e in ctx.events))
+
+        # logistico: antecedentes de los eventos
+        for ev in ctx.events:
+            lot_id = ev.magnitude.get("lot_id")
+            if lot_id:
+                info = self._tool("logistico", "get_quality_certificates", {"lot_id": lot_id})
+                if info.supplier_id:
+                    self._tool("logistico", "get_supplier_status", {"supplier_id": info.supplier_id})
+                self._tool("logistico", "get_material_stock", {"material_id": info.material_id, "at_h": ctx.cut_h})
+            rid = ev.magnitude.get("resource_id")
+            if rid:
+                self._tool("logistico", "get_resource_availability", {"resource_id": rid, "from_h": ctx.cut_h})
+
+        # matematico: corte, eventos, impacto pasivo, optimizacion
+        ctx.frozen = freeze_progress(ws.project, ws.approved, ctx.cut_h)
+        dis = ctx.frozen
+        for ev in ctx.events:
+            dis = apply_event(dis, ev)
+            self.processed.add(ev.id)
+        ctx.disrupted = dis
+        self._d("matematico", "corte_y_eventos", cut_h=ctx.cut_h, events=[e.id for e in ctx.events])
+        ws.schedules["approved"] = ws.approved
+        pas = self._tool("matematico", "calculate_passive_impact")
+        opt = self._tool("matematico", "run_cp_sat")
+        r = ctx.last_opt
+        if r.schedule is None:
+            return self._empty_proposal(ApprovalStatus.INFEASIBLE, base_version, [e.id for e in ctx.events],
+                                        "No se encontro un programa factible verificado para la contingencia.")
+        # verificador (veto independiente)
+        for key in ("passive", "optimized"):
+            if key in ws.schedules:
+                rep = self._tool("verificador", "verify_schedule", {"schedule_key": key})
+                self._d("verificador", "veredicto", schedule=key, passed=rep.passed,
+                        violations=[v.code for v in rep.violations[:5]])
+        aff = self._tool("matematico", "identify_affected_activities",
+                         {"reference_key": "approved", "other_key": "passive"}) if "passive" in ws.schedules else None
+
+        C_ref = ws.approved.makespan_h
+        C_pas = pas["makespan_h"] if pas["makespan_h"] is not None else r.schedule.makespan_h
+        C0 = r.schedule.makespan_h
+        rec = recovery_metrics(C_ref, C_pas, C0)
+        self._d("matematico", "recuperacion", **rec)
+        alts: list[Alternative] = []
+        daily = ctx.disrupted.budget.daily_avoidable_cost_clp
+
+        def mk_alt(aid, label, sched: Schedule, project, premium, desc="", hyp: Hypothesis | None = None,
+                   effect=None) -> Alternative:
+            econ = evaluate(sched.makespan_h, premium, C0, C_pas, daily, project.budget.committed_clp,
+                            project.budget.limit_clp)
+            missing = sorted({e for a_ in sched.activities if not a_.fixed
+                              for e in project.activity(a_.activity_id).mode(a_.mode_id).missing_evidence})
+            for rid, u in sched.extra_units.items():
+                rr = project.resource(rid)
+                missing += [e for e in rr.extra_units_evidence_required if e not in rr.extra_units_evidence_provided]
+            if hyp is not None:
+                missing += hyp.missing_evidence
+            missing = sorted(set(missing))
+            verified = sched.verification_status == VerificationStatus.PASSED
+            alt = Alternative(id=aid, label=label, description=desc, schedule=sched, makespan_h=sched.makespan_h,
+                              cost_clp=premium, disruption=sched.disruption, n_changes=sched.n_changes,
+                              recovered_h=C_pas - sched.makespan_h, residual_delay_h=sched.makespan_h - C_ref,
+                              economics={**econ.model_dump(), **({"hypothesis_effect": effect} if effect else {})},
+                              missing_evidence=missing, approvable=verified and not missing,
+                              exploratory=bool(missing), hypothesis_id=hyp.id if hyp else None)
+            ws.scenario_projects[aid] = project
+            ws.schedules[aid] = sched
+            return alt
+
+        if "passive" in ws.schedules:
+            alts.append(mk_alt("A0", "Mantener orden vigente (pasivo)", ws.schedules["passive"], ctx.disrupted, 0,
+                               "Desplaza el programa sin reorganizar."))
+        alts.append(mk_alt("A1", "Reprogramacion optima sin costo adicional", r.schedule, ctx.disrupted,
+                           r.schedule.cost_clp, "Reordena actividades futuras respetando restricciones duras."))
+        # variantes de estabilidad (epsilon sobre plazo, minimizando perturbacion)
+        for k, eps in enumerate(cfg.epsilon_steps_h):
+            if self._time_left(t_start, time_budget_s) <= 0:
+                break
+            rr = optimize_scenario(ctx.disrupted, ws.approved, cfg, label=f"estable_{eps}",
+                                   time_s=cfg.hypothesis_cp_time_s, max_makespan=C0 + eps,
+                                   objectives=("disruption", "cost", "makespan"),
+                                   seeds=[ws.schedules.get("passive"), r.schedule])
+            if rr.schedule is not None:
+                alts.append(mk_alt(f"S{k+1}", f"Menor perturbacion (plazo <= optimo + {eps} h)", rr.schedule,
+                                   ctx.disrupted, rr.schedule.cost_clp,
+                                   "Minimiza cambios al programa vigente aceptando un plazo mayor."))
+        self._d("pareto", "variantes_estabilidad", n=len(cfg.epsilon_steps_h))
+
+        # investigador: ciclo de hipotesis si persiste atraso relevante
+        residual = C0 - C_ref
+        investigated = []
+        if residual > cfg.residual_tolerance_h and cfg.max_hypotheses > 0:
+            chain = critical_chain(ctx.disrupted, r.schedule)
+            summ = summarize_chain(chain)
+            self._d("investigador", "restricciones_activas", **summ,
+                    sample=[c.model_dump() for c in chain[:12]])
+            hyps = self.propose_hypotheses(summ, ctx.disrupted)
+            self._d("investigador", "hipotesis_seleccionadas", ids=[h.id for h in hyps])
+            base0 = self._tool("investigador", "generate_baseline")
+            seen = set()
+            best_so_far = C0
+            for h in hyps:
+                if h.signature() in seen:
+                    self._d("investigador", "hipotesis_repetida", id=h.id)
+                    continue
+                seen.add(h.signature())
+                if self._time_left(t_start, time_budget_s) <= 0:
+                    self._d("investigador", "detencion", reason="tiempo de calculo agotado")
+                    break
+                res = self._tool("investigador", "evaluate_hypothesis", {"hypothesis": h.model_dump()})
+                investigated.append(res)
+                if res.get("alternative") is not None:
+                    alt_obj = res.pop("_alt_obj")
+                    alts.append(alt_obj)
+                    best_so_far = min(best_so_far, alt_obj.makespan_h)
+                if best_so_far - C_ref <= cfg.residual_tolerance_h:
+                    self._d("investigador", "detencion", reason="recuperacion suficiente")
+                    break
+            if investigated and all((x.get("G_H") or 0) <= 0 for x in investigated):
+                self._d("investigador", "sin_mejoras", detail="ninguna hipotesis mejora el plazo")
+        else:
+            self._d("investigador", "omitido", reason="sin atraso residual relevante")
+
+        # pareto
+        verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED]
+        pts = [(a.makespan_h, a.cost_clp, a.disruption or 0) for a in verified]
+        nd = set(non_dominated(pts))
+        for k, a in enumerate(verified):
+            a.dominated = k not in nd
+        for a in alts:
+            if a.schedule.verification_status != VerificationStatus.PASSED:
+                a.approvable = False
+                a.risks.append("VETO del verificador independiente")
+        self._d("pareto", "frente", n_alternatives=len(alts), non_dominated=[verified[k].id for k in sorted(nd)])
+
+        rec_id = self.recommend(alts, daily)
+        prop = Proposal(id=f"PR-{uuid.uuid4().hex[:8]}", project_id=ws.project.id, source_version=base_version,
+                        event_ids=[e.id for e in ctx.events], baseline_makespan_h=C_ref, passive_makespan_h=C_pas,
+                        original_schedule=ws.approved, alternatives=alts, recommended_id=rec_id,
+                        status=ApprovalStatus.PROPOSED, expires_at_version=base_version)
+        prop.summary = self.communicate(prop, rec, aff, [e.id for e, _ in pending])
+        prop.trace = self.trace()
+        return prop
+
+    # ------------------------------------------------------------------ investigacion
+    def propose_hypotheses(self, summ: dict, project) -> list[Hypothesis]:
+        """Selecciona hipotesis segun las restricciones observadas (no por catalogo fijo)."""
+        cands: list[tuple[float, Hypothesis]] = []
+        res_by_id = {r.id: r for r in project.resources}
+        for rid, n in summ["resources"].items():
+            r = res_by_id[rid]
+            if r.type.value == "CREW":
+                cands.append((n, Hypothesis(id=f"H-crew-{rid}", kind="add_crew", label=f"Cuadrilla adicional {r.name or rid}",
+                                            params={"resource_id": rid, "units": 1},
+                                            rationale=f"{rid} es restriccion activa en {n} eslabones de la cadena critica",
+                                            evidence_required=list(r.extra_units_evidence_required),
+                                            evidence_provided=list(r.extra_units_evidence_provided))))
+            elif r.type.value == "SUPPLY" and any(m.id == "CONV_B" for a in project.activities for m in a.modes):
+                cands.append((n + 0.5, Hypothesis(id="H-supplier-B", kind="supplier_change",
+                                                  label="Cambio a proveedor de hormigon B",
+                                                  params={"mode_ids": ["CONV_B"]},
+                                                  rationale=f"capacidad de despacho {rid} activa ({n})",
+                                                  evidence_required=["cotizacion_proveedor_B"])))
+        for lot_id, n in summ["lots"].items():
+            cands.append((n + 0.25, Hypothesis(id=f"H-expedite-{lot_id}", kind="expedite_lot",
+                                               label=f"Adelantar despacho del lote {lot_id}",
+                                               params={"lot_id": lot_id, "advance_h": self.cfg.expedite_advance_h},
+                                               fixed_premium_clp=self.cfg.expedite_premium_clp,
+                                               rationale=f"el lote {lot_id} condiciona {n} inicios",
+                                               evidence_required=["confirmacion_proveedor_despacho_urgente",
+                                                                  "cotizacion_flete"])))
+        waits = summ["causes"].get("PHYSICAL_WAIT", 0)
+        if waits and any(m.id == "HRI_B" for a in project.activities for m in a.modes):
+            cands.append((waits * 0.8, Hypothesis(id="H-material-HRI", kind="material_option",
+                                                  label="Hormigon de alta resistencia inicial",
+                                                  params={"mode_ids": ["HRI_B"]},
+                                                  rationale=f"{waits} esperas fisicas en la cadena critica",
+                                                  evidence_required=["cotizacion_proveedor_B", "curva_madurez_calibrada",
+                                                                     "aprobacion_ingeniero_calculista"])))
+        if any(r.type.value == "SUPPLY" for r in project.resources) and summ.get("unavailability_hits") and \
+                any(m.id == "CONV_B" for a in project.activities for m in a.modes):
+            cands.append((1.0, Hypothesis(id="H-supplier-B", kind="supplier_change", label="Cambio a proveedor B",
+                                          params={"mode_ids": ["CONV_B"]}, evidence_required=["cotizacion_proveedor_B"])))
+        cands.append((0.1, Hypothesis(id="H-shift", kind="extended_shift", label="Turno extendido (L-V +2 h, sab 08-13)",
+                                      rationale="aumenta horas laborales disponibles por semana",
+                                      evidence_required=["acuerdo_trabajadores", "autorizacion_horario_municipal"])))
+        out, sigs = [], set()
+        for _, h in sorted(cands, key=lambda x: -x[0]):
+            if h.signature() not in sigs:
+                out.append(h)
+                sigs.add(h.signature())
+            if len(out) >= self.cfg.max_hypotheses:
+                break
+        return out
+
+    def _evaluate_hypothesis(self, h: Hypothesis) -> dict:
+        ctx, ws, cfg = self.ctx, self.ws, self.cfg
+        p1 = apply_hypothesis(ctx.disrupted, h)
+        r1 = optimize_scenario(p1, ws.approved, cfg, label=h.id, time_s=cfg.hypothesis_cp_time_s,
+                               seeds=[ctx.last_opt.schedule, ws.schedules.get("passive")])
+        if r1.schedule is None:
+            return {"hypothesis": h.id, "feasible": False, "alternative": None}
+        p0 = apply_hypothesis(ctx.frozen, h)
+        nc = getattr(ctx, "no_contingency", None)
+        r0 = optimize_scenario(p0, ws.approved, cfg, label=h.id + "_sin", time_s=cfg.hypothesis_cp_time_s,
+                               seeds=[nc.schedule if nc else None, ws.approved])
+        premium = h.fixed_premium_clp + r1.schedule.cost_clp
+        if h.kind == "extended_shift":
+            premium += extended_shift_premium(p1, ctx.disrupted.calendar, r1.schedule)
+        c_b1 = ctx.last_opt.schedule.makespan_h
+        c_b0 = ctx.no_contingency.schedule.makespan_h if getattr(ctx, "no_contingency", None) and \
+            ctx.no_contingency.schedule else c_b1
+        c_h0 = r0.schedule.makespan_h if r0.schedule else r1.schedule.makespan_h
+        eff = hypothesis_effect(c_b0, c_b1, c_h0, r1.schedule.makespan_h)
+        sched = r1.schedule.model_copy(update={"cost_clp": r1.schedule.cost_clp})
+        alt = None
+        if eff["G_H"] > 0:
+            alt = self._alt_from_h(h, sched, p1, premium, eff)
+        self._d("investigador", "hipotesis_evaluada", id=h.id, premium=premium, **eff,
+                exploratory=h.exploratory, missing=h.missing_evidence)
+        out = {"hypothesis": h.id, "feasible": True, "premium_clp": premium, **eff,
+               "alternative": alt.id if alt else None}
+        if alt is not None:
+            out["_alt_obj"] = alt
+        return out
+
+    def _alt_from_h(self, h, sched, project, premium, eff) -> Alternative:
+        C_pas = self.ws.schedules["passive"].makespan_h if "passive" in self.ws.schedules else sched.makespan_h
+        C0 = self.ctx.last_opt.schedule.makespan_h
+        econ = evaluate(sched.makespan_h, premium, C0, C_pas, project.budget.daily_avoidable_cost_clp,
+                        project.budget.committed_clp, project.budget.limit_clp)
+        missing = set(h.missing_evidence)
+        for a_ in sched.activities:
+            if not a_.fixed:
+                missing |= set(project.activity(a_.activity_id).mode(a_.mode_id).missing_evidence)
+        for rid in sched.extra_units:
+            rr = project.resource(rid)
+            missing |= {e for e in rr.extra_units_evidence_required if e not in rr.extra_units_evidence_provided}
+        verified = sched.verification_status == VerificationStatus.PASSED
+        aid = f"H{len([k for k in self.ws.schedules if k.startswith('H')]) + 1}"
+        alt = Alternative(id=aid, label=h.label, description=h.rationale, schedule=sched, makespan_h=sched.makespan_h,
+                          cost_clp=premium, disruption=sched.disruption, n_changes=sched.n_changes,
+                          recovered_h=C_pas - sched.makespan_h, residual_delay_h=sched.makespan_h - self.ws.approved.makespan_h,
+                          economics={**econ.model_dump(), "hypothesis_effect": eff},
+                          missing_evidence=sorted(missing), approvable=verified and not missing,
+                          exploratory=bool(missing), hypothesis_id=h.id,
+                          risks=(["hipotesis exploratoria: pendiente de evidencia/cotizacion"] if missing else []))
+        self.ws.scenario_projects[aid] = project
+        self.ws.schedules[aid] = sched
+        return alt
+
+    # ------------------------------------------------------------------ recomendacion / comunicacion
+    @staticmethod
+    def recommend(alts: list[Alternative], daily_cost: int | None) -> str | None:
+        ok = [a for a in alts if a.approvable and not a.dominated]
+        if not ok:
+            ok = [a for a in alts if a.approvable]
+        if not ok:
+            return None
+        if daily_cost is not None:
+            return max(ok, key=lambda a: (a.economics.get("benefit_clp") or 0, -a.makespan_h, -(a.disruption or 0))).id
+        return min(ok, key=lambda a: (a.makespan_h, a.cost_clp, a.disruption or 0)).id
+
+    def communicate(self, prop: Proposal, rec: dict, aff, pending: list[str]) -> str:
+        best = next((a for a in prop.alternatives if a.id == prop.recommended_id), None)
+        lines = [
+            f"Contingencias analizadas: {', '.join(prop.event_ids)}.",
+            f"Programa vigente: {prop.baseline_makespan_h} h. Sin reorganizar: {prop.passive_makespan_h} h "
+            f"(impacto {rec['impact_h']} h).",
+        ]
+        if aff:
+            lines.append(f"Actividades afectadas si no se reorganiza: {aff['n_affected']}.")
+        if best:
+            lines.append(f"Recomendacion: {best.label} -> {best.makespan_h} h, recupera {best.recovered_h} h, "
+                         f"atraso residual {best.residual_delay_h} h, costo incremental {best.cost_clp:,} CLP. "
+                         f"Verificacion independiente: {best.schedule.verification_status.value}.")
+        expl = [a for a in prop.alternatives if a.exploratory and not a.dominated]
+        for a in expl[:3]:
+            lines.append(f"Alternativa exploratoria (no aprobable aun): {a.label} -> {a.makespan_h} h, "
+                         f"prima {a.cost_clp:,} CLP; falta: {', '.join(a.missing_evidence)}.")
+        if pending:
+            lines.append(f"Eventos pendientes de evidencia: {', '.join(pending)}.")
+        lines.append("La decision final corresponde al jefe de obra.")
+        text = "\n".join(lines)
+        if not isinstance(self.llm, NullProvider):
+            try:
+                out = self.llm.chat([
+                    {"role": "system", "content": "Reescribe en espanol claro para un jefe de obra. No agregues cifras "
+                                                  "ni hechos que no esten en el texto. Maximo 8 lineas."},
+                    {"role": "user", "content": text}], timeout_s=20)
+                if out.get("content"):
+                    self._d("comunicador", "redaccion_llm", provider=self.llm.name)
+                    return out["content"] + "\n\n[Cifras verificadas]\n" + text
+            except LLMError as exc:
+                self._d("comunicador", "llm_no_disponible", error=str(exc))
+        return text
+
+    def trace(self) -> list[dict]:
+        return ([{"type": "decision", "agent": d.agent, "action": d.action, "detail": d.detail} for d in self.log]
+                + [{"type": "tool", **c} for c in self.reg.trace()])
+
+    def _empty_proposal(self, status, version, ev_ids, summary) -> Proposal:
+        a = self.ws.approved
+        return Proposal(id=f"PR-{uuid.uuid4().hex[:8]}", project_id=self.ws.project.id, source_version=version,
+                        event_ids=ev_ids, baseline_makespan_h=a.makespan_h, passive_makespan_h=a.makespan_h,
+                        original_schedule=a, alternatives=[], status=status, expires_at_version=version,
+                        summary=summary, trace=self.trace())
+
+    @staticmethod
+    def _time_left(t0: float, budget: float | None) -> float:
+        return float("inf") if budget is None else budget - (time.perf_counter() - t0)
