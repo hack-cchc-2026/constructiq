@@ -58,6 +58,10 @@ def _dump(out: Any) -> str:
     return txt
 
 
+FINAL_PROMPT = ("No hay mas consultas disponibles. Responde ahora solo con el JSON final pedido, "
+                "usando lo que ya consultaste.")
+
+
 def tools_for(registry: ToolRegistry, permissions: set[str], exclude: set[str] | None = None) -> list[dict]:
     exclude = exclude or set()
     return [s for s in registry.schemas()
@@ -83,14 +87,22 @@ def run_tool_loop(llm: LLMProvider, registry: ToolRegistry, agent: str, permissi
             if paso_s <= 0:
                 return LoopResult(None, step, calls, fell_back=True, error="plazo global agotado",
                                   llm_calls=metered)
+        # Ultimo paso: sin herramientas y con el pedido explicito de la respuesta final, para que el
+        # bucle cierre con algo validable en vez de agotar los pasos consultando (medido con
+        # Nemotron 3.5 Lightning: encadenaba consultas y no respondia en 6 pasos).
+        final = step == max_steps and step > 1 and bool(tools)
+        if final:
+            messages.append({"role": "user", "content": FINAL_PROMPT})
         try:
-            out = llm.chat(messages, tools=tools or None, timeout_s=paso_s)
+            out = llm.chat(messages, tools=None if final else (tools or None), timeout_s=paso_s)
         except LLMError as exc:
             return LoopResult(None, step, calls, fell_back=True, error=str(exc), llm_calls=metered)
         metered.append({k: out[k] for k in ("model", "latency_ms", "usage") if k in out})
         tcs = out.get("tool_calls") or []
         if not tcs:
             return LoopResult(out.get("content"), step, calls, llm_calls=metered)
+        if final:  # pidio herramientas igual: no se ejecutan
+            break
         messages.append({"role": "assistant", "content": out.get("content") or "",
                          "tool_calls": [{"id": tc.get("id") or f"call_{step}_{k}", "type": "function",
                                          "function": {"name": tc["name"],

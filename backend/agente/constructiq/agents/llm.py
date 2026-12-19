@@ -37,17 +37,41 @@ class NullProvider:
 class _OpenAICompatible:
     name = "openai-compatible"
 
+    # Circuito: tras FALLOS_MAX fallos seguidos no se llama al proveedor durante ENFRIAMIENTO_S;
+    # cada llamada en ese lapso falla al instante y rige el respaldo determinista.
+    FALLOS_MAX = 3
+    ENFRIAMIENTO_S = 60.0
+
     def __init__(self, base_url: str, model: str, api_key: str | None):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key
+        # Tope de tokens de salida por llamada (CONSTRUCTIQ_LLM_MAX_TOKENS, defecto 512).
+        self.max_tokens = int(os.environ.get("CONSTRUCTIQ_LLM_MAX_TOKENS", "512"))
+        self._client = None  # httpx.Client reutilizado: evita abrir una conexion TLS por llamada
+        self._fallos = 0
+        self._abierto_hasta = 0.0
+
+    def extra_body(self) -> dict[str, Any]:
+        """Campos adicionales del proveedor para cada petición (ninguno por defecto)."""
+        return {}
+
+    def _cliente(self):
+        if self._client is None:
+            import httpx
+            self._client = httpx.Client()
+        return self._client
 
     def chat(self, messages, tools=None, timeout_s=30.0):
         try:
-            import httpx
+            import httpx  # noqa: F401
         except ImportError as exc:  # pragma: no cover
             raise LLMError("httpx no instalado") from exc
-        body: dict[str, Any] = {"model": self.model, "messages": messages, "temperature": 0}
+        if time.monotonic() < self._abierto_hasta:
+            raise LLMError(f"proveedor LLM ({self.name}) en pausa tras {self.FALLOS_MAX} fallos seguidos")
+        body: dict[str, Any] = {"model": self.model, "messages": messages, "temperature": 0,
+                                "max_tokens": self.max_tokens}
+        body.update(self.extra_body())
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
@@ -56,13 +80,18 @@ class _OpenAICompatible:
             headers["Authorization"] = f"Bearer {self.api_key}"
         t0 = time.perf_counter()
         try:
-            r = httpx.post(f"{self.base_url}/chat/completions", json=body, headers=headers, timeout=timeout_s)
+            r = self._cliente().post(f"{self.base_url}/chat/completions", json=body, headers=headers,
+                                     timeout=timeout_s)
             r.raise_for_status()
             data = r.json()
             msg = data["choices"][0]["message"]
         except Exception as exc:  # red, cuota, formato
-            # El texto de httpx no incluye cabeceras: la credencial no llega a la traza.
+            self._fallos += 1
+            if self._fallos >= self.FALLOS_MAX:
+                self._abierto_hasta = time.monotonic() + self.ENFRIAMIENTO_S
+            # Solo el tipo de excepcion: el texto podria arrastrar cabeceras con la credencial.
             raise LLMError(f"fallo del proveedor LLM ({self.name}): {type(exc).__name__}") from exc
+        self._fallos = 0
         latency_ms = round((time.perf_counter() - t0) * 1000, 1)
         calls = []
         for tc in msg.get("tool_calls") or []:
@@ -73,8 +102,9 @@ class _OpenAICompatible:
             calls.append({"id": tc.get("id"), "name": tc["function"]["name"], "arguments": args})
         usage = data.get("usage") or {}
         # Latencia y tokens medidos en cada llamada real; no se estiman.
-        return {"content": msg.get("content"), "tool_calls": calls, "model": self.model,
-                "latency_ms": latency_ms,
+        # "model": el que declara la respuesta del proveedor (el configurado si no lo informa).
+        return {"content": msg.get("content"), "tool_calls": calls, "model": data.get("model") or self.model,
+                "finish_reason": data["choices"][0].get("finish_reason"), "latency_ms": latency_ms,
                 "usage": {k: usage[k] for k in ("prompt_tokens", "completion_tokens", "total_tokens") if k in usage}}
 
 
@@ -117,6 +147,15 @@ class NvidiaProvider(_OpenAICompatible):
         self.role = role
         base = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
         super().__init__(base, model, key)
+
+    def extra_body(self) -> dict[str, Any]:
+        """Nemotron 3.5 razona por defecto y, con el tope de tokens, puede gastarlos todos en
+        ``reasoning_content`` y devolver ``content`` vacío (medido con Lightning el 2026-12-19). El
+        agente solo necesita redacción y selección breves: se desactiva salvo ``NVIDIA_THINKING=1``.
+        El prefijo de sistema ``/no_think`` no lo desactivó en esa medición."""
+        if os.environ.get("NVIDIA_THINKING") == "1":
+            return {}
+        return {"chat_template_kwargs": {"enable_thinking": False}}
 
 
 class OllamaProvider(_OpenAICompatible):

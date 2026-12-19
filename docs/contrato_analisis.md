@@ -58,7 +58,7 @@ Ejemplo con la propuesta real de HO-P2 atrasado 20 días (caso base de 2 pisos).
      "evidencia_faltante": [], "dominada": false, "recomendada": true, "riesgos": []}
   ],
   "descartadas": [
-    {"id": "S1", "motivo": "Igual plazo, costo y cambios que A1", "fuente": "chat (duplicada)"},
+    {"id": "S1", "motivo": "Mismo programa que A1", "fuente": "chat (duplicada)"},
     {"id": "H-crew-enf", "motivo": "No mejora el plazo (G_H = 0); falta cotizacion_subcontrato",
      "fuente": "investigador"},
     {"id": "A2", "motivo": "MUR4 parte el 10 abr y HO-P2 llega el 22 abr", "fuente": "veto_logistico"}

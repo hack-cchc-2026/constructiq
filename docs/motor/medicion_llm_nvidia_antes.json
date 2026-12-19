@@ -1,0 +1,450 @@
+{
+  "resumen": {
+    "fecha": "2026-12-19T14:25:17+00:00",
+    "proveedor": "nvidia",
+    "modelo_configurado": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "modelos_que_respondieron": [
+      "nvidia/nemotron-3.5-lightning-30b-a3b"
+    ],
+    "llamadas": 28,
+    "exitosas": 28,
+    "fallidas": 0,
+    "errores": [],
+    "latencia_ms": {
+      "p50": 489.7,
+      "p95": 2118.4,
+      "max": 2173.5
+    },
+    "tokens_total": 41013,
+    "respuestas_sin_texto": 0,
+    "corridas": 4,
+    "redaccion_usada": 0,
+    "redaccion_descartada": 4,
+    "factibilidad_distinta": 0,
+    "recomendada_distinta": 0
+  },
+  "corridas": [
+    {
+      "segundos": 6.8,
+      "estado_propuesta": "PROPOSED",
+      "llm_status": {
+        "estado": "respaldo_determinista",
+        "proveedor": "nvidia",
+        "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "modelos_que_respondieron": [
+          "nvidia/nemotron-3.5-lightning-30b-a3b"
+        ],
+        "llamadas": 7,
+        "latencia_ms": 5386.8,
+        "tokens": 10226,
+        "con_fallas": true
+      },
+      "redaccion_usada": false,
+      "redaccion_descartada": true,
+      "seleccion_usada": false,
+      "seleccion_descartada": true,
+      "omitido_sin_tiempo": false,
+      "factibilidad": {
+        "72e3761e301a85154337df491264e176ebaf7aad7042fa98ca8df4a9b2cc7fc9": [
+          true,
+          "PASSED"
+        ],
+        "0e05d1f483e9b48eb4e939d5281ea7af1f0557ed0951ceb2ab87008f68c47304": [
+          true,
+          "PASSED"
+        ],
+        "b7dd91d7691f63c57a1dd4b952df6f171dbc923ca38f9644135e23d5f7264ff7": [
+          false,
+          "PASSED"
+        ]
+      },
+      "recomendada": "0e05d1f483e9b48eb4e939d5281ea7af1f0557ed0951ceb2ab87008f68c47304",
+      "escenario": "grua",
+      "corrida": 1,
+      "segundos_sin_llm": 1.4,
+      "programas_comunes": 3,
+      "misma_factibilidad": true,
+      "misma_recomendada": true
+    },
+    {
+      "segundos": 5.97,
+      "estado_propuesta": "PROPOSED",
+      "llm_status": {
+        "estado": "respaldo_determinista",
+        "proveedor": "nvidia",
+        "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "modelos_que_respondieron": [
+          "nvidia/nemotron-3.5-lightning-30b-a3b"
+        ],
+        "llamadas": 7,
+        "latencia_ms": 4690.6,
+        "tokens": 10221,
+        "con_fallas": true
+      },
+      "redaccion_usada": false,
+      "redaccion_descartada": true,
+      "seleccion_usada": false,
+      "seleccion_descartada": true,
+      "omitido_sin_tiempo": false,
+      "factibilidad": {
+        "72e3761e301a85154337df491264e176ebaf7aad7042fa98ca8df4a9b2cc7fc9": [
+          true,
+          "PASSED"
+        ],
+        "0e05d1f483e9b48eb4e939d5281ea7af1f0557ed0951ceb2ab87008f68c47304": [
+          true,
+          "PASSED"
+        ],
+        "b7dd91d7691f63c57a1dd4b952df6f171dbc923ca38f9644135e23d5f7264ff7": [
+          false,
+          "PASSED"
+        ]
+      },
+      "recomendada": "0e05d1f483e9b48eb4e939d5281ea7af1f0557ed0951ceb2ab87008f68c47304",
+      "escenario": "grua",
+      "corrida": 2,
+      "segundos_sin_llm": 1.4,
+      "programas_comunes": 3,
+      "misma_factibilidad": true,
+      "misma_recomendada": true
+    },
+    {
+      "segundos": 6.28,
+      "estado_propuesta": "PROPOSED",
+      "llm_status": {
+        "estado": "respaldo_determinista",
+        "proveedor": "nvidia",
+        "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "modelos_que_respondieron": [
+          "nvidia/nemotron-3.5-lightning-30b-a3b"
+        ],
+        "llamadas": 7,
+        "latencia_ms": 4950.8,
+        "tokens": 10215,
+        "con_fallas": true
+      },
+      "redaccion_usada": false,
+      "redaccion_descartada": true,
+      "seleccion_usada": false,
+      "seleccion_descartada": true,
+      "omitido_sin_tiempo": false,
+      "factibilidad": {
+        "fb6c7ab721cae060aa1e9baab4c49cdd34724ea675794b716c46701cc7f9c3f7": [
+          true,
+          "PASSED"
+        ],
+        "35f603db5c702fffc39562c7d2ff6bdaeacaa38ae023a4cb51f992486b1c5543": [
+          true,
+          "PASSED"
+        ],
+        "958a8db79e55b7a44b533c813bb29b2074b51599c97b719fadd7dfc5e086a2cb": [
+          false,
+          "PASSED"
+        ]
+      },
+      "recomendada": "35f603db5c702fffc39562c7d2ff6bdaeacaa38ae023a4cb51f992486b1c5543",
+      "escenario": "clima",
+      "corrida": 1,
+      "segundos_sin_llm": 1.32,
+      "programas_comunes": 3,
+      "misma_factibilidad": true,
+      "misma_recomendada": true
+    },
+    {
+      "segundos": 5.6,
+      "estado_propuesta": "PROPOSED",
+      "llm_status": {
+        "estado": "respaldo_determinista",
+        "proveedor": "nvidia",
+        "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "modelos_que_respondieron": [
+          "nvidia/nemotron-3.5-lightning-30b-a3b"
+        ],
+        "llamadas": 7,
+        "latencia_ms": 4316.9,
+        "tokens": 10351,
+        "con_fallas": true
+      },
+      "redaccion_usada": false,
+      "redaccion_descartada": true,
+      "seleccion_usada": false,
+      "seleccion_descartada": true,
+      "omitido_sin_tiempo": false,
+      "factibilidad": {
+        "fb6c7ab721cae060aa1e9baab4c49cdd34724ea675794b716c46701cc7f9c3f7": [
+          true,
+          "PASSED"
+        ],
+        "35f603db5c702fffc39562c7d2ff6bdaeacaa38ae023a4cb51f992486b1c5543": [
+          true,
+          "PASSED"
+        ],
+        "958a8db79e55b7a44b533c813bb29b2074b51599c97b719fadd7dfc5e086a2cb": [
+          false,
+          "PASSED"
+        ]
+      },
+      "recomendada": "35f603db5c702fffc39562c7d2ff6bdaeacaa38ae023a4cb51f992486b1c5543",
+      "escenario": "clima",
+      "corrida": 2,
+      "segundos_sin_llm": 1.32,
+      "programas_comunes": 3,
+      "misma_factibilidad": true,
+      "misma_recomendada": true
+    }
+  ],
+  "llamadas": [
+    {
+      "ok": true,
+      "ms": 638.0,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1371,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 473.3,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1561,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 520.9,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1622,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 495.3,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1683,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 560.2,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1742,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 671.0,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1827,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 2028.1,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 420,
+      "fin": "stop",
+      "con_texto": true,
+      "con_herramientas": false
+    },
+    {
+      "ok": true,
+      "ms": 325.7,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1371,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 391.3,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1558,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 488.9,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1613,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 398.1,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1669,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 488.7,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1754,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 424.4,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1811,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 2173.5,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 445,
+      "fin": "stop",
+      "con_texto": true,
+      "con_herramientas": false
+    },
+    {
+      "ok": true,
+      "ms": 330.4,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1380,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 428.2,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1567,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 560.7,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1622,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 510.2,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1676,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 427.1,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1732,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 575.8,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1790,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 2118.4,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 448,
+      "fin": "stop",
+      "con_texto": true,
+      "con_herramientas": false
+    },
+    {
+      "ok": true,
+      "ms": 424.0,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1380,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 501.9,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1568,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 489.7,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1652,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 434.3,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1707,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 397.4,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1761,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 398.5,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 1815,
+      "fin": "tool_calls",
+      "con_texto": false,
+      "con_herramientas": true
+    },
+    {
+      "ok": true,
+      "ms": 1671.1,
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "tokens": 468,
+      "fin": "stop",
+      "con_texto": true,
+      "con_herramientas": false
+    }
+  ]
+}
