@@ -1,6 +1,8 @@
 """Ficha de alternativas: programa, presupuesto y plan de acción sobre propuestas del orquestador."""
 from datetime import timedelta
 from decimal import Decimal
+from math import ceil
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,11 +13,13 @@ from constructiq.planning.replanning import EngineConfig
 from constructiq.storage.service import ReplanningService
 
 from .acciones import Asignacion
+from . import reglas
 from .caso import cargar
+from .comparacion import _hora
 from .integracion import Integracion, desde_programa
 from .inventario import Corte
 from .logistica import informe
-from .modelos import AtrasoDespacho, EnsayoRechazado
+from .modelos import AtrasoDespacho, CertificadoEmitido, EnsayoRechazado
 from .presupuesto import Cotizacion
 from .registro import Registro
 
@@ -32,12 +36,30 @@ def _puente():
 
 @pytest.fixture(scope="module")
 def caso():
-    """AC-P2 atrasado 14 días, bodega cubre un solo ciclo (stock parcial) y la gestión está asignada."""
+    return _caso()
+
+
+def _caso():
+    """AC-P2 atrasado (14 días o más), bodega cubre un solo ciclo (stock parcial) y la gestión está asignada.
+
+    La línea base de CP-SAT cambia entre corridas. El atraso se alarga lo necesario para que al menos
+    dos ciclos de AC-P2 partan antes de su nueva disponibilidad: el primero depende del despacho y el
+    segundo queda reservado en bodega (sin asignación de bodega, ese ciclo se veta)."""
     puente, aprobado = _puente()
     svc = puente.abastecimiento
-    svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=14))
-    ciclos = sorted(svc.lote("AC-P2").partidas, key=lambda p: aprobado.by_id()[p].start_h)
-    reservado = ciclos[1]
+    lote = svc.lote("AC-P2")
+    proveedor = svc.proveedores[lote.proveedor_id]
+    tramos = aprobado.by_id()
+    ciclos = sorted(lote.partidas, key=lambda p: tramos[p].start_h)
+    disponible_h = _hora(puente.motor.ws.project, reglas.fecha_disponible(lote, proveedor, svc.hoy))
+    dias = max(14, ceil((tramos[ciclos[1]].start_h - disponible_h) / 24) + 1)
+    svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=dias))
+    limite = _hora(puente.motor.ws.project, reglas.fecha_disponible(lote, proveedor, svc.hoy))
+    candidatos = [p for p in ciclos if tramos[p].start_h < limite]
+    if len(candidatos) < 2:
+        pytest.fail(f"Con {dias} días de atraso quedan menos de 2 ciclos de AC-P2 antes de su "
+                    f"disponibilidad: {candidatos}")
+    reservado = candidatos[1]
     kg = svc.ciclos_acero[reservado]["demanda_kg"]
     svc.inventario.registrar(svc, Corte(version_base=0, fecha=svc.hoy, fisico_kg=kg, certificado_kg=kg,
                                         reservas_kg={}, reservas_ciclo_kg={reservado: kg},
@@ -49,6 +71,26 @@ def caso():
     r = puente.proponer({"AC-P2": ["SIM-despacho"]}, time_budget_s=15)
     assert r["estado"] == "PROPOSED"
     return puente, r, reservado, kg
+
+
+@pytest.mark.parametrize("fallo", ["inventario_incompleto", "asignacion_invalida"])
+def test_veto_directo_sin_cobertura_comprobable(caso, monkeypatch, fallo):
+    from . import integracion
+
+    puente, _, reservado, _ = caso
+    svc = puente.abastecimiento
+    if fallo == "inventario_incompleto":
+        monkeypatch.setattr(svc.inventario, "informe", lambda svc: {"faltantes": ["corte"]})
+
+    def sin_asignacion(*args):
+        assert fallo == "asignacion_invalida"
+        raise ValueError("Reservas incompatibles")
+
+    monkeypatch.setattr(integracion, "asignar_ciclos", sin_asignacion)
+    with svc.lock:
+        filas = puente._fuera_de_plazo(SimpleNamespace(id="directa"),
+                                      SimpleNamespace(schedule=puente.motor.ws.approved))
+    assert reservado in {fila["partida"] for fila in filas if fila["lote"] == "AC-P2"}
 
 
 def test_ficha_por_kpi(caso):
@@ -201,3 +243,29 @@ def test_propuestas_sucesivas_tras_aprobar(caso):
     nueva = next(a for a in otra["propuesta"].alternatives if a.id == otra["propuesta"].recommended_id)
     puente.aprobar(otra["propuesta"].id, nueva.id, "jefe_obra")
     assert puente.motor.ws.project.version == 3
+
+
+def test_veto_directo_respeta_ciclos_cubiertos_por_bodega():
+    """Una propuesta enviada directo al motor (grúa, clima) no tiene ficha: el veto calcula la
+    asignación de bodega con el corte vigente y no veta el ciclo que sale del stock."""
+    from .comparacion import material_fuera_de_plazo
+    puente, _, reservado, _ = _caso()  # escenario propio: otras pruebas aprueban sobre `caso`
+    svc, ws = puente.abastecimiento, puente.motor.ws
+    directa = SimpleNamespace(id="directa-sin-ficha")
+    vigente = SimpleNamespace(schedule=ws.approved)
+    with svc.lock:
+        sin_asignacion = material_fuera_de_plazo(svc, ws.project, ws.approved)
+        filas = puente._fuera_de_plazo(directa, vigente)
+    ac = {f["partida"] for f in filas if f["lote"] == "AC-P2"}
+    assert reservado in {f["partida"] for f in sin_asignacion}
+    assert ac and reservado not in ac
+
+    # Con certificado anticipado, aún debe vetarse el acero que depende del despacho.
+    with svc.lock:
+        svc.registrar(CertificadoEmitido(lote_id="AC-P2", fecha=svc.hoy))
+        filas = puente._fuera_de_plazo(directa, vigente)
+        pendientes = {f["partida"] for f in filas if f["lote"] == "AC-P2"}
+        assert pendientes and reservado not in pendientes
+        from constructiq.domain.exceptions import StaleProposalError
+        with pytest.raises(StaleProposalError, match="Veto de abastecimiento"):
+            puente._validar_suministro(directa, vigente)

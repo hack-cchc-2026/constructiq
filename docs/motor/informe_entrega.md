@@ -53,7 +53,8 @@ Actions pasa en verde.
 - **Validar con mentores:** los supuestos ficticios del caso base y el criterio de aprobabilidad de
   las hipótesis.
 - **Riesgos al integrar:**
-  - `Integracion` modifica `motor.proposals` y `motor._proposal_projects` directamente;
+  - ~~`Integracion` modifica `motor.proposals` y `motor._proposal_projects` directamente~~: desde
+    la corrección del veto único usa `register_external_proposal` y `proposal_projects`;
   - cualquier cambio de nombres en `ReplanningService` rompe el puente, aunque las pruebas
     conjuntas en `backend/abastecimiento` lo detectan.
 

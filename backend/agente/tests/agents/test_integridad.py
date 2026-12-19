@@ -63,3 +63,20 @@ def test_huella_distinta_o_contenido_alterado_no_se_aprueba(svc):
     with pytest.raises(StaleProposalError, match="contenido"):
         svc.approve(prop.id, alt.id, "jefe_obra")
     assert svc.ws.project.version == 1
+
+
+def test_propuesta_externa_reemplaza_las_vigentes_y_expone_proyectos(svc):
+    """API pública para el puente de abastecimiento: sin tocar ``_proposal_projects``."""
+    vieja = svc.submit_events([crane("G1")], cut_h=0)
+    otro = ReplanningService(svc.ws.project.model_copy(deep=True), FAST)
+    otro.ws.approved = svc.ws.approved.model_copy(deep=True)
+    nueva = otro.submit_events([crane("G2", at=10)], cut_h=0)
+    proyectos = otro.proposal_projects(nueva.id)
+    assert set(proyectos) == {a.id for a in nueva.alternatives}
+    assert svc.proposal_projects(nueva.id) == {}
+    svc.register_external_proposal(nueva, proyectos, supersede_previous=True)
+    assert svc.proposals[vieja.id].status == ApprovalStatus.SUPERSEDED
+    assert svc.proposal_projects(nueva.id) == proyectos and nueva.content_hash == proposal_hash(nueva)
+    alt = next(a for a in nueva.alternatives if a.approvable)
+    svc.approve(nueva.id, alt.id, "jefe_obra", expected_hash=nueva.content_hash)
+    assert svc.ws.project.version == 2

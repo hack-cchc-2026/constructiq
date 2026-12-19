@@ -43,6 +43,7 @@ class ServicioAbastecimiento:
         self._ultima_alerta: dict[str, tuple[Optional[Motivo], Optional[date]]] = {}
         # Suscriptores opcionales: reciben cada novedad ya aplicada (p.ej. reevaluación).
         self.al_registrar: list = []
+        self.al_corte_inventario: list = []
 
     # ---------- consultas ----------
     def lote(self, lote_id: str) -> Lote:
@@ -139,10 +140,12 @@ class ServicioAbastecimiento:
                 partidas = ", ".join(lote.partidas)
                 liberado = reglas.fecha_liberacion(lote)
                 if liberado:
-                    atraso = max(0, (liberado - lote.fecha_necesaria).days)
-                    texto = (f"{lote.id} liberado el {liberado}; {partidas} "
+                    uso = reglas.fecha_disponible(lote, prov, hoy)  # acero: día siguiente a liberarse
+                    atraso = max(0, (uso - lote.fecha_necesaria).days)
+                    desde = "" if uso == liberado else f", se usa desde el {uso}"
+                    texto = (f"{lote.id} liberado el {liberado}{desde}; {partidas} "
                              + (f"queda con {atraso} días de atraso" if atraso else "parte a tiempo"))
-                    return self._emitir(lote, prov, EstadoAlerta.resuelta, None, liberado,
+                    return self._emitir(lote, prov, EstadoAlerta.resuelta, None, uso,
                                         detalle or texto, atraso)
                 disp = reglas.fecha_disponible(lote, prov, hoy)
                 return self._emitir(lote, prov, EstadoAlerta.resuelta, None, disp,
