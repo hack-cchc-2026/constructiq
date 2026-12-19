@@ -52,6 +52,14 @@ class PuertoAbastecimiento(SimulatedLogisticsAdapter):
                                  estado_bodega=estado)
 
 
+    def supply_context(self) -> dict:
+        """Contrato opcional propuesto: lotes en riesgo, ciclos, disponibilidad certificada,
+        presupuesto y gestiones del día, sobre el programa vigente del workspace."""
+        from .comparacion import contexto
+        with self.servicio.lock:
+            return contexto(self.servicio, self.project, self.workspace.approved)
+
+
 def conectar(workspace, servicio, material_acero="acero"):
     workspace.logistics = PuertoAbastecimiento(workspace, servicio, material_acero)
     return workspace.logistics

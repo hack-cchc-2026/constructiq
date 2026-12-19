@@ -1,5 +1,6 @@
 """Panel local y consulta del mismo puerto que usa el orquestador."""
 from pathlib import Path
+from os import getenv
 from datetime import datetime, time
 from math import ceil
 
@@ -13,6 +14,11 @@ def montar_panel(app, svc, workspace=None):
     if workspace is not None:
         from .puerto import conectar
         conectar(workspace, svc)
+
+    @app.get("/acciones", include_in_schema=False)
+    def jornada():
+        return FileResponse(Path(__file__).with_name("acciones.html"),
+                            headers={"Cache-Control": "no-store"})
 
     @app.get("/", include_in_schema=False)
     def panel():
@@ -72,11 +78,14 @@ def crear_integrada():
     motor = ReplanningService(proyecto)
     motor.generate_baseline(time_s=10)
     svc = desde_programa(motor.ws, caso)
+    from .presupuesto import Cotizacion, Escenario
     integracion = Integracion(motor, svc, caso)
-    app = montar_panel(crear_app(svc), svc, motor.ws)
+    app = montar_panel(crear_app(svc, archivo=getenv("CONSTRUCTIQ_INTEGRADA_DB")), svc, motor.ws)
+    integracion.registro = app.state.registro
 
     class Solicitud(BaseModel):
         evidencias: dict[str, list[str]]
+        cotizaciones: dict[str, Cotizacion] = {}
 
     class Aprobacion(BaseModel):
         propuesta_id: str
@@ -105,7 +114,25 @@ def crear_integrada():
     @app.post('/abastecimiento/replanificacion')
     def replanificacion(solicitud: Solicitud):
         try:
-            return integracion.proponer(solicitud.evidencias)
+            return integracion.proponer(solicitud.evidencias, cotizaciones=solicitud.cotizaciones)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+
+    @app.get('/abastecimiento/propuestas/{propuesta_id}/comparacion')
+    def comparacion(propuesta_id: str):
+        """Alternativas del orquestador con los KPI de programa, presupuesto y plan de acción."""
+        try:
+            return integracion.comparar(propuesta_id)
+        except KeyError as error:
+            raise HTTPException(404, "Propuesta sin ficha de abastecimiento") from error
+
+    @app.post('/abastecimiento/propuestas/{propuesta_id}/comparacion')
+    def cotizar(propuesta_id: str, datos: Escenario):
+        """Recalcula solo el presupuesto de materiales con cotizaciones respaldadas."""
+        try:
+            return integracion.comparar(propuesta_id, datos.cotizaciones)
+        except KeyError as error:
+            raise HTTPException(404, "Propuesta sin ficha de abastecimiento") from error
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 

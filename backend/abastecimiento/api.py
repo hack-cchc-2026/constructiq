@@ -12,12 +12,16 @@ Para sumarlo a otra app:  app.include_router(crear_router(servicio))
 from __future__ import annotations
 
 from datetime import date
+from os import getenv
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Body, FastAPI, HTTPException
+from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from . import reglas
+from .presupuesto import presupuesto, Escenario
+from .registro import Registro
+from .acciones import Asignacion, Movimiento
 from .inventario import Corte
 from .caso import servicio_base, cargar
 from .logistica import informe, simular
@@ -35,7 +39,16 @@ class Estado(BaseModel):
     total_eventos: int
 
 
-def crear_router(svc: ServicioAbastecimiento) -> APIRouter:
+class Actor(BaseModel):
+    nombre: str = Field(min_length=1, max_length=100)
+    rol: Literal["terreno", "jefe_obra"]
+
+
+def _demo():
+    return None
+
+
+def crear_router(svc: ServicioAbastecimiento, *, archivo=None, identidad=None) -> APIRouter:
     r = APIRouter(prefix="/abastecimiento", tags=["abastecimiento"])
 
     @r.get("/inventario")
@@ -67,6 +80,64 @@ def crear_router(svc: ServicioAbastecimiento) -> APIRouter:
             evidencia_bodega="SIM-BOD-01",
             evidencia_calidad=None if escenario == "sin_evidencia" else "SIM-CAL-01"))
         return dict(simulado=True, **obra.inventario.informe(obra))
+
+    @r.get("/presupuesto")
+    def referencia():
+        with svc.lock:
+            return presupuesto(svc, {})
+
+    @r.post("/presupuesto/simular")
+    def simular_costos(datos: Escenario):
+        with svc.lock:
+            try:
+                return presupuesto(svc, datos.cotizaciones)
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from error
+
+    registro = Registro(archivo)
+    autenticar = identidad if identidad is not None else _demo
+
+    def verificar(actor, rol=None):
+        if identidad is None:
+            return
+        if not isinstance(actor, Actor):
+            raise HTTPException(401, "Falta una identidad válida")
+        if rol and actor.rol != rol:
+            raise HTTPException(403, "Rol sin permiso para esta operación")
+
+
+    @r.get("/acciones")
+    def acciones(actor=Depends(autenticar)):
+        verificar(actor)
+        with svc.lock, registro.abrir() as plan:
+            return plan.resumen(svc)
+
+    @r.post("/acciones", status_code=201)
+    def asignar(datos: Asignacion, actor=Depends(autenticar)):
+        verificar(actor, "jefe_obra")
+        with svc.lock, registro.abrir(escritura=True) as plan:
+            try:
+                return plan.asignar(svc, datos, actor.nombre if actor else None)
+            except ValueError as error:
+                raise HTTPException(409, str(error)) from error
+
+    @r.post("/acciones/{clave}/movimientos")
+    def mover(clave: str, datos: Movimiento, actor=Depends(autenticar)):
+        terreno = datos.operacion in ("iniciar", "presentar")
+        verificar(actor, "terreno" if terreno else "jefe_obra")
+        with svc.lock, registro.abrir(escritura=True) as plan:
+            try:
+                if actor:
+                    if terreno and plan.acciones[clave]["responsable"] != actor.nombre:
+                        raise HTTPException(403, "Acción asignada a otra persona")
+                    datos = datos.model_copy(update={"autor": actor.nombre})
+                return plan.mover(svc, clave, datos)
+            except KeyError as error:
+                raise HTTPException(404, "Acción desconocida") from error
+            except ValueError as error:
+                raise HTTPException(409, str(error)) from error
+
+    r.registro = registro
 
     @r.get("/estado", response_model=Estado)
     def estado():
@@ -107,10 +178,12 @@ def crear_router(svc: ServicioAbastecimiento) -> APIRouter:
     return r
 
 
-def crear_app(svc: Optional[ServicioAbastecimiento] = None) -> FastAPI:
+def crear_app(svc: Optional[ServicioAbastecimiento] = None, *, archivo=None, identidad=None) -> FastAPI:
     svc = svc or servicio_base()
     app = FastAPI(title="ConstructIQ · Abastecimiento")
-    app.include_router(crear_router(svc))
+    router = crear_router(svc, archivo=archivo, identidad=identidad)
+    app.include_router(router)
+    app.state.registro = router.registro
 
     @app.get("/logistica")
     def prioridades(modo: Literal["sesion", "alertas", "reposicion", "certificado", "cierre"] = "sesion"):
@@ -142,4 +215,4 @@ def crear_app(svc: Optional[ServicioAbastecimiento] = None) -> FastAPI:
     return app
 
 
-app = crear_app()
+app = crear_app(archivo=getenv("CONSTRUCTIQ_ACCIONES_DB"))

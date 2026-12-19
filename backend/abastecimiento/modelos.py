@@ -58,6 +58,7 @@ class Lote(BaseModel):
     material: TipoMaterial
     descripcion: str = ""
     cantidad: str = ""
+    hormigon_muros_m3: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
     cantidad_kg: Optional[int] = Field(default=None, gt=0)
     proveedor_id: str
     partidas: list[str] = Field(min_length=1, description="Partidas del plan que usan este lote")
