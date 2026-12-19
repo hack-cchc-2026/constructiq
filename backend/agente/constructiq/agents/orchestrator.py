@@ -117,6 +117,7 @@ class Orchestrator:
                  processed_event_ids: set[str] | None = None):
         self.ws = ws
         self.cfg = cfg or EngineConfig()
+        self._deadline = None
         self.llm = llm or NullProvider()
         self.reg: ToolRegistry = build_registry(ws)
         self.log: list[Decision] = []
@@ -144,7 +145,7 @@ class Orchestrator:
             return {"makespan_h": s.makespan_h if s else None, "verified": bool(rep and rep.passed)}
 
         def optimize(_ws, _a):
-            r = optimize_scenario(ctx.disrupted, ws.approved, cfg, label="reprogramacion",
+            r = self._solve(ctx.disrupted, ws.approved, cfg, label="reprogramacion",
                                   seeds=[ws.schedules.get("passive")])
             if r.schedule is not None:
                 ws.schedules["optimized"] = r.schedule
@@ -155,7 +156,7 @@ class Orchestrator:
                     "engine_trace": r.trace}
 
         def baseline(_ws, _a):
-            r = optimize_scenario(ctx.frozen, ws.approved, cfg, label="sin_contingencia",
+            r = self._solve(ctx.frozen, ws.approved, cfg, label="sin_contingencia",
                                   time_s=cfg.hypothesis_cp_time_s, seeds=[ws.approved])
             ctx.no_contingency = r
             return {"makespan_h": r.schedule.makespan_h if r.schedule else None}
@@ -176,6 +177,9 @@ class Orchestrator:
             self.reg.register(spec)
 
     # ------------------------------------------------------------------ flujo principal
+    def _solve(self, *args, **kwargs):
+        return optimize_scenario(*args, **kwargs, deadline=self._deadline)
+
     def handle(self, events: list[DisruptionEvent], cut_h: int | None = None,
                time_budget_s: float | None = None, constraints: FeedbackConstraints | None = None) -> Proposal:
         """Ejecuta una corrida del harness: MONITORING -> ... -> estado terminal, con transiciones auditadas."""
@@ -197,6 +201,7 @@ class Orchestrator:
     def _handle(self, events: list[DisruptionEvent], cut_h: int | None,
                 time_budget_s: float | None, constraints: FeedbackConstraints | None) -> Proposal:
         t_start = time.perf_counter()
+        self._deadline = None if time_budget_s is None else t_start + time_budget_s
         ws, cfg, ctx = self.ws, self.cfg, self.ctx
         ctx.constraints = constraints
         if constraints is not None:
@@ -344,7 +349,7 @@ class Orchestrator:
         for k, eps in enumerate(cfg.epsilon_steps_h):
             if self._time_left(t_start, time_budget_s) <= 0:
                 break
-            rr = optimize_scenario(ctx.disrupted, ws.approved, cfg, label=f"estable_{eps}",
+            rr = self._solve(ctx.disrupted, ws.approved, cfg, label=f"estable_{eps}",
                                    time_s=cfg.hypothesis_cp_time_s, max_makespan=C0 + eps,
                                    objectives=("disruption", "cost", "makespan"),
                                    seeds=[ws.schedules.get("passive"), r.schedule])
@@ -532,13 +537,13 @@ class Orchestrator:
     def _evaluate_hypothesis(self, h: Hypothesis) -> dict:
         ctx, ws, cfg = self.ctx, self.ws, self.cfg
         p1 = apply_hypothesis(ctx.disrupted, h)
-        r1 = optimize_scenario(p1, ws.approved, cfg, label=h.id, time_s=cfg.hypothesis_cp_time_s,
+        r1 = self._solve(p1, ws.approved, cfg, label=h.id, time_s=cfg.hypothesis_cp_time_s,
                                seeds=[ctx.last_opt.schedule, ws.schedules.get("passive")])
         if r1.schedule is None:
             return {"hypothesis": h.id, "feasible": False, "alternative": None}
         p0 = apply_hypothesis(ctx.frozen, h)
         nc = getattr(ctx, "no_contingency", None)
-        r0 = optimize_scenario(p0, ws.approved, cfg, label=h.id + "_sin", time_s=cfg.hypothesis_cp_time_s,
+        r0 = self._solve(p0, ws.approved, cfg, label=h.id + "_sin", time_s=cfg.hypothesis_cp_time_s,
                                seeds=[nc.schedule if nc else None, ws.approved])
         premium = h.fixed_premium_clp + r1.schedule.cost_clp
         if h.kind == "extended_shift":

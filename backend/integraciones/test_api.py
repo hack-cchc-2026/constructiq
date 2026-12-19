@@ -59,10 +59,9 @@ def test_demo_de_punta_a_punta(cliente):
     assert a.status_code == 200 and a.json()["version"] == 2
     assert "Aprobado por Jefe de obra (demo)" in a.json()["texto"]
     assert cliente.post("/terreno/aprobar", json=toque).json()["repetido"]
-    # Tras aprobar se concilia con el programa nuevo. Si HO-P2 sigue en riesgo es porque la
-    # alternativa adelantó otra partida del lote agregado, y el chat lo tuvo que advertir.
+    # Tras aprobar, el material debe estar disponible para todas las partidas del lote.
     lotes = cliente.get("/terreno/demo/lotes").json()["lotes"]
-    assert [l for l in lotes if l["id"] == "HO-P2"][0]["en_riesgo"] == bool(primera["advertencias"])
+    assert not [l for l in lotes if l["id"] == "HO-P2"][0]["en_riesgo"]
 
 
 def test_reintento_no_duplica_la_novedad():
@@ -152,8 +151,23 @@ def test_aprobar_evento_directo_al_motor_y_conciliar():
 
 @pytest.mark.slow
 def test_demo_ho_p6_con_doce_pisos():
-    cliente = TestClient(crear_app_demo())
+    from time import perf_counter
+    t0 = perf_counter()
+    sesion = nueva_sesion(pisos=12)
+    ws = sesion.motor.ws
+    tramos = ws.approved.by_id()
+    pisos = sorted({a.floor for a in ws.project.activities if a.floor is not None})
+    assert len(pisos) == 12
+    for piso in pisos:
+        filas = [tramos[a.id] for a in ws.project.activities if a.floor == piso]
+        print("PISO_H", piso, min(t.start_h for t in filas), max(t.end_h for t in filas))
+    app = FastAPI()
+    app.include_router(crear_router(lambda: sesion))
+    cliente = TestClient(app)
+    t1 = perf_counter()
     chat = enviar(cliente, "El hormigón del piso 6 viene atrasado 2 días").json()
+    print("DEMO_S", round(t1 - t0, 3), round(perf_counter() - t1, 3), chat.get("texto"))
+    assert sesion.motor.ws.project.version == 1
     assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P6"
     o = chat["alternativas"][0]
     assert o["recomendada"] and o["dias_atraso"] == 0 and not o["advertencias"]

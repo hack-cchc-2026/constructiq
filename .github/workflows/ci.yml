@@ -26,9 +26,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip check
+      - name: Demo integrada de 12 pisos
+        run: python -m pytest -q -s -m slow backend/integraciones/test_api.py
       - name: Pruebas (sin las de escala)
+        if: ${{ !cancelled() }}
         run: python -m pytest -ra -q
       - name: ConstructIQ-Eval (k=1, sin ablaciones)
+        if: ${{ !cancelled() }}
         run: python -m constructiq.evals.runner --k 1 --out eval-ci
       - uses: actions/upload-artifact@v4
         if: always()

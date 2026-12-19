@@ -23,7 +23,7 @@ Desde la raíz, con el motor y el agente instalados (`requirements.txt`) y las d
 .venv\Scripts\python.exe -m uvicorn backend.integraciones.api:crear_app_demo --factory --port 8732
 ```
 
-La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y cada propuesta unos 25 s. `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes.
+La app parte con el caso base de 12 pisos y el programa verificado del motor. El perfil de demo asigna 10 s al solver de línea base y un presupuesto de búsqueda de 5 s por propuesta. La compilación, las heurísticas y la verificación pueden añadir tiempo. El CI mide ambos recorridos por separado. `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes.
 
 **Caso 1: imprevisto con propuesta.** El reloj de la sesión es el 1 de marzo de 2027 y HO-P6 está comprometido para el 6 de agosto.
 
@@ -34,7 +34,7 @@ POST /terreno/mensaje
 
 ```text
 HO-P6: entrega del 6 ago pasa al 8 ago (2 días de atraso). Sin reorganizar, el término se atrasa 12 días.
-1) Reprogramacion optima sin costo adicional: 0 días de atraso, $0, 3 cambios (recomendada)
+1) Reprogramación verificada: 0 días de atraso, $0, 3 cambios (recomendada)
 2) Mantener orden vigente (pasivo): 12 días de atraso, $0, 226 cambios
 Toca una opción para aprobarla.
 ```
@@ -72,18 +72,22 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 - **Mensajes.** Cada `mensaje_id` se procesa una sola vez. Un reintento devuelve la misma respuesta con `repetido: true`, y el mismo id con otro texto da 409.
 - **Remitentes.** Solo los autorizados reportan y aprueban; el resto recibe 403. La lista se define en `CONSTRUCTIQ_TERRENO_REMITENTES="+569…=Ana Pérez;jefe_obra=Jefe de obra"`, y sin esa variable vale `jefe_obra`.
 - **Propuestas vencidas.** Si llegó otra novedad desde que se calculó la propuesta, `Integracion.aprobar` la rechaza y el chat pide reenviar el reporte (409).
-- **Advertencias.** Cada alternativa se revisa contra la disponibilidad de los lotes en riesgo. Si programa una partida antes de que llegue su material, la opción lo dice en `advertencias` (ver pendientes).
+- **Disponibilidad.** El chat filtra las opciones mediante la ficha de abastecimiento antes de ordenar. Al aprobar se revisa de nuevo la disponibilidad de los lotes modelados bajo bloqueo, incluso en la ruta directa del motor.
 
 ## Aprobación de eventos que no son de material
 
 Las propuestas de material salen de `Integracion.proponer` y se aprueban con `Integracion.aprobar`, que comprueba que el corte de abastecimiento siga vigente. Los eventos de grúa o clima (`RESOURCE_UNAVAILABLE`, `WEATHER`) irán directo al motor con `ReplanningService.submit_events`, así que `Integracion` no conoce esas propuestas. `SesionTerreno.aprobar` las aprueba con `motor.approve` y luego llama a `Integracion.conciliar()` con el candado de abastecimiento, para que los lotes y los ciclos sigan el programa nuevo. `test_aprobar_evento_directo_al_motor_y_conciliar` cubre ese camino. Si abastecimiento expone un método para esto, se reemplaza esa rama.
+
+## Cómo interpretar la demo
+
+Los ejemplos de fechas y costos son ilustrativos. Para cada piso se mide el primer inicio y el último término en horas desde el origen del proyecto. El desfase entre inicios consecutivos puede diferir de la duración de un piso. El objetivo de 8 días se debe contrastar con las capacidades y el calendario. No se impone ajustando fechas en el chat. El lote HO agrupa hormigón de muros. La cobertura de losas requiere mapear sus propios suministros.
 
 ## Pendientes
 
 **Para Alexis (abastecimiento)**
 
 1. **Novedad de «no recibido».** Con el reloj en la fecha de entrega, la simulación marca el lote como recibido automáticamente (`auto_avance`). Un «no llegó el hormigón, llega en 2 días» dicho ese día choca con ese estado, y el normalizador pregunta «¿confirmas que no llegó?». Hace falta una novedad que revierta la llegada simulada (entrega vencida no es entrega recibida). Por eso la demo usa «viene atrasado 2 días».
-2. **Partidas del lote agregado.** `Integracion.preparar` restringe solo las partidas que hoy empiezan antes de la nueva disponibilidad. El motor puede adelantar otra partida del mismo lote: con 2 pisos, un atraso de HO-P2 mueve MUR4 al 2 de abril, antes de que el hormigón llegue el 4. Propuesta: restringir todas las partidas pendientes del lote en riesgo, o definir lotes por vertido. Mientras tanto, el chat lo muestra en `advertencias`. En la demo de 12 pisos con HO-P6 no ocurre.
+
 
 **De este módulo**
 

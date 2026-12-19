@@ -79,7 +79,7 @@ def _key(s: Schedule) -> tuple:
 def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: EngineConfig | None = None,
                       label: str = "optimizado", time_s: float | None = None, budget_limit: int | None = None,
                       max_makespan: int | None = None, objectives: tuple[str, ...] | None = None,
-                      seeds: list[Schedule] | None = None) -> ScenarioResult:
+                      seeds: list[Schedule] | None = None, deadline: float | None = None) -> ScenarioResult:
     cfg = cfg or EngineConfig()
     t0 = time.perf_counter()
     trace: list[dict] = []
@@ -117,9 +117,13 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
         if rep.passed:
             candidates.append((s, rep))
     cps = None
-    if cfg.use_cpsat:
+    # Todas las hipótesis y sus contrafactuales comparten el mismo reloj.
+    left = float("inf") if deadline is None else deadline - time.perf_counter()
+    if cfg.use_cpsat and left <= 0:
+        trace.append({"tool": "skip_cp_sat", "reason": "presupuesto_agotado"})
+    if cfg.use_cpsat and left > 0:
         hint = best_h if best_h is not None and (max_makespan is None or best_h.makespan <= max_makespan) else None
-        sc = SolveConfig(time_limit_s=time_s or cfg.cp_time_s, objectives=objectives or cfg.objectives,
+        sc = SolveConfig(time_limit_s=min(time_s or cfg.cp_time_s, left), objectives=objectives or cfg.objectives,
                          workers=cfg.workers, seed=cfg.seed, reference=reference, hint=hint,
                          budget_limit=budget_limit, max_makespan=max_makespan,
                          deterministic_time=cfg.cp_deterministic_time)
@@ -138,14 +142,15 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
         candidates = [c for c in candidates if c[0].makespan_h <= max_makespan]
     best = min(candidates, key=lambda c: _key(c[0])) if candidates else (None, None)
     sched, rep = best
-    if (sched is not None and cfg.use_cpsat and cfg.lns_time_s > 0
+    lns_s = cfg.lns_time_s if deadline is None else min(cfg.lns_time_s, deadline - time.perf_counter())
+    if (sched is not None and cfg.use_cpsat and lns_s > 0
             and len(cp.acts) >= cfg.lns_min_activities):
         from constructiq.planning.lns import lns_improve
 
         def _ok(s_: Schedule) -> bool:
             return _finalize(project, s_, reference, budget_limit)[1].passed
 
-        improved, log = lns_improve(cp, sched, _ok, time_budget_s=cfg.lns_time_s,
+        improved, log = lns_improve(cp, sched, _ok, time_budget_s=lns_s,
                                     per_window_s=cfg.lns_window_s, workers=cfg.workers, seed=cfg.seed,
                                     budget_limit=budget_limit)
         trace.append({"tool": "run_lns", "iterations": log.iterations, "improvements": log.improvements,
