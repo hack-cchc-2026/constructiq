@@ -167,7 +167,7 @@ Ningún programa aprobable puede usar un material antes de que esté disponible.
 
 Supuesto: el material se puede usar desde las 00:00 del día en que queda disponible, porque las novedades solo traen fecha. La ficha y el motor usan la misma hora. Para resolver por horas, las novedades de llegada y certificado deberían informar la hora.
 
-`ReplanningService.approve` llamado directamente también aplica este veto: `Integracion` lo registra con `register_approval_guard`. Una propuesta enviada directo al motor (grúa, clima) no tiene ficha, así que el veto calcula la asignación de bodega con el corte vigente y no veta los ciclos de acero que salen del stock. Sin inventario completo veta todo lo que dependa del despacho.
+`ReplanningService.approve` llamado directamente también aplica este veto: `Integracion` lo registra con `register_approval_guard`. Una propuesta enviada directo al motor (grúa, clima) no tiene ficha, así que el veto calcula la asignación de bodega con el corte vigente y no veta los ciclos de acero que salen del stock. Sin inventario completo veta todo lo que dependa del despacho. La regla es una sola, `Integracion.veto_logistico`: el chat del canal de terreno, `Integracion.aprobar` y el guardián del motor la usan, y cada fila trae su `motivo` verificable.
 
 Con el caso de 12 pisos y AC-P6 atrasado 20 días se agregan 148 restricciones de suministro. La opción del orquestador no cambia (término +168 h) y ninguna alternativa usa material antes de su llegada.
 

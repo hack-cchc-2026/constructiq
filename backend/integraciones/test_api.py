@@ -193,7 +193,7 @@ def test_aprobar_evento_directo_al_motor_y_conciliar():
 
 
 def test_aprobacion_directa_respeta_el_veto_de_abastecimiento():
-    """ReplanningService.approve no consulta el veto: la sesión lo revisa antes de aprobar."""
+    """El veto de abastecimiento también rige para eventos directos al motor (guardián registrado)."""
     from backend.abastecimiento.modelos import AtrasoDespacho
     from .canal import Conflicto, opciones
 
