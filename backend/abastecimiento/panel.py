@@ -52,3 +52,37 @@ def crear_demo():
         inicio = proyecto.start.replace(year=svc.hoy.year, month=svc.hoy.month, day=svc.hoy.day)
         workspace = Workspace(project=proyecto.model_copy(update={"start": inicio}))
     return montar_panel(crear_app(svc), svc, workspace)
+
+
+def crear_integrada():
+    """Entrada para ejecutar los dos módulos con el caso base del equipo."""
+    from fastapi import HTTPException
+    from pydantic import BaseModel
+    from constructiq.adapters.caso_base_adapter import build_from_caso_base
+    from constructiq.storage.service import ReplanningService
+    from .caso import cargar
+    from .integracion import Integracion, desde_programa
+
+    caso = cargar()
+    proyecto, _, _ = build_from_caso_base(caso)
+    motor = ReplanningService(proyecto)
+    motor.generate_baseline(time_s=10)
+    svc = desde_programa(motor.ws, caso)
+    integracion = Integracion(motor, svc)
+    app = montar_panel(crear_app(svc), svc, motor.ws)
+
+    class Solicitud(BaseModel):
+        evidencias: dict[str, list[str]]
+
+    @app.get('/abastecimiento/programa')
+    def programa():
+        return motor.ws.approved
+
+    @app.post('/abastecimiento/replanificacion')
+    def replanificacion(solicitud: Solicitud):
+        try:
+            return integracion.proponer(solicitud.evidencias)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+
+    return app

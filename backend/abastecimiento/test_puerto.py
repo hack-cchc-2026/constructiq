@@ -56,3 +56,31 @@ def test_replanificacion_consulta_bodega():
     propuesta = servicio.submit_events([evento], cut_h=0)
     consulta = next(t for t in propuesta.trace if t.get("tool") == "get_material_stock")
     assert consulta["ok"] and consulta["summary"]["estado_bodega"] == "solicitar_evidencia"
+
+
+def test_caso_base_conectado():
+    from constructiq.adapters.caso_base_adapter import build_from_caso_base
+    from constructiq.planning.replanning import EngineConfig
+    from constructiq.storage.service import ReplanningService
+    from .caso import cargar
+    from .integracion import Integracion, desde_programa
+    from .modelos import AtrasoDespacho
+
+    datos = cargar()
+    datos['demo']['pisos_tipo'] = 2
+    proyecto, _, _ = build_from_caso_base(datos)
+    motor = ReplanningService(proyecto, EngineConfig(cp_time_s=2, hypothesis_cp_time_s=1,
+                                                      max_hypotheses=1))
+    aprobado = motor.generate_baseline(time_s=2)
+    svc = desde_programa(motor.ws, datos)
+    puente = Integracion(motor, svc)
+    acero = svc.lote('AC-P2')
+    assert set(acero.partidas) <= set(aprobado.by_id())
+    assert len(acero.partidas) == 8
+    svc.registrar(AtrasoDespacho(lote_id=acero.id, fecha=svc.hoy, dias=10))
+    assert puente.proponer({})['estado'] == 'requiere_confirmacion'
+    r = puente.proponer({acero.id: ['SIM-despacho']}, time_budget_s=10)
+    assert r['estado'] == 'PROPOSED'
+    assert r['eventos'] and all(e.magnitude['activity_id'] in acero.partidas for e in r['eventos'])
+    assert motor.ws.approved == aprobado
+    assert all(a.schedule.verification_status.value == 'PASSED' for a in r['propuesta'].alternatives if a.approvable)

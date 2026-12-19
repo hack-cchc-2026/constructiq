@@ -81,3 +81,18 @@ conectar(replanificador.ws, abastecimiento)
 ```
 
 La herramienta get_material_stock mantiene StockInfo y añade estado_bodega y cobertura_bodega para acero en kg. GET /abastecimiento/consulta expone la misma lectura al panel. El saldo de bodega se informa por separado de las cantidades del proyecto para evitar sumarlas dos veces. Un corte en otra fecha no se usa. Las órdenes, proveedores y certificados provienen del adaptador de referencia del proyecto. El motor consulta la información, pero no descuenta reservas del modelo CP-SAT ni bloquea la aprobación por falta de evidencia de bodega. Para ello falta acordar la correspondencia de lotes agrupados y partidas con el equipo.
+
+### Conexión con el programa del caso base (motor 03a181a)
+
+En una copia que incluya las ramas del motor y abastecimiento, instalar las dependencias del equipo y las de `backend/abastecimiento/requirements.txt`. Para ejecutar con el motor y agente reorganizados:
+
+```bash
+python -m pip install -e ./backend/motor -e ./backend/agente
+python -m uvicorn backend.abastecimiento.panel:crear_integrada --factory --port 8731
+```
+
+`GET /abastecimiento/programa` entrega el programa verificado del motor. Los lotes se inicializan con fechas de inicio de ese programa, IDs de las actividades de cada ciclo y cantidades de sus modos de ejecución. El acero suma la demanda de muros y losas; el hormigón cubre los muros. Por los redondeos del motor, la demanda agregada de acero puede diferir levemente del valor estimado del JSON. La fecha de entrega y los proveedores siguen siendo supuestos.
+
+Registrar una novedad mediante `POST /abastecimiento/novedades` y consultar `GET /logistica`. Para calcular una propuesta, enviar `POST /abastecimiento/replanificacion` con las referencias de respaldo de los lotes en riesgo, por ejemplo `{"evidencias":{"AC-P2":["SIM-despacho"]}}`. Si existe una fecha confirmable y falta cobertura, se traducen los riesgos a eventos `ACTIVITY_DELAY` con los IDs canónicos y el límite de inicio correspondiente. Un riesgo sin fecha, sin respaldo o que afecte una actividad iniciada exige confirmación. El stock suficiente permite proponer mantener el programa. El motor evalúa y verifica las alternativas; el puente no las aprueba ni cambia el programa aprobado.
+
+Este cálculo conserva los lotes agregados y aplica una restricción conservadora a las actividades pendientes que necesitan material antes de la disponibilidad. El inventario no se suma a los lotes del motor y todavía no se asigna por ciclo en CP-SAT. Una aprobación externa que cambie la versión del programa exige conciliar las fechas y reservas antes de generar otra propuesta. La sesión integrada es local y simulada.
