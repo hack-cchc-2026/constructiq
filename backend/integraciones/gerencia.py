@@ -2,6 +2,7 @@
 
     GET /terreno/gerencia           panel para computador (gerencia.html), se actualiza solo
     GET /terreno/gerencia/resumen   lo que muestra el panel, en JSON
+    GET /terreno/gerencia/static/…  visor 3D (static/visor3d.js) y Three.js vendorizado, sin CDN
 
 Bloques, de arriba hacia abajo:
 1. Estado del programa: adelantado, al día o atrasado frente al plan base (la versión 1, que es
@@ -43,10 +44,13 @@ from backend.abastecimiento.presupuesto import presupuesto
 from constructiq.domain.models import ActivityStatus, ApprovalStatus
 
 from .msproject import plan_aprobado
+from .nombres import presentar
 
 RAIZ = Path(__file__).resolve().parents[2]
 CASO_BASE = RAIZ / "data" / "caso_base.json"
 CALIBRACION = RAIZ / "docs" / "motor" / "calibracion_pisos.json"
+ESTATICO = Path(__file__).with_name("static")
+ESTATICOS = ("visor3d.js", "vendor/three/three.module.min.js", "vendor/three/three.core.min.js")
 ENV_COSTO_DIARIO = "CONSTRUCTIQ_COSTO_DIARIO_CLP"
 ENV_VALOR_UF = "CONSTRUCTIQ_VALOR_UF_CLP"
 DESVIO_ROJO_DIAS = 7          # estado: ámbar hasta una semana de atraso, rojo sobre una semana
@@ -82,11 +86,18 @@ class PisoVisor(_Base):
     avance_pct: float
     inicio: datetime
     fin: datetime
+    inicio_base: datetime = Field(description="Inicio del piso en el plan base (fechas planificadas)")
     fin_base: datetime
     atraso_dias: float = Field(description="Fin del piso frente al plan base (+ es atraso)")
+    actividad: Optional[str] = Field(
+        None, description="Partida en curso al día de la obra o, si no hay, la próxima (código; la respuesta "
+                          "la trae con el nombre amigable). Vacío si el piso terminó")
     en_riesgo: bool = Field(description="Tiene un lote en riesgo de abastecimiento")
     afectado: bool = Field(description="Piso del lote que motivó una propuesta (abierta o aprobada) o "
                                        "con un lote en riesgo: se resalta en el visor")
+    imprevisto_abierto: bool = Field(
+        False, description="Imprevisto sin resolver en el piso: lote de una propuesta abierta o lote en riesgo. "
+                           "Al aprobar, un piso que no queda atrasado deja de estarlo (el visor 3D lo muestra)")
 
 
 class Visor(_Base):
@@ -100,6 +111,7 @@ class Visor(_Base):
 
 class Riesgo(_Base):
     lote: str
+    lote_nombre: Optional[str] = Field(None, description="Nombre amigable del lote (solo presentación)")
     material: str
     piso: Optional[int] = None
     semaforo: Semaforo
@@ -241,6 +253,19 @@ def _piso_lote(lote: Optional[str]) -> Optional[int]:
     """Piso de un lote por su código (``HO-P6`` -> 6)."""
     cola = (lote or "").rsplit("P", 1)[-1]
     return int(cola) if cola.isdigit() else None
+
+
+def _actividad(tramos: list, ahora: int, real: bool) -> Optional[str]:
+    """Partida en curso a la hora ``ahora`` (la que empezó primero) o, si no hay, la próxima por empezar."""
+    if real:
+        abiertas = [(s.start_h, a.id) for a, s in tramos
+                    if a.status not in (ActivityStatus.COMPLETED, ActivityStatus.PLANNED)]
+    else:
+        abiertas = [(s.start_h, a.id) for a, s in tramos if s.start_h <= ahora < s.end_h]
+    if not abiertas:
+        abiertas = [(s.start_h, a.id) for a, s in tramos if s.start_h >= ahora
+                    and (not real or a.status == ActivityStatus.PLANNED)]
+    return min(abiertas)[1] if abiertas else None
 
 
 def _causa(propuesta, respuesta) -> str:
@@ -412,6 +437,7 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
     pisos_riesgo = {r.piso for r in riesgos if r.en_riesgo and r.piso is not None}
     motivos = [p.id for p in abiertas] + [p.id for _, p, _ in aprobaciones if p is not None]
     afectados = pisos_riesgo | {_piso_lote(respuestas[pid].lote_id) for pid in motivos if pid in respuestas}
+    abiertos = pisos_riesgo | {_piso_lote(respuestas[p.id].lote_id) for p in abiertas if p.id in respuestas}
     por_piso: dict[int, list] = {}
     tramos = programa.by_id()
     for a in proyecto.activities:
@@ -429,7 +455,9 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
             hecho, peso = hecho + f * largo, peso + largo
         hecho_total, peso_total = hecho_total + hecho, peso_total + peso
         avance = round(100 * hecho / peso, 1) if peso else 0.0
-        atraso = _dias(fin - rangos_base.get(piso, (ini, fin))[1])
+        ini_base, fin_base = rangos_base.get(piso, (ini, fin))
+        atraso = _dias(fin - fin_base)
+        actividad = _actividad(por_piso[piso], ahora, real)
         if avance >= 100:
             tipo = "terminado"
         elif atraso > 0:
@@ -439,8 +467,10 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
         else:
             tipo = "pendiente"
         pisos.append(PisoVisor(piso=piso, estado=tipo, avance_pct=avance, inicio=en(ini), fin=en(fin),
-                               fin_base=en(rangos_base.get(piso, (ini, fin))[1]), atraso_dias=atraso,
-                               en_riesgo=piso in pisos_riesgo, afectado=piso in afectados))
+                               inicio_base=en(ini_base), fin_base=en(fin_base), atraso_dias=atraso,
+                               actividad=None if tipo == "terminado" else actividad,
+                               en_riesgo=piso in pisos_riesgo, afectado=piso in afectados,
+                               imprevisto_abierto=piso in abiertos))
     visor = Visor(
         pisos=pisos, total_pisos=len(pisos), pisos_terminados=sum(p.avance_pct >= 100 for p in pisos),
         avance_pct=round(100 * hecho_total / peso_total, 1) if peso_total else 0.0,
@@ -462,9 +492,9 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
                 # El piso del lote lleva la causa completa; los de arriba, el arrastre; los de
                 # abajo se mueven porque la reprogramación reordena cuadrillas.
                 if origen and piso > origen:
-                    texto = f"Arrastre de {r.lote_id} (piso {origen}). {decision}"
+                    texto = f"Arrastre de {r.lote_id}. {decision}"
                 elif origen and piso < origen:
-                    texto = f"Reprogramación por {r.lote_id} (piso {origen}). {decision}"
+                    texto = f"Reprogramación por {r.lote_id}. {decision}"
                 else:
                     texto = f"{_causa(p, r)} {decision}"
                 causas.setdefault(piso, []).append(texto)
@@ -546,10 +576,19 @@ def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = No
     def panel():
         return FileResponse(Path(__file__).with_name("gerencia.html"), headers={"Cache-Control": "no-store"})
 
+    @r.get("/gerencia/static/{ruta:path}", include_in_schema=False)
+    def estatico(ruta: str):
+        # Solo los archivos de la lista (visor 3D y three.js vendorizado): la demo funciona sin internet.
+        if ruta not in ESTATICOS:
+            raise HTTPException(404, "No existe")
+        # media_type explícito: en Windows, mimetypes puede dar text/plain y el navegador no carga el módulo.
+        return FileResponse(ESTATICO / ruta, media_type="text/javascript",
+                            headers={"Cache-Control": "no-cache"})
+
     @r.get("/gerencia/resumen", response_model=Resumen)
     def datos():
         try:
-            return resumen(sesion(), diario, uf)
+            return presentar(resumen(sesion(), diario, uf).model_dump())
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 

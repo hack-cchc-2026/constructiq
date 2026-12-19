@@ -15,10 +15,12 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `api.py` | Router de FastAPI y app de demo con reinicio |
 | `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
+| `nombres.py` | Una sola traducción de códigos a nombres amigables (solo presentación, ver [Nombres amigables](#nombres-amigables)) |
 | `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
 | `ajuste.py` | Condiciones del jefe de obra («no puedo gastar más de 800 mil», «sin horas extra») a `FeedbackConstraints`, con el monto leído por reglas propias |
 | `analisis.py` | Objeto del panel «Ver análisis del agente» ([contrato](../../docs/contrato_analisis.md)): actividad, restricciones, alternativas, Pareto, costos y riesgos, diagnóstico |
 | `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: estado del programa, visor de la torre, riesgos, desviaciones, acciones, presupuesto y caso real |
+| `static/visor3d.js`, `static/vendor/three/` | Visor 3D de la torre (Three.js r180 vendorizado, sin CDN), servido en `GET /terreno/gerencia/static/…` |
 
 ## Demo
 
@@ -70,6 +72,20 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 **Responder la pregunta.** Si el siguiente mensaje del mismo remitente no es un reporte por sí solo, se suma al anterior con un rótulo y se analiza el conjunto: «El hormigón viene atrasado 2 días» → «¿De qué piso?» → «6» se analiza como «El hormigón viene atrasado 2 días. Piso: 6» y sale la propuesta. La respuesta trae ese texto en `interpretado`, y el chat lo muestra como «Entendí: …». En el caso 2, «No llegó el hormigón» → «6» identifica HO-P6, pero como la entrega aún no vence, vuelve a preguntar (pendiente 1 para Alexis).
 
 **Escenario verificado de Alexis.** `test_normalizador.py` reproduce el escenario `alertas` (13 de febrero de 2027): el aviso de terreno sobre HO-P6 deja la entrega el 19 y los mismos 2 días de impacto que `simular("alertas")`.
+
+## Nombres amigables
+
+`nombres.py` traduce los códigos internos para el público de la demo, y solo al responder (`api.py` y el router de gerencia). Los ids, los endpoints, el motor, el XML de MS Project y las pruebas del canal siguen con los códigos.
+
+| Código | Nombre completo | Corto (chat) |
+|---|---|---|
+| `HO-P6` / `HL-P2` / `AC-P6` | Hormigón de muros, piso 6 / Hormigón de losa, piso 2 / Acero, piso 6 | Hormigón muros P6 / Hormigón losa P2 / Acero P6 |
+| `P07-LOS2-hormigon_losa` | Hormigón de losa, piso 7, sector 2 (igual con muros, moldaje, enfierradura y descimbre) | Hormigón losa P7-S2 |
+| `Mantener orden vigente (pasivo)` | Mantener el programa actual | |
+
+- **Chat.** El texto usa nombres completos; si pasa de 600 caracteres, usa los cortos. La respuesta trae `codigos` (nombre → código) y el chat muestra el código al pasar el mouse.
+- **Panel y gerencia.** Nombre completo y el código en chico al lado, «Hormigón de muros, piso 6 (HO-P6)». Los campos `lote`, `lote_id` y `partida` siguen con el código, y `lote_nombre` / `partida_nombre` traen el nombre.
+- La traducción se aplica una sola vez: no se vuelve a pasar sobre un texto ya traducido.
 
 ## Reglas
 
@@ -148,11 +164,23 @@ No lleva recursos ni asignaciones. Se escribe con `xml.etree` de la biblioteca e
 | Bloque | De dónde sale | Semáforo |
 |---|---|---|
 | 1. Estado del programa | Término vigente contra el plan base (versión 1, la `original_schedule` de la primera aprobación): «Atrasado 7 días», «Al día» o «Adelantado». Si hay una propuesta abierta, dice cuánto se atrasa el término si no se decide | Verde sin atraso, ámbar hasta 7 días, rojo sobre 7 |
-| 2. Visor de la obra | Torre isométrica en alambre (SVG), un piso por losa: terminado, en curso, pendiente o atrasado frente al plan base. En naranja, el piso del lote que motivó una propuesta o que tiene un lote en riesgo. Al lado, la barra de avance | — |
+| 2. Visor de la obra | Torre 3D en alambre isométrico, un volumen por piso (ver [Visor 3D](#visor-3d)). Al lado, la barra de avance | Verde terminado, cian en ejecución, naranjo atrasado o con un imprevisto abierto (con pulso), líneas tenues pendiente |
 | 3. Principales riesgos de desviación | Lotes en riesgo y las próximas entregas, hasta 5, ordenados por impacto. La holgura sale de `Integracion.sensibilidad`: «HO-P7 puede atrasarse hasta el 12 de agosto sin mover el término» | Rojo si el lote ya mueve el término, ámbar si está en riesgo o tiene 2 días de holgura o menos |
-| 4. Principales desviaciones | Pisos que terminan después que en el plan base, con días y causa. El piso del lote lleva el aviso del chat. Los de arriba dicen «Arrastre de HO-P6 (piso 6)». Los de abajo, si la reprogramación los movió, dicen «Reprogramación por…» | Rojo sobre 7 días |
+| 4. Principales desviaciones | Pisos que terminan después que en el plan base, con días y causa. El piso del lote lleva el aviso del chat. Los de arriba dicen «Arrastre de Hormigón de muros, piso 6». Los de abajo, si la reprogramación los movió, dicen «Reprogramación por…» | Rojo sobre 7 días |
 | 5. Propuestas de acción de mejora | Propuestas abiertas del motor, «pendiente de decisión», con las mismas opciones que el chat. Gestiones de abastecimiento para los lotes en riesgo (`logistica.informe`), con su responsable. Las últimas decisiones aprobadas. Cada una con impacto en días, costo y quién aprueba | — |
 | 6. Presupuesto | Base contra costo estimado vigente, desviación en $ y %, y la suma de los cambios aprobados | Gris si falta un dato para valorizar, rojo sobre 5 % |
+
+### Visor 3D
+
+`static/visor3d.js` dibuja la torre con Three.js (r180, `static/vendor/three`, integridad del tarball de npm en `VERSION.txt`). No usa CDN, así que la demo funciona sin internet. Las fuentes Mona Sans y JetBrains Mono vienen de Google Fonts; sin internet se usan las del sistema.
+
+- **Colores.** Salen de `visor.pisos` del resumen. Verde = terminado, cian = en ejecución (con el avance como relleno) y líneas tenues = pendiente. Naranjo con pulso = atrasado frente al plan base o con `imprevisto_abierto`, es decir, el lote de una propuesta abierta o un lote en riesgo. `afectado` sigue marcando también los pisos de propuestas aprobadas, para las desviaciones y los resaltes.
+- **Al aprobar en el chat.** La siguiente lectura (cada 4 s) cambia los colores con una transición de ~0,6 s y un destello en los pisos que cambiaron. La escena no se recrea. Si la reprogramación recupera el atraso, el piso del imprevisto vuelve a su color y queda rotulado «reprogramado». La primera lectura después de aprobar recalcula las holguras y puede tardar unos segundos (en la medición, el panel mostró la versión 2 a los 8,5 s).
+- **Ficha al pasar el mouse.** Piso, estado, partida en curso o próxima con su nombre amigable (`actividad`), avance, fechas del plan base (`inicio_base`, `fin_base`), fechas vigentes y desvío en días.
+- **Movimiento.** Gira solo, lento, y se puede arrastrar para girarlo. La rotación se detiene con el mouse sobre un piso. Con `prefers-reduced-motion` no hay rotación automática, pulso ni destello, y los colores cambian sin transición.
+- **Sin WebGL**, o si el módulo no carga, queda la torre SVG estática con los mismos colores.
+
+Se probó en Edge sin ventana (SwiftShader) con la demo de 12 pisos: torre, ficha, transición al aprobar HO-P6, movimiento reducido y respaldo sin WebGL. `test_el_visor_3d_se_sirve_sin_internet` comprueba que los módulos se sirvan como JavaScript y que no haya scripts desde internet.
 
 **Avance.** La demo no registra avance real: todas las actividades están `PLANNED`. El visor calcula el avance programado al día de la obra (reloj de abastecimiento), ponderado por duración, y lo rotula «Avance programado a la fecha». Si alguna actividad trae avance real, usa ese y lo rotula «Avance real».
 
