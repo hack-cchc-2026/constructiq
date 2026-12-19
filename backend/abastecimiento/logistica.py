@@ -58,6 +58,17 @@ def gestionar(lote, proveedor, estado, hoy):
             f"¿Pueden entregar a más tardar el {limite} para dejar {proveedor.dias_certificado} días de certificación? Confirmen la fecha comprometida.")
 
 
+def _borrador_parcial(svc, tarea, d):
+    """Pide solo el acero que evita mover el término; el resto mantiene su nueva fecha."""
+    lote = svc.lote(tarea["lote"])
+    primera = d["filas"][0]
+    kg = d["kg_anticipados"] if d["deficit_kg"] is None else d["deficit_kg"]
+    return (f"Hola, por el atraso del lote {lote.id} necesitamos un despacho parcial de {kg} kg "
+            f"({d['ciclos_anticipados']} de {d['ciclos_totales']} ciclos de enfierradura). ¿Pueden entregar a más "
+            f"tardar el {primera['entrega_limite']} para certificar y usarlo el {primera['uso']}? El resto puede "
+            f"llegar el {d['disponible']}. Confirmen fecha y costo del despacho extraordinario.")
+
+
 def _borrador_con_limite(svc, tarea, curva):
     """Un solo pedido con la fecha que evita mover el término de obra."""
     lote = svc.lote(tarea["lote"])
@@ -121,6 +132,10 @@ def informe(svc: ServicioAbastecimiento):
             t["fecha_limite_llegada"] = None if curva is None else curva["fecha_limite_sin_impacto"]
             if curva and curva["fecha_limite_sin_impacto"] and curva["escalones"]:
                 t["borrador"] = _borrador_con_limite(svc, t, curva)
+            despacho = getattr(svc, "despacho_minimo", None)
+            t["despacho_minimo"] = despacho(t["lote"]) if despacho and t["prioridad"] != "preventiva" else None
+            if t["despacho_minimo"] and t["despacho_minimo"]["requiere_anticipo"]:
+                t["borrador"] = _borrador_parcial(svc, t, t["despacho_minimo"])
 
         def clave(t):
             # Impacto en el término primero; sin fecha cuenta como el peor caso.

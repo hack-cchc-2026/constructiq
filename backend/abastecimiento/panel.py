@@ -156,6 +156,20 @@ def crear_integrada(reevaluar=True, identidad=None):
                     raise HTTPException(404, f"Lote {lote} no existe") from error
             return [t["sensibilidad"] for t in informe(svc)["tareas"] if t.get("sensibilidad")]
 
+    @app.get('/abastecimiento/despacho-minimo')
+    def despacho_minimo(lote: str | None = None):
+        """Menor anticipo de acero, en ciclos completos, que deja el término sin cambio. Solo consulta."""
+        from .logistica import informe
+        from .servicio import LoteNoEncontrado
+        with svc.lock:
+            integracion.conciliar()
+            if lote is not None:
+                try:
+                    return [integracion.sensibilidad.despacho_minimo(lote)]
+                except LoteNoEncontrado as error:
+                    raise HTTPException(404, f"Lote {lote} no existe") from error
+            return [t["despacho_minimo"] for t in informe(svc)["tareas"] if t.get("despacho_minimo")]
+
     @app.get('/abastecimiento/reevaluacion')
     def reevaluacion():
         """Estado del recálculo automático tras llegar el dato que faltaba."""

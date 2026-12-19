@@ -116,6 +116,7 @@ class Integracion:
         from .sensibilidad import Sensibilidad
         self.sensibilidad = Sensibilidad(replanificador.ws, abastecimiento, self._revision)
         abastecimiento.sensibilidad = self.sensibilidad.lote
+        abastecimiento.despacho_minimo = self.sensibilidad.despacho_minimo
         # Reevaluación: la propuesta vigente y los lotes cuyo dato puede cambiarla.
         self.reevaluar, self.sincrono = reevaluar, sincrono
         self.vigilada = None

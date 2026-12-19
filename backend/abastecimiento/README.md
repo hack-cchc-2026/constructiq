@@ -183,6 +183,26 @@ Las gestiones de `/logistica`, la ficha y el contexto del puerto se ordenan prim
 
 Cálculo: se congela el avance al corte, se aplica la fecha al inicio de las partidas pendientes del lote y se mide el impacto pasivo del motor contra el pasivo sin cambios. Es una cota prudente: sin reorganizar el programa ni usar stock de bodega, porque el motor puede recuperar parte. La holgura se busca por bisección en un horizonte de 45 días; las pruebas comprueban que coincide con el recorrido día a día. Sin motor, en el modo independiente, el orden y los campos no cambian. La primera consulta tarda unos 2 s por lote en 12 pisos; luego se responde desde la caché hasta que cambie el programa, el reloj, una novedad o la bodega.
 
+### Despacho mínimo urgente: cuánto acero anticipar
+
+La holgura dice hasta cuándo puede esperar el lote completo. El despacho mínimo dice cuánto acero hay que anticipar para que el atraso no mueva el término. Se anticipan ciclos de enfierradura completos, en orden cronológico. Esos ciclos conservan su fecha y los demás quedan utilizables en la fecha disponible del lote. Se elige el menor número de ciclos con impacto pasivo 0, y esa alternativa pasa por el verificador independiente del motor (`verificado`).
+
+En el caso de 12 pisos, AC-P6 (29.001 kg, 8 ciclos; primer uso el 30 jul 2027):
+
+| Atraso | Impacto sin intervención | Anticipo mínimo | Impacto resultante |
+|---|---|---|---|
+| 3 días | 168 h | 3.159 kg (1 ciclo, 10,9 %) | 0 h |
+| 7 días | 168 h | 6.318 kg (2 ciclos, 21,8 %) | 0 h |
+| 14 días | 168 h | 6.318 kg (2 ciclos, 21,8 %) | 0 h |
+| 21 días | 336 h | 9.477 kg (3 ciclos, 32,7 %) | 0 h |
+| 30 días | 504 h | 20.197 kg (6 ciclos, 69,6 %) | 0 h |
+
+Por cada ciclo anticipado se informa la fecha de uso y la fecha límite de entrega del parcial: uso − días de certificación − 1 día de uso. Un ciclo cuya fecha límite ya pasó se marca `solo_certificado`: solo sirve acero ya certificado. Con corte de bodega vigente, `deficit_kg` descuenta lo que la bodega cubre por ciclo (`asignar_ciclos`). Sin corte queda en null con el pendiente de registrarlo, porque no se supone stock cero.
+
+`GET /abastecimiento/despacho-minimo?lote=AC-P6` responde en unos 0,2 s (sin `lote`, lista los lotes de acero de las gestiones). El dato también va en la ficha («Despacho mínimo AC-P6: anticipar 6318 kg (2 de 8 ciclos, 21,8 %)…»), en el contexto del puerto (`supply_context`) y en el borrador al proveedor, que pide el parcial y no el lote completo.
+
+Supuestos: no considera el costo ni la factibilidad comercial del parcial, que requieren cotización y confirmación del proveedor. El impacto es el pasivo del motor (cota prudente). Es solo una consulta: no cambia el programa, y la decisión es del jefe de obra.
+
 ### Reevaluación automática
 
 Con `reevaluar=True`, el puente conserva en memoria la última solicitud que espera el inventario de acero, incluso antes de tener una propuesta. Cuando bodega registra un corte válido del día, reintenta el cálculo con las evidencias, cotizaciones y el límite de tiempo originales. Un corte incompleto mantiene la espera. Si falta el respaldo del imprevisto, hay que aportarlo para calcular. El reintento nunca aprueba el programa.
