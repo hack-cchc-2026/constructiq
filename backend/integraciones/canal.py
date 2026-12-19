@@ -9,9 +9,10 @@
   por qué se descarta), ``Integracion.aprobar`` y el guardián que ``Integracion`` registra en el
   motor (``ReplanningService.approve`` lo ejecuta antes de aplicar cualquier alternativa).
 - Aprobar: si la propuesta salió de ``Integracion.proponer`` se usa ``Integracion.aprobar``. Si
-  salió de un evento directo al motor (grúa, clima) se aprueba con ``motor.approve``, cuyo guardián
-  revalida el veto con el estado vigente, y luego ``Integracion.conciliar()`` (ver README). La
-  decisión final es siempre del motor: el chat no tiene una copia propia de la regla.
+  salió de un evento directo al motor (grúa, clima) se revisan su estado y el veto (misma regla,
+  para responder con la razón), se aprueba con ``motor.approve``, cuyo guardián revalida el veto
+  con el estado vigente, y luego ``Integracion.conciliar()`` (ver README). La decisión final es
+  siempre del motor: el chat no tiene una copia propia de la regla.
 - Las alternativas vetadas (material antes de su llegada) no se ofrecen: van en ``descartadas``,
   con la razón verificable (fechas, lote y cobertura de bodega), y en ``vetos`` con el detalle.
 """
@@ -23,7 +24,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.abastecimiento.integracion import Integracion
+from backend.abastecimiento.integracion import Integracion, mensaje_veto
 from constructiq.domain.exceptions import StaleProposalError
 from constructiq.domain.models import ApprovalStatus, Proposal
 
@@ -314,9 +315,15 @@ class SesionTerreno:
                 if solicitud.propuesta_id in self.integracion.revisiones_propuestas:
                     self.integracion.aprobar(solicitud.propuesta_id, solicitud.alternativa_id, responsable)
                 else:
-                    # Evento directo al motor (grúa, clima): el guardián que Integracion registró en
-                    # el motor revalida el veto con el estado vigente, con los candados tomados, antes
-                    # de aplicar. Sin ese guardián no se aprueba (criterio prudente).
+                    # Evento directo al motor (grúa, clima). Primero el estado y el veto con la regla
+                    # única, para responder con la razón verificable; después el motor revalida todo
+                    # (huella, versión, estado externo y el mismo veto en su guardián) con los
+                    # candados tomados antes de aplicar. Sin ese guardián no se aprueba.
+                    if propuesta.status != ApprovalStatus.PROPOSED:
+                        raise ValueError(f"propuesta en estado {propuesta.status.value}")
+                    veto = self._vetos(propuesta).get(alternativa.id)
+                    if veto:
+                        raise ValueError(mensaje_veto(veto))
                     if not self.integracion.guardia_activa:
                         raise ValueError("el motor no tiene registrado el veto de abastecimiento")
                     self.motor.approve(solicitud.propuesta_id, solicitud.alternativa_id, responsable)
