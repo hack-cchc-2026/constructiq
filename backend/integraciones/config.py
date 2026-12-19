@@ -32,7 +32,8 @@ class ConfigTerreno:
 
 # Tiempos de cálculo de la propuesta. time_budget_s solo corta las variantes de estabilidad y las
 # hipótesis; la reprogramación principal (A1) la limita cp_time_s del motor. Valores medidos con el
-# caso base de 12 pisos y HO-P6 (ver README): unos 8 s, y A1 recuperó todo el atraso en 9 de 9 corridas.
+# caso base de 12 pisos y la frase de la demo, HO-P6 con 5 días (ver README): el mínimo probado con
+# que la recomendada recuperó todo el atraso en 5 de 5 corridas, en unos 14 s. Con 6 / 5 fue 1 de 5.
 VARIABLE_TIEMPO = "CONSTRUCTIQ_TERRENO_TIEMPO_S"
 VARIABLE_CP = "CONSTRUCTIQ_TERRENO_CP_S"
 VARIABLE_HIPOTESIS = "CONSTRUCTIQ_TERRENO_HIPOTESIS_S"
@@ -40,8 +41,8 @@ VARIABLE_HIPOTESIS = "CONSTRUCTIQ_TERRENO_HIPOTESIS_S"
 
 @dataclass(frozen=True)
 class ConfigCalculo:
-    time_budget_s: float = 5
-    cp_time_s: float = 6
+    time_budget_s: float = 10.5
+    cp_time_s: float = 7
     hypothesis_cp_time_s: float = 2
 
     def motor_cfg(self) -> dict:
