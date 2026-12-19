@@ -26,14 +26,16 @@ def svc(tmp_path):
     return s
 
 
-def _lot_event(s, i="EV-L", delay=120):
+def _lot_event(s, i="EV-L", delay=400):
     lot = s.ws.project.lots[-1]  # lote del piso 2, llega despues del corte
     return ev(i, EventType.SUPPLY_DELAY, 0, lot_id=lot.id, delay_h=delay)
 
 
 def test_full_flow_supply_and_crane(svc):
     cut = 80
-    evs = [_lot_event(svc), ev("EV-G", EventType.RESOURCE_UNAVAILABLE, cut, resource_id="grua",
+    # atraso mayor que cualquier holgura del programa base (el pasivo ahora es exacto: si el
+    # programa vigente siguiera factible, lo correcto seria NO_ACTION_NEEDED)
+    evs = [_lot_event(svc, delay=400), ev("EV-G", EventType.RESOURCE_UNAVAILABLE, cut, resource_id="grua",
                                 start_h=cut + 24, end_h=cut + 72)]
     prop = svc.submit_events(evs, cut_h=cut)
     assert prop.status == ApprovalStatus.PROPOSED

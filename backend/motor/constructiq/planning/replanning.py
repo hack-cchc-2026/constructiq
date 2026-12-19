@@ -45,6 +45,8 @@ class EngineConfig(BaseModel):
     lns_min_activities: int = 150
     lns_window_s: float = 3.0
     llm_max_steps: int = 6  # pasos maximos del bucle de herramientas del LLM
+    # tiempo determinista de CP-SAT por solve (reproducible); None = limite solo por reloj
+    cp_deterministic_time: float | None = None
 
 
 @dataclass
@@ -119,7 +121,8 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
         hint = best_h if best_h is not None and (max_makespan is None or best_h.makespan <= max_makespan) else None
         sc = SolveConfig(time_limit_s=time_s or cfg.cp_time_s, objectives=objectives or cfg.objectives,
                          workers=cfg.workers, seed=cfg.seed, reference=reference, hint=hint,
-                         budget_limit=budget_limit, max_makespan=max_makespan)
+                         budget_limit=budget_limit, max_makespan=max_makespan,
+                         deterministic_time=cfg.cp_deterministic_time)
         r = solve(cp, sc)
         cps = r.status.value
         trace.append({"tool": "run_cp_sat", "status": r.status.value, "makespan": r.makespan,
@@ -195,6 +198,13 @@ def schedule_to_placements(cp: CompiledProblem, schedule: Schedule):
 
 
 def passive_impact(project: Project, reference: Schedule) -> tuple[Schedule | None, VerificationReport | None]:
+    """Programa pasivo. Si el programa vigente sigue factible con la contingencia, ES el pasivo
+    (cero cambios); si no, se desplaza manteniendo el orden de inicio."""
+    keep = reference.model_copy(update={"project_version": project.version, "method": "pasivo:programa_vigente",
+                                        "disruption": None})
+    s0, rep0 = _finalize(project, keep, reference, budget_limit=10**15)
+    if rep0.passed:
+        return s0, rep0
     cp = compile_project(project)
     res = passive_schedule(cp, reference)
     if not res.feasible:
