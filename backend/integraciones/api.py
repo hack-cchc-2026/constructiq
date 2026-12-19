@@ -179,7 +179,7 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
     app.state.sesion = lambda: estado["sesion"]  # sesión vigente (pruebas y herramientas de la demo)
     app.include_router(crear_router(lambda: estado["sesion"]))
     app.include_router(crear_router_msproject(lambda: estado["sesion"]))
-    app.include_router(crear_router_gerencia(lambda: estado["sesion"]))
+    app.include_router(crear_router_gerencia(lambda: estado["sesion"], presupuesto_demo=True))
 
     @app.post("/terreno/demo/reiniciar", tags=["terreno"])
     def reiniciar(body: Optional[Reinicio] = None):

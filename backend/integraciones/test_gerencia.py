@@ -332,8 +332,32 @@ def test_supuestos_desde_el_entorno(monkeypatch, nombre, leer):
             leer()
 
 
-def test_la_app_de_demo_expone_la_gerencia():
+def test_la_app_de_demo_expone_la_gerencia(monkeypatch):
+    monkeypatch.delenv("CONSTRUCTIQ_VALOR_UF_CLP", raising=False)
+    monkeypatch.setenv("CONSTRUCTIQ_GG_UF_BASE_CLP", "22313.43")
     demo = TestClient(crear_app_demo(**RAPIDO))
     assert demo.get("/terreno/gerencia").status_code == 200
     r = demo.get("/terreno/gerencia/resumen")
     assert r.status_code == 200 and r.json()["version"] == 1
+    p = r.json()["presupuesto"]
+    ref = p["referencia"]
+    assert ref["pisos"] == 2 and len(ref["partidas"]) == 6
+    total = sum(Decimal(x["cantidad"]) * Decimal(x["precio_uf"]) for x in ref["partidas"])
+    assert Decimal(ref["total_uf"]) == total
+    assert p["base_clp"] == p["vigente_clp"] == round(total * Decimal("22313.43"))
+    assert Decimal(p["materiales_base_uf"]) + 2 * (1042 * Decimal(".42") + 570 * Decimal(".40")) == total
+
+
+def test_presupuesto_parcial_respeta_datos_explicitos_y_faltantes(sesion):
+    from .gerencia import _presupuesto
+    proyecto = sesion.motor.ws.project.model_copy(deep=True)
+    svc = sesion.svc
+    p = _presupuesto(proyecto, svc, 150, 7, None, None, 2)
+    assert p.atraso_clp == svc.escenario_ahorro.estimar(0, 168, 0)["ahorro_bruto_clp_historico"]
+    assert p.vigente_clp == p.base_clp + 150 + p.atraso_clp
+    p = _presupuesto(proyecto, svc, 0, 2, 100, 35000, 2)
+    assert p.atraso_clp == 200 and p.base_clp == round(Decimal(p.referencia["total_uf"]) * 35000)
+    svc.precios_unitarios_uf.pop("moldaje_muros_m2")
+    assert _presupuesto(proyecto, svc, 0, 0, None, None, 2).base_clp is None
+    proyecto.budget.limit_clp = 900000000
+    assert _presupuesto(proyecto, svc, 0, 0, None, None, 2).base_clp == 900000000

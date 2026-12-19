@@ -39,7 +39,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.abastecimiento.logistica import informe
-from backend.abastecimiento.presupuesto import presupuesto
+from backend.abastecimiento.presupuesto import presupuesto, presupuesto_parcial
 from constructiq.domain.models import ActivityStatus, ApprovalStatus
 
 from .msproject import plan_aprobado
@@ -147,6 +147,7 @@ class Presupuesto(_Base):
     semaforo: Semaforo
     base_clp: Optional[int] = Field(None, description="Presupuesto base de la obra en pesos")
     base_fuente: str
+    referencia: Optional[dict] = None
     materiales_base_uf: Optional[str] = None
     materiales_en_riesgo_uf: Optional[str] = None
     materiales_fuente: Optional[str] = None
@@ -318,11 +319,27 @@ def _orden_riesgo(r: Riesgo):
 
 
 def _presupuesto(proyecto, svc, primas: int, dias: float, diario: Optional[int],
-                 valor_uf: Optional[int]) -> Presupuesto:
+                 valor_uf: Optional[int], pisos_demo=None) -> Presupuesto:
     materiales = presupuesto(svc, {})
     notas = []
     base_uf = materiales["base_uf"]
-    if proyecto.budget.limit_clp is not None:
+    ref = None
+    if pisos_demo and proyecto.budget.limit_clp is None:
+        escenario = svc.escenario_ahorro
+        tasa = Decimal(valor_uf) if valor_uf else escenario.uf_base_clp
+        ref = presupuesto_parcial(svc, materiales, pisos_demo, tasa)
+    if ref:
+        base_clp = ref["total_clp"]
+        origen = "configurada" if valor_uf else "de referencia histórica"
+        base_fuente = f"Obra gruesa parcial · {pisos_demo} pisos · {ref['total_uf']} UF"
+        notas.extend([f"UF {origen} de {tasa} CLP. Precios del Anexo AB, p. 132. Moldajes estimados por piso.",
+                      "Excluye fundaciones, escaleras, terminaciones, gastos generales, utilidad e IVA. "
+                      "Las primas del motor son supuestos de simulación."])
+        if diario is None:
+            diario = escenario.gastos_uf / escenario.plazo_dias * escenario.evitable_pct / 100 * tasa
+            notas.append(f"Atraso simulado con {escenario.evitable_pct} % de los gastos generales "
+                         f"de referencia ({round(diario)} CLP por día).")
+    elif proyecto.budget.limit_clp is not None:
         base_clp, base_fuente = proyecto.budget.limit_clp, "Presupuesto de la obra (proyecto del motor)"
     elif base_uf is not None and valor_uf:
         base_clp = round(Decimal(base_uf) * valor_uf)
@@ -333,7 +350,7 @@ def _presupuesto(proyecto, svc, primas: int, dias: float, diario: Optional[int],
             notas.append("Los materiales del alcance logístico están en UF de 2012 (Anexo AB); sin valor UF "
                          "no se suman a los pesos de los cambios")
     if dias > 0:
-        atraso = round(dias * diario) if diario else None
+        atraso = round(Decimal(str(dias)) * diario) if diario is not None else None
         if atraso is None:
             notas.append(f"Falta el costo diario de la obra para valorizar {_texto_dias(dias)} de atraso")
     else:
@@ -347,7 +364,7 @@ def _presupuesto(proyecto, svc, primas: int, dias: float, diario: Optional[int],
     else:
         semaforo = "rojo" if pct is not None and pct > PRESUPUESTO_ROJO_PCT else "ambar"
     return Presupuesto(
-        semaforo=semaforo, base_clp=base_clp, base_fuente=base_fuente, materiales_base_uf=base_uf,
+        semaforo=semaforo, base_clp=base_clp, base_fuente=base_fuente, referencia=ref, materiales_base_uf=base_uf,
         materiales_en_riesgo_uf=materiales["en_riesgo_uf"], materiales_fuente=materiales["fuente"],
         cambios_aprobados_clp=primas, atraso_clp=atraso, desviacion_clp=desviacion, desviacion_pct=pct,
         vigente_clp=None if base_clp is None or desviacion is None else base_clp + desviacion,
@@ -355,7 +372,8 @@ def _presupuesto(proyecto, svc, primas: int, dias: float, diario: Optional[int],
 
 
 # ---------------------------------------------------------------------- resumen
-def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Optional[int] = None) -> Resumen:
+def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Optional[int] = None,
+            *, presupuesto_demo=False) -> Resumen:
     plan = plan_aprobado(sesion)  # ValueError si no hay programa vigente
     motor, svc, integracion = sesion.motor, sesion.svc, sesion.integracion
     with motor.lock:
@@ -403,7 +421,7 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
         gestiones = {t["lote"]: t for t in informe(svc)["tareas"]}
         presup = _presupuesto(proyecto, svc, primas, dias, costo_diario_clp
                               if costo_diario_clp is not None else proyecto.budget.daily_avoidable_cost_clp,
-                              valor_uf_clp)
+                              valor_uf_clp, integracion.caso["demo"]["pisos_tipo"] if presupuesto_demo else None)
 
     # 2. Visor
     rangos, rangos_base = _rangos(proyecto, programa), _rangos(proyecto, base)
@@ -532,7 +550,7 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
 
 # ---------------------------------------------------------------------- router
 def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = None,
-                          valor_uf_clp: Optional[int] = None) -> APIRouter:
+                          valor_uf_clp: Optional[int] = None, *, presupuesto_demo=False) -> APIRouter:
     """``sesion``: función que devuelve la ``SesionTerreno`` vigente.
 
     ``costo_diario_clp`` y ``valor_uf_clp``: supuestos del equipo; sin ellos se leen
@@ -549,7 +567,7 @@ def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = No
     @r.get("/gerencia/resumen", response_model=Resumen)
     def datos():
         try:
-            return resumen(sesion(), diario, uf)
+            return resumen(sesion(), diario, uf, presupuesto_demo=presupuesto_demo)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 

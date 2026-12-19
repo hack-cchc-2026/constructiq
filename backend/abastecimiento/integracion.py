@@ -127,6 +127,7 @@ def desde_programa(workspace, caso):
         lotes.append(lote)
     hoy = (proyecto.start + timedelta(hours=proyecto.status_h)).date()
     servicio = ServicioAbastecimiento(list(base.proveedores.values()), lotes, hoy=hoy)
+    servicio.cantidades_por_piso_tipo = base.cantidades_por_piso_tipo
     servicio.precios_unitarios_uf = base.precios_unitarios_uf
     servicio.ciclos_acero = ciclos
     return servicio

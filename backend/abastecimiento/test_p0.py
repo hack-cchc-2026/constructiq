@@ -52,7 +52,9 @@ def test_hormigon_de_losas():
         assert lote.fecha_necesaria == (puente.motor.ws.project.start + timedelta(hours=primero)).date()
     costos = presupuesto(svc, {})
     fila = next(f for f in costos["lotes"] if f["lote"] == "HL-P2")
-    assert fila["precio_base_uf"] == "3.46" and costos["supuestos"]
+    assert 3.46 < float(fila["precio_base_uf"]) < 3.50 and costos["supuestos"]
+    assert float(fila["componentes"]["hormigon_vigas_m3"]) == 23.5
+    assert float(fila["base_uf"]) == pytest.approx((lote.hormigon_losas_m3 - 23.5) * 3.46 + 23.5 * 3.50)
     # El hormigón no exige corte de bodega: el atraso de losa se replanifica con su respaldo.
     svc.registrar(AtrasoDespacho(lote_id="HL-P2", fecha=svc.hoy, dias=10))
     tarea = next(t for t in puente.motor.ws.logi().supply_context()["lotes"] if t["lote"] == "HL-P2")

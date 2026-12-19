@@ -26,6 +26,9 @@ def monto(valor):
 def presupuesto(svc, cotizaciones):
     precios = svc.precios_unitarios_uf
     detalle, excluidos = [], []
+    cantidades = svc.cantidades_por_piso_tipo
+    vigas = Decimal(str(cantidades.get("hormigon_vigas_m3", {}).get("valor", 0)))
+    totales = {}
     base = expuesto = variacion = Decimal(0)
     for lote in svc.lotes.values():
         if lote.material == TipoMaterial.acero:
@@ -42,7 +45,16 @@ def presupuesto(svc, cotizaciones):
             continue
         precio = Decimal(str(precios[clave]))
         volumen = Decimal(str(cantidad))
-        valor = precio * volumen
+        componentes = {clave: volumen}
+        if clave == "hormigon_losas_m3" and vigas > 0 and precios.get("hormigon_vigas_m3"):
+            # HL es un solo despacho. El redondeo de los ciclos se asigna a la losa.
+            if volumen < vigas:
+                excluidos.append(lote.id)
+                continue
+            componentes = {clave: volumen - vigas, "hormigon_vigas_m3": vigas}
+        valor = sum(q * Decimal(str(precios[k])) for k, q in componentes.items())
+        for k, q in componentes.items():
+            totales[k] = totales.get(k, Decimal(0)) + q
         riesgo = reglas.en_riesgo(lote, svc.proveedores[lote.proveedor_id], svc.hoy)
         base += valor
         if riesgo:
@@ -50,20 +62,64 @@ def presupuesto(svc, cotizaciones):
         oferta = cotizaciones.get(lote.id)
         delta = None
         if oferta:
-            delta = volumen * (oferta.precio_unitario_uf - precio) + oferta.adicional_uf
+            delta = volumen * oferta.precio_unitario_uf + oferta.adicional_uf - valor
             variacion += delta
         detalle.append(dict(lote=lote.id, cantidad=cantidad, unidad=unidad, en_riesgo=riesgo,
-                            precio_base_uf=str(precio), base_uf=monto(valor), cotizacion=oferta,
+                            componentes={k: str(q) for k, q in componentes.items()},
+                            precio_base_uf=str(precio) if len(componentes) == 1 else monto(valor / volumen),
+                            base_uf=monto(valor), cotizacion=oferta,
                             variacion_uf=monto(delta) if oferta else None))
     invalidos = set(cotizaciones) - {fila["lote"] for fila in detalle}
     if invalidos:
         raise ValueError("Sin base comparable para " + ", ".join(sorted(invalidos)))
     supuestos = []
     if any(f["unidad"] == "m3" and svc.lotes[f["lote"]].hormigon_losas_m3 is not None for f in detalle):
-        supuestos.append("Vigas valorizadas al precio de losas: el Anexo AB no trae precio de vigas")
+        if "hormigon_vigas_m3" in totales:
+            supuestos.append(f"Cada lote HL incluye {vigas} m³ de vigas. El resto se valoriza como losa.")
+        else:
+            supuestos.append("Sin desglose de vigas en el caso, se usa el precio de losas para todo HL.")
     return dict(fecha=svc.hoy, fuente=precios.get("fuente"), lotes=detalle, excluidos=excluidos,
-                supuestos=supuestos,
+                cantidades={k: str(q) for k, q in totales.items()}, supuestos=supuestos,
                 base_uf=monto(base) if detalle else None,
                 en_riesgo_uf=monto(expuesto) if detalle else None,
                 variacion_uf=monto(variacion) if cotizaciones else None,
                 escenario_uf=monto(base + variacion) if cotizaciones else None)
+
+
+# Anexo AB, página impresa 132 de la memoria de Mancilla (2021).
+PARTIDAS = {
+    "acero_kg": ("Acero A63-42H", "kg", "ACE0001"),
+    "hormigon_muros_m3": ("Hormigón de muros", "m³", "20.101.03C"),
+    "hormigon_losas_m3": ("Hormigón de losas", "m³", "20.101.05C"),
+    "hormigon_vigas_m3": ("Hormigón de vigas", "m³", "20.101.04C"),
+    "moldaje_muros_m2": ("Moldaje de muros", "m²", "20.102.02"),
+    "moldaje_losas_m2": ("Moldaje de losas", "m²", "20.102.04"),
+}
+
+
+def presupuesto_parcial(svc, materiales, pisos, uf_clp):
+    """Seis partidas de obra gruesa. Nunca se extrapola el contrato de 22 pisos."""
+    if not pisos or materiales["excluidos"] or any(
+        f"{tipo}-P{piso}" not in svc.lotes
+        for piso in range(1, pisos + 1) for tipo in ("AC", "HO", "HL")
+    ):
+        return None
+    cantidades = materiales["cantidades"].copy()
+    partidas = []
+    total = Decimal(0)
+    for clave, (nombre, unidad, codigo) in PARTIDAS.items():
+        precio = svc.precios_unitarios_uf.get(clave)
+        if clave.startswith("moldaje_"):
+            por_piso = svc.cantidades_por_piso_tipo.get(clave, {}).get("valor")
+            if not por_piso:
+                return None
+            cantidades[clave] = Decimal(str(por_piso)) * pisos
+        if not precio or clave not in cantidades:
+            return None
+        q = Decimal(cantidades[clave])
+        subtotal = q * Decimal(str(precio))
+        total += subtotal
+        partidas.append(dict(nombre=nombre, codigo=codigo, cantidad=str(q), unidad=unidad,
+                             precio_uf=str(precio), subtotal_uf=monto(subtotal)))
+    return dict(pisos=pisos, partidas=partidas, total_uf=monto(total), uf_clp=str(uf_clp),
+                total_clp=int((total * uf_clp).quantize(Decimal(1), rounding=ROUND_HALF_UP)))

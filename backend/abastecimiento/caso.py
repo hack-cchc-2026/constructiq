@@ -62,5 +62,6 @@ def servicio_base(inicio=INICIO, caso=None, losas=False):
                 partidas=[f"hormigon_losa_piso_{piso}"], requiere_certificado=False,
                 fecha_necesaria=losa, fecha_entrega=losa))
     svc = ServicioAbastecimiento([acero, *plantas], lotes)
+    svc.cantidades_por_piso_tipo = cantidades
     svc.precios_unitarios_uf = dict(datos.get("precios_unitarios_uf", {}))
     return svc
