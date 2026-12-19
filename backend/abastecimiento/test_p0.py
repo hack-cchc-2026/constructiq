@@ -89,3 +89,30 @@ def test_corte_reanuda_solicitud_sin_propuesta():
     anterior = puente.reevaluacion
     _corte(svc)
     assert puente.reevaluacion is anterior
+
+
+def test_acero_liberado_hoy_se_usa_desde_manana():
+    """P1-1: AC-P1 llega y se certifica el día en que se necesita. Queda liberado, pero se usa
+    desde mañana: sigue en riesgo, el motor recibe la restricción y el veto lo revisa."""
+    from .comparacion import _hora, material_fuera_de_plazo
+    from .integracion import restricciones_suministro
+    from .modelos import CertificadoEmitido, EstadoLote, Llegada
+    from . import reglas
+    puente = _puente(pisos=2)
+    svc, ws = puente.abastecimiento, puente.motor.ws
+    lote = svc.lote("AC-P1")
+    proveedor = svc.proveedores[lote.proveedor_id]
+    assert lote.fecha_necesaria == svc.hoy
+    svc.registrar(Llegada(lote_id="AC-P1", fecha=svc.hoy))
+    svc.registrar(CertificadoEmitido(lote_id="AC-P1", fecha=svc.hoy))
+    assert reglas.estado(lote, svc.hoy) == EstadoLote.liberado
+    assert not reglas.utilizable(lote, proveedor, svc.hoy) and reglas.en_riesgo(lote, proveedor, svc.hoy)
+    manana = _hora(ws.project, svc.hoy + timedelta(days=1))
+    with svc.lock:
+        limites = restricciones_suministro(svc, ws.project, ws.approved, 0)
+        fuera = material_fuera_de_plazo(svc, ws.project, ws.approved)
+    assert any(v["lote"] == "AC-P1" and v["not_before_h"] == manana for v in limites.values())
+    assert any(f["lote"] == "AC-P1" for f in fuera)
+    # Al día siguiente ya se puede usar y deja de condicionar.
+    svc.avanzar_hasta(svc.hoy + timedelta(days=1))
+    assert reglas.utilizable(lote, proveedor, svc.hoy) and not reglas.en_riesgo(lote, proveedor, svc.hoy)

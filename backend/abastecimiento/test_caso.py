@@ -66,6 +66,9 @@ def test_sesion(cliente):
     evento, = cliente.post("/abastecimiento/novedades", json=aviso).json()
     assert (evento["dias_atraso"], evento["fecha_disponible_estimada"]) == (3, "2027-01-23")
     avanzar("2027-01-22")
+    # Liberado el 22, pero el acero se usa desde el 23: la alerta sigue abierta hasta entonces.
+    assert cliente.get("/abastecimiento/eventos", params={"despues_de": evento["id"]}).json() == []
+    avanzar("2027-01-23")
     cierre, = cliente.get("/abastecimiento/eventos", params={"despues_de": evento["id"]}).json()
     assert cierre["estado_alerta"] == "resuelta" and cierre["dias_atraso"] == 3
     assert avanzar("2027-01-12").status_code == 400

@@ -39,10 +39,13 @@ def test_certificado_anticipado_con_atraso_conserva_alerta_y_espera_recepcion():
         llegada = lote.fecha_entrega + timedelta(days=1)
         svc.registrar(Llegada(lote_id=lote.id, fecha=llegada))
         f = fila()
-        assert f["estado"] == "liberado" and not f["en_riesgo"]
+        # Liberado al llegar, pero se usa desde el día siguiente: hasta entonces sigue en riesgo.
+        assert f["estado"] == "liberado" and f["en_riesgo"]
         assert f["fecha_liberacion"] == llegada.isoformat()
         assert f["fecha_disponible_estimada"] == (llegada + USO).isoformat()
         assert f["fecha_certificado"] == hoy.isoformat()
+        svc.avanzar_hasta(llegada + USO)
+        assert not fila()["en_riesgo"]
 
 
 @pytest.mark.parametrize("primero,dias", [(CertificadoEmitido, 1), (Llegada, 1), (Llegada, 0)])

@@ -96,8 +96,16 @@ def severidad(atraso: Optional[int]) -> Severidad:
     return Severidad.baja
 
 
+def utilizable(lote: Lote, proveedor: Proveedor, hoy: date) -> bool:
+    """Liberado y ya se puede usar hoy (el acero liberado hoy se usa desde mañana)."""
+    if estado(lote, hoy) != EstadoLote.liberado:
+        return False
+    disp = fecha_disponible(lote, proveedor, hoy)
+    return disp is not None and disp <= hoy
+
+
 def en_riesgo(lote: Lote, proveedor: Proveedor, hoy: date) -> bool:
-    if estado(lote, hoy) == EstadoLote.liberado:
+    if utilizable(lote, proveedor, hoy):
         return False
     disp = fecha_disponible(lote, proveedor, hoy)
     return disp is None or disp > lote.fecha_necesaria
