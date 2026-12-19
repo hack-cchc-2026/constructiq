@@ -153,6 +153,9 @@ class Orchestrator:
         self.ws = ws
         self.cfg = cfg or EngineConfig()
         self._deadline = None
+        self._etapas: dict[str, float] = {}
+        self._t_etapa = time.perf_counter()
+        self._cache: dict = {}
         self.llm = llm or NullProvider()
         self.reg: ToolRegistry = build_registry(ws)
         self.log: list[Decision] = []
@@ -181,7 +184,8 @@ class Orchestrator:
 
         def optimize(_ws, _a):
             r = self._solve(ctx.disrupted, ws.approved, cfg, label="reprogramacion",
-                                  seeds=[ws.schedules.get("passive")])
+                                  seeds=[ws.schedules.get("passive")],
+                                  target_makespan=ws.approved.makespan_h if cfg.fast_recovery else None)
             if r.schedule is not None:
                 ws.schedules["optimized"] = r.schedule
                 ws.scenario_projects["optimized"] = ctx.disrupted
@@ -213,7 +217,13 @@ class Orchestrator:
 
     # ------------------------------------------------------------------ flujo principal
     def _solve(self, *args, **kwargs):
-        return optimize_scenario(*args, **kwargs, deadline=self._deadline)
+        return optimize_scenario(*args, **kwargs, deadline=self._deadline, cache=self._cache)
+
+    def _etapa(self, nombre: str) -> None:
+        """Acumula el tiempo (perf_counter) desde la marca anterior en la etapa ``nombre``."""
+        ahora = time.perf_counter()
+        self._etapas[nombre] = round(self._etapas.get(nombre, 0.0) + ahora - self._t_etapa, 4)
+        self._t_etapa = ahora
 
     def _llm_timeout(self, default_s: float = 20.0) -> float:
         """Tiempo para una llamada al LLM dentro del plazo global de la corrida.
@@ -247,6 +257,8 @@ class Orchestrator:
                 time_budget_s: float | None, constraints: FeedbackConstraints | None) -> Proposal:
         t_start = time.perf_counter()
         self._deadline = None if time_budget_s is None else t_start + time_budget_s
+        self._etapas, self._t_etapa = {}, t_start
+        self._cache = {}  # compilacion y portafolio por escenario, solo dentro de esta corrida
         ws, cfg, ctx = self.ws, self.cfg, self.ctx
         ctx.constraints = constraints
         if constraints is not None:
@@ -293,6 +305,7 @@ class Orchestrator:
         self._go(RunState.READY, "eventos_validados", "agent:monitoreo",
                  result=f"{len(ready)} listo(s), {len(pending)} pendiente(s)", evidence_ids=[e.id for e in ctx.events])
         ctx.cut_h = cut_h if cut_h is not None else max(ws.project.status_h, min(e.effective_h for e in ctx.events))
+        self._etapa("interpretar_s")
 
         # logistico: antecedentes de los eventos (una consulta por lote/recurso)
         asked: set[tuple] = set()
@@ -312,6 +325,7 @@ class Orchestrator:
             if rid:
                 self._tool("logistico", "get_resource_availability", {"resource_id": rid, "from_h": ctx.cut_h})
 
+        self._etapa("logistica_s")
         # matematico: corte, eventos, impacto pasivo, optimizacion
         ctx.frozen = freeze_progress(ws.project, ws.approved, ctx.cut_h)
         delayed = {e.magnitude.get("lot_id") for e in ctx.events if e.type == EventType.SUPPLY_DELAY}
@@ -325,9 +339,11 @@ class Orchestrator:
             self.processed.add(ev.id)
         ctx.disrupted = dis
         self._d("matematico", "corte_y_eventos", cut_h=ctx.cut_h, events=[e.id for e in ctx.events])
+        self._etapa("preparar_s")
         ws.schedules["approved"] = ws.approved
         self._go(RunState.SIMULATING, "impacto_pasivo", "agent:matematico", condition=f"corte t={ctx.cut_h} h")
         pas = self._tool("matematico", "calculate_passive_impact")
+        self._etapa("pasivo_s")
         passive = ws.schedules.get("passive")
         if pas["verified"] and passive is not None and passive.n_changes == 0 \
                 and passive.makespan_h <= ws.approved.makespan_h:
@@ -339,6 +355,7 @@ class Orchestrator:
                                         "sin cambios. No requiere intervencion.")
         self._go(RunState.OPTIMIZING, "optimizar", "agent:matematico")
         opt = self._tool("matematico", "run_cp_sat")
+        self._etapa("optimizar_s")
         r = ctx.last_opt
         if r.schedule is None:
             self._go(RunState.INFEASIBLE, "sin_programa_factible", "agent:matematico", result=str(r.cpsat_status))
@@ -353,6 +370,7 @@ class Orchestrator:
                         violations=[v.code for v in rep.violations[:5]])
         aff = self._tool("matematico", "identify_affected_activities",
                          {"reference_key": "approved", "other_key": "passive"}) if "passive" in ws.schedules else None
+        self._etapa("verificar_s")
 
         C_ref = ws.approved.makespan_h
         C_pas = pas["makespan_h"] if pas["makespan_h"] is not None else r.schedule.makespan_h
@@ -403,6 +421,7 @@ class Orchestrator:
                                    ctx.disrupted, rr.schedule.cost_clp,
                                    "Minimiza cambios al programa vigente aceptando un plazo mayor."))
         self._d("pareto", "variantes_estabilidad", n=len(cfg.epsilon_steps_h))
+        self._etapa("variantes_s")
 
         # investigador: ciclo de hipotesis si persiste atraso relevante
         residual = C0 - C_ref
@@ -441,6 +460,7 @@ class Orchestrator:
         else:
             self._d("investigador", "omitido", reason="sin atraso residual relevante")
 
+        self._etapa("hipotesis_s")
         # restricciones del jefe de obra: las alternativas que las violan no son aprobables
         fc = ctx.constraints
         if fc is not None:
@@ -465,11 +485,15 @@ class Orchestrator:
                 exploratorio=exploratorio)
 
         rec_id = self.recommend(alts, daily)
+        self._etapa("pareto_s")
         prop = Proposal(id=f"PR-{uuid.uuid4().hex[:8]}", project_id=ws.project.id, source_version=base_version,
                         event_ids=[e.id for e in ctx.events], baseline_makespan_h=C_ref, passive_makespan_h=C_pas,
                         original_schedule=ws.approved, alternatives=alts, recommended_id=rec_id,
                         status=ApprovalStatus.PROPOSED, expires_at_version=base_version)
         prop.summary = self.communicate(prop, rec, aff, [e.id for e, _ in pending])
+        self._etapa("comunicar_s")
+        self._d("sistema", "perfil_etapas", **self._etapas,
+                total_s=round(time.perf_counter() - t_start, 4))
         self.run.proposal_id = prop.id
         self._go(RunState.PROPOSED, "proponer", "agent:comunicador",
                  result=f"recomendada {rec_id}" if rec_id else "sin alternativa aprobable",

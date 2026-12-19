@@ -47,6 +47,18 @@ class EngineConfig(BaseModel):
     llm_max_steps: int = 6  # pasos maximos del bucle de herramientas del LLM
     # tiempo determinista de CP-SAT por solve (reproducible); None = limite solo por reloj
     cp_deterministic_time: float | None = None
+    # Presupuesto de CP-SAT: tope para completar la pista (None: 10 % del limite, max 1 s; 0 apaga),
+    # reparto por fase lexicografica (None: partes iguales) y perfil con presolve (agrega log)
+    hint_time_s: float | None = None
+    phase_time_split: tuple[float, ...] | None = None
+    profile_solver: bool = False
+    # Recuperacion rapida (A1): antes de la busqueda general, una busqueda de factibilidad con
+    # plazo <= el del programa aprobado y costo incremental 0, que para en la primera solucion.
+    # Su resultado se verifica como cualquier candidato y se declara FEASIBLE (no optimo).
+    fast_recovery: bool = False
+    fast_recovery_share: float = 0.6  # fraccion maxima del tiempo de CP-SAT para esa busqueda
+    fast_hint: str = "parcial"  # "parcial" (base aprobada en lo no afectado), "base" o "ninguna"
+    fast_recovery_stop: bool = False  # con recuperacion completa, omitir la busqueda general
 
 
 @dataclass
@@ -79,13 +91,33 @@ def _key(s: Schedule) -> tuple:
 def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: EngineConfig | None = None,
                       label: str = "optimizado", time_s: float | None = None, budget_limit: int | None = None,
                       max_makespan: int | None = None, objectives: tuple[str, ...] | None = None,
-                      seeds: list[Schedule] | None = None, deadline: float | None = None) -> ScenarioResult:
+                      seeds: list[Schedule] | None = None, deadline: float | None = None,
+                      target_makespan: int | None = None, cache: dict | None = None) -> ScenarioResult:
     cfg = cfg or EngineConfig()
     t0 = time.perf_counter()
     trace: list[dict] = []
-    cp = compile_project(project)
-    lb = makespan_lower_bound(cp)
-    hs = run_portfolio(cp, n_orders=cfg.n_orders, base_seed=cfg.seed, mode_policies=cfg.mode_policies)
+    etapas: dict[str, float] = {}
+
+    def marca(nombre: str, desde: float) -> float:
+        ahora = time.perf_counter()
+        etapas[nombre] = round(etapas.get(nombre, 0.0) + ahora - desde, 4)
+        return ahora
+
+    # ``cache`` (por corrida): el mismo escenario (mismo objeto Project) no se recompila ni repite el
+    # portafolio heuristico, que es determinista para (n_orders, seed, politicas). Solo ahorra tiempo.
+    clave = (id(project), project.version, cfg.n_orders, cfg.seed, tuple(cfg.mode_policies))
+    if cache is not None and clave in cache and cache[clave][0] is project:
+        _, cp, lb, hs = cache[clave]
+        t = marca("cache_portafolio_s", t0)
+    else:
+        cp = compile_project(project)
+        t = marca("compilar_s", t0)
+        lb = makespan_lower_bound(cp)
+        t = marca("cota_s", t)
+        hs = run_portfolio(cp, n_orders=cfg.n_orders, base_seed=cfg.seed, mode_policies=cfg.mode_policies)
+        t = marca("portafolio_s", t)
+        if cache is not None:
+            cache[clave] = (project, cp, lb, hs)
     feas = [h for h in hs if h.feasible]
     trace.append({"tool": "run_heuristic", "orders": len(hs), "feasible": len(feas),
                   "best": min((h.makespan for h in feas), default=None),
@@ -97,6 +129,7 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
     best_h = best_of(ok)
     # semillas: programas ya conocidos que siguen siendo factibles en este escenario (p.ej. el pasivo,
     # el aprobado o el de una hipotesis que solo relaja restricciones). Garantizan monotonia.
+    t = time.perf_counter()
     for k, seed in enumerate(seeds or []):
         if seed is None:
             continue
@@ -110,27 +143,48 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
             candidates.append((s_, rep_))
             if best_h is None or (hr.makespan, hr.cost) < (best_h.makespan, best_h.cost):
                 best_h = hr
+    t = marca("semillas_s", t)
     if best_h is not None and not best_h.rule.startswith("SEED"):
         s, rep = _finalize(project, to_schedule(cp, best_h, f"heuristica:{best_h.rule}"), reference, budget_limit)
         trace.append({"tool": "verify_schedule", "method": s.method, "passed": rep.passed,
                       "violations": [v.code for v in rep.violations[:5]]})
         if rep.passed:
             candidates.append((s, rep))
+    t = marca("verificar_heuristica_s", t)
     cps = None
     # Todas las hipótesis y sus contrafactuales comparten el mismo reloj.
     left = float("inf") if deadline is None else deadline - time.perf_counter()
-    if cfg.use_cpsat and left <= 0:
-        trace.append({"tool": "skip_cp_sat", "reason": "presupuesto_agotado"})
+    recuperada = False
+    if (cfg.use_cpsat and cfg.fast_recovery and target_makespan is not None and left > 0
+            and reference is not None and (best_h is None or best_h.makespan > target_makespan)):
+        recuperada = _recuperacion_rapida(project, cp, reference, cfg, seeds, target_makespan,
+                                          min(time_s or cfg.cp_time_s, left) * cfg.fast_recovery_share,
+                                          deadline, budget_limit, candidates, trace)
+        t = marca("recuperacion_rapida_s", t)
+        if recuperada:
+            hr = schedule_to_placements(cp, candidates[-1][0])
+            if hr is not None:
+                best_h = hr  # pista factible para la busqueda general: acota el plazo al objetivo
+        left = float("inf") if deadline is None else deadline - time.perf_counter()
+        if recuperada and cfg.fast_recovery_stop:
+            left = 0.0
+            trace.append({"tool": "skip_cp_sat", "reason": "recuperacion_completa", "limit_s": 0.0})
+    if cfg.use_cpsat and left <= 0 and not (recuperada and cfg.fast_recovery_stop):
+        trace.append({"tool": "skip_cp_sat", "reason": "presupuesto_agotado", "limit_s": 0.0})
     if cfg.use_cpsat and left > 0:
         hint = best_h if best_h is not None and (max_makespan is None or best_h.makespan <= max_makespan) else None
         sc = SolveConfig(time_limit_s=min(time_s or cfg.cp_time_s, left), objectives=objectives or cfg.objectives,
                          workers=cfg.workers, seed=cfg.seed, reference=reference, hint=hint,
                          budget_limit=budget_limit, max_makespan=max_makespan,
-                         deterministic_time=cfg.cp_deterministic_time)
+                         deterministic_time=cfg.cp_deterministic_time, deadline=deadline,
+                         hint_time_s=cfg.hint_time_s, profile=cfg.profile_solver,
+                         phase_time_split=cfg.phase_time_split)
         r = solve(cp, sc)
+        t = marca("cp_sat_s", t)
         cps = r.status.value
         trace.append({"tool": "run_cp_sat", "status": r.status.value, "makespan": r.makespan,
-                      "bound": r.lower_bound, "phases": r.phases, "time_s": round(r.elapsed_s, 2)})
+                      "bound": r.lower_bound, "phases": r.phases, "time_s": round(r.elapsed_s, 2),
+                      "limit_s": round(sc.time_limit_s, 3), "timings": r.timings})
         lb = max(lb, r.lower_bound or 0)
         if r.schedule is not None:
             s, rep = _finalize(project, r.schedule, reference, budget_limit)
@@ -138,6 +192,7 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
                           "violations": [v.code for v in rep.violations[:5]]})
             if rep.passed:
                 candidates.append((s, rep))
+        t = marca("verificar_cp_sat_s", t)
     if max_makespan is not None:
         candidates = [c for c in candidates if c[0].makespan_h <= max_makespan]
     best = min(candidates, key=lambda c: _key(c[0])) if candidates else (None, None)
@@ -163,8 +218,68 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
     if sched is not None:
         gap = (sched.makespan_h - lb) / sched.makespan_h if sched.makespan_h else 0.0
         sched = sched.model_copy(update={"lower_bound_h": lb, "gap": gap})
+    marca("lns_y_cierre_s", t)
+    trace.append({"tool": "etapas", **etapas, "total_s": round(time.perf_counter() - t0, 4)})
     return ScenarioResult(label, project, sched, rep, best_h.makespan if best_h else None, cps, lb, trace,
                           time.perf_counter() - t0)
+
+
+def _pista_parcial(cp: CompiledProblem, reference: Schedule, pasivo: Schedule | None, modo: str):
+    """Pista desde el programa aprobado: completa ("base") o solo lo que el pasivo no movio ("parcial").
+
+    Lo que el pasivo desplaza son las actividades afectadas por la contingencia y sus sucesoras
+    (precedencias y recursos): esas quedan libres para que CP-SAT las repare. La pista puede ser
+    infactible y por eso nunca se usa como cota del plazo.
+    """
+    if modo == "ninguna":
+        return None
+    hr = schedule_to_placements(cp, reference)
+    if hr is None:
+        return None
+    pl = {i: p for i, p in hr.placements.items() if cp.acts[i].fixed is None}
+    if modo == "parcial" and pasivo is not None:
+        ps, rs = pasivo.by_id(), reference.by_id()
+        pl = {i: p for i, p in pl.items()
+              if (a := cp.acts[i].id) in ps and a in rs and ps[a].start_h == rs[a].start_h
+              and ps[a].mode_id == rs[a].mode_id}
+    from constructiq.planning.heuristic import HeuristicResult
+    return HeuristicResult(pl, dict(hr.extra_units), hr.makespan, hr.cost, f"PISTA_{modo.upper()}", 0, False)
+
+
+def _recuperacion_rapida(project, cp, reference, cfg, seeds, target, limite_s, deadline, budget_limit,
+                         candidates, trace) -> bool:
+    """Busqueda de factibilidad: plazo <= ``target`` y costo incremental 0. True si se verifico una.
+
+    FEASIBLE: candidato verificado (no se declara optimo). UNKNOWN: no prueba nada, sigue la busqueda
+    general. INFEASIBLE: no hay recuperacion completa a costo 0 bajo estas restricciones.
+    """
+    pasivo = next((s for s in seeds or [] if s is not None and s.method.startswith("pasivo")), None)
+    pista = _pista_parcial(cp, reference, pasivo, cfg.fast_hint)
+    tope = cp.committed if budget_limit is None else min(budget_limit, cp.committed)
+    sc = SolveConfig(time_limit_s=limite_s, objectives=("makespan",), workers=cfg.workers, seed=cfg.seed,
+                     reference=reference, budget_limit=tope, max_makespan=target,
+                     stop_after_first_solution=True, partial_hint=pista, deadline=deadline,
+                     hint_time_s=cfg.hint_time_s, profile=cfg.profile_solver,
+                     deterministic_time=cfg.cp_deterministic_time)
+    r = solve(cp, sc)
+    paso = {"tool": "recuperacion_rapida", "status": r.status.value, "objetivo_h": target,
+            "makespan": r.makespan, "time_s": round(r.elapsed_s, 3), "limit_s": round(limite_s, 3),
+            "pista": cfg.fast_hint, "actividades_con_pista": len(pista.placements) if pista else 0,
+            "phases": r.phases, "timings": r.timings}
+    if r.status == SolverStatus.INFEASIBLE:
+        paso["conclusion"] = "sin_recuperacion_completa_a_costo_cero"
+    elif r.schedule is None:
+        paso["conclusion"] = "sin_resultado_en_el_tiempo"
+    trace.append(paso)
+    if r.schedule is None:
+        return False
+    s_, rep_ = _finalize(project, r.schedule.model_copy(update={"method": "CP-SAT:recuperacion_rapida"}),
+                         reference, budget_limit)
+    trace.append({"tool": "verify_schedule", "method": s_.method, "passed": rep_.passed,
+                  "violations": [v.code for v in rep_.violations[:5]]})
+    if rep_.passed:
+        candidates.append((s_, rep_))
+    return rep_.passed
 
 
 def schedule_to_placements(cp: CompiledProblem, schedule: Schedule):

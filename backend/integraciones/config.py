@@ -30,22 +30,31 @@ class ConfigTerreno:
         return cls(remitentes)
 
 
-# Tiempos de cálculo de la propuesta. time_budget_s solo corta las variantes de estabilidad y las
-# hipótesis; la reprogramación principal (A1) la limita cp_time_s del motor. Valores medidos con el
-# caso base de 12 pisos y HO-P6 (ver README): unos 8 s, y A1 recuperó todo el atraso en 9 de 9 corridas.
+# Tiempos de cálculo de la propuesta. time_budget_s es el plazo global de la corrida (también limita a
+# CP-SAT de A1). Con recuperación rápida, A1 primero busca un programa que no atrase el término a costo
+# 0 y, si lo encuentra y verifica, responde sin agotar el presupuesto; si no, sigue la búsqueda general
+# con el tiempo que quede. Medición en docs/motor/rendimiento_demo.md (scripts/benchmark_demo.py).
 VARIABLE_TIEMPO = "CONSTRUCTIQ_TERRENO_TIEMPO_S"
 VARIABLE_CP = "CONSTRUCTIQ_TERRENO_CP_S"
 VARIABLE_HIPOTESIS = "CONSTRUCTIQ_TERRENO_HIPOTESIS_S"
+VARIABLE_RAPIDA = "CONSTRUCTIQ_TERRENO_RECUPERACION_RAPIDA"  # 0 la desactiva
 
 
 @dataclass(frozen=True)
 class ConfigCalculo:
-    time_budget_s: float = 5
-    cp_time_s: float = 6
-    hypothesis_cp_time_s: float = 2
+    time_budget_s: float = 10
+    cp_time_s: float = 8
+    hypothesis_cp_time_s: float = 1
+    recuperacion_rapida: bool = True
 
     def motor_cfg(self) -> dict:
-        return dict(cp_time_s=self.cp_time_s, hypothesis_cp_time_s=self.hypothesis_cp_time_s)
+        cfg = dict(cp_time_s=self.cp_time_s, hypothesis_cp_time_s=self.hypothesis_cp_time_s)
+        if self.recuperacion_rapida:
+            # medido: la búsqueda con la base aprobada como pista termina en ~1-1,3 s; 25 % de 8 s
+            # deja margen. Portafolio de 4 órdenes: la pista de la base reemplaza a la heurística.
+            cfg.update(fast_recovery=True, fast_hint="base", fast_recovery_share=0.25,
+                       fast_recovery_stop=True, n_orders=4)
+        return cfg
 
     @classmethod
     def desde_entorno(cls) -> "ConfigCalculo":
@@ -64,4 +73,5 @@ class ConfigCalculo:
             if valor <= 0:
                 raise ValueError(f"{variable} debe ser mayor que cero")
             valores[campo] = valor
+        valores["recuperacion_rapida"] = os.environ.get(VARIABLE_RAPIDA, "1").strip() not in ("0", "no", "false")
         return cls(**valores)
