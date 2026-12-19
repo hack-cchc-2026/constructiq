@@ -2,6 +2,7 @@
 
     GET /terreno/gerencia           panel para computador (gerencia.html), se actualiza solo
     GET /terreno/gerencia/resumen   lo que muestra el panel, en JSON
+    GET /terreno/gerencia/static/…  visor 3D (static/visor3d.js) y Three.js vendorizado, sin CDN
 
 Bloques, de arriba hacia abajo:
 1. Estado del programa: adelantado, al día o atrasado frente al plan base (la versión 1, que es
@@ -29,7 +30,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Literal, Optional
@@ -43,10 +44,13 @@ from backend.abastecimiento.presupuesto import presupuesto, presupuesto_parcial
 from constructiq.domain.models import ActivityStatus, ApprovalStatus
 
 from .msproject import plan_aprobado
+from .nombres import presentar
 
 RAIZ = Path(__file__).resolve().parents[2]
 CASO_BASE = RAIZ / "data" / "caso_base.json"
 CALIBRACION = RAIZ / "docs" / "motor" / "calibracion_pisos.json"
+ESTATICO = Path(__file__).with_name("static")
+ESTATICOS = ("visor3d.js", "vendor/three/three.module.min.js", "vendor/three/three.core.min.js")
 ENV_COSTO_DIARIO = "CONSTRUCTIQ_COSTO_DIARIO_CLP"
 ENV_VALOR_UF = "CONSTRUCTIQ_VALOR_UF_CLP"
 DESVIO_ROJO_DIAS = 7          # estado: ámbar hasta una semana de atraso, rojo sobre una semana
@@ -82,11 +86,18 @@ class PisoVisor(_Base):
     avance_pct: float
     inicio: datetime
     fin: datetime
+    inicio_base: datetime = Field(description="Inicio del piso en el plan base (fechas planificadas)")
     fin_base: datetime
     atraso_dias: float = Field(description="Fin del piso frente al plan base (+ es atraso)")
+    actividad: Optional[str] = Field(
+        None, description="Partida en curso al día de la obra o, si no hay, la próxima (código; la respuesta "
+                          "la trae con el nombre amigable). Vacío si el piso terminó")
     en_riesgo: bool = Field(description="Tiene un lote en riesgo de abastecimiento")
     afectado: bool = Field(description="Piso del lote que motivó una propuesta (abierta o aprobada) o "
                                        "con un lote en riesgo: se resalta en el visor")
+    imprevisto_abierto: bool = Field(
+        False, description="Imprevisto sin resolver en el piso: lote de una propuesta abierta o lote en riesgo. "
+                           "Al aprobar, un piso que no queda atrasado deja de estarlo (el visor 3D lo muestra)")
 
 
 class Visor(_Base):
@@ -100,6 +111,7 @@ class Visor(_Base):
 
 class Riesgo(_Base):
     lote: str
+    lote_nombre: Optional[str] = Field(None, description="Nombre amigable del lote (solo presentación)")
     material: str
     piso: Optional[int] = None
     semaforo: Semaforo
@@ -244,6 +256,19 @@ def _piso_lote(lote: Optional[str]) -> Optional[int]:
     return int(cola) if cola.isdigit() else None
 
 
+def _actividad(tramos: list, ahora: int, real: bool) -> Optional[str]:
+    """Partida en curso a la hora ``ahora`` (la que empezó primero) o, si no hay, la próxima por empezar."""
+    if real:
+        abiertas = [(s.start_h, a.id) for a, s in tramos
+                    if a.status not in (ActivityStatus.COMPLETED, ActivityStatus.PLANNED)]
+    else:
+        abiertas = [(s.start_h, a.id) for a, s in tramos if s.start_h <= ahora < s.end_h]
+    if not abiertas:
+        abiertas = [(s.start_h, a.id) for a, s in tramos if s.start_h >= ahora
+                    and (not real or a.status == ActivityStatus.PLANNED)]
+    return min(abiertas)[1] if abiertas else None
+
+
 def _causa(propuesta, respuesta) -> str:
     if respuesta is not None:
         return respuesta.resumen
@@ -320,7 +345,7 @@ def _orden_riesgo(r: Riesgo):
 
 def _presupuesto(proyecto, svc, primas: int, dias: float, diario: Optional[int],
                  valor_uf: Optional[int], pisos_demo=None) -> Presupuesto:
-    materiales = presupuesto(svc, {})
+    materiales = presupuesto(svc, {}, pisos=pisos_demo)
     notas = []
     base_uf = materiales["base_uf"]
     ref = None
@@ -336,11 +361,14 @@ def _presupuesto(proyecto, svc, primas: int, dias: float, diario: Optional[int],
                       "Excluye fundaciones, escaleras, terminaciones, gastos generales, utilidad e IVA. "
                       "Las primas del motor son supuestos de simulación."])
         if diario is None:
-            diario = escenario.gastos_uf / escenario.plazo_dias * escenario.evitable_pct / 100 * tasa
+            diario = escenario.diario_en_pesos(tasa)
             notas.append(f"Atraso simulado con {escenario.evitable_pct} % de los gastos generales "
                          f"de referencia ({round(diario)} CLP por día).")
     elif proyecto.budget.limit_clp is not None:
         base_clp, base_fuente = proyecto.budget.limit_clp, "Presupuesto de la obra (proyecto del motor)"
+    elif pisos_demo:
+        base_clp, base_fuente = None, "Sin referencia completa para los pisos seleccionados"
+        notas.append("Revisar lotes, cantidades y precios de las seis partidas antes de valorizar.")
     elif base_uf is not None and valor_uf:
         base_clp = round(Decimal(base_uf) * valor_uf)
         base_fuente = f"Materiales del alcance logístico a ${valor_uf:,} por UF (supuesto)".replace(",", ".")
@@ -350,9 +378,10 @@ def _presupuesto(proyecto, svc, primas: int, dias: float, diario: Optional[int],
             notas.append("Los materiales del alcance logístico están en UF de 2012 (Anexo AB); sin valor UF "
                          "no se suman a los pesos de los cambios")
     if dias > 0:
-        atraso = round(Decimal(str(dias)) * diario) if diario is not None else None
+        atraso = (int((Decimal(str(dias)) * diario).to_integral_value(rounding=ROUND_HALF_UP))
+                  if diario is not None else None)
         if atraso is None:
-            notas.append(f"Falta el costo diario de la obra para valorizar {_texto_dias(dias)} de atraso")
+            notas.append(f"Falta el costo diario de la obra para valorizar {_texto_dias(float(dias))} de atraso")
     else:
         atraso = 0
     desviacion = None if atraso is None else primas + atraso
@@ -419,7 +448,9 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
                          key=_orden_riesgo)
         riesgos = riesgos[:MAX_RIESGOS]
         gestiones = {t["lote"]: t for t in informe(svc)["tareas"]}
-        presup = _presupuesto(proyecto, svc, primas, dias, costo_diario_clp
+        # Los días del encabezado se redondean solo para presentación.
+        dias_exactos = Decimal(programa.makespan_h - base.makespan_h) / 24
+        presup = _presupuesto(proyecto, svc, primas, dias_exactos, costo_diario_clp
                               if costo_diario_clp is not None else proyecto.budget.daily_avoidable_cost_clp,
                               valor_uf_clp, integracion.caso["demo"]["pisos_tipo"] if presupuesto_demo else None)
 
@@ -430,6 +461,7 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
     pisos_riesgo = {r.piso for r in riesgos if r.en_riesgo and r.piso is not None}
     motivos = [p.id for p in abiertas] + [p.id for _, p, _ in aprobaciones if p is not None]
     afectados = pisos_riesgo | {_piso_lote(respuestas[pid].lote_id) for pid in motivos if pid in respuestas}
+    abiertos = pisos_riesgo | {_piso_lote(respuestas[p.id].lote_id) for p in abiertas if p.id in respuestas}
     por_piso: dict[int, list] = {}
     tramos = programa.by_id()
     for a in proyecto.activities:
@@ -447,7 +479,9 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
             hecho, peso = hecho + f * largo, peso + largo
         hecho_total, peso_total = hecho_total + hecho, peso_total + peso
         avance = round(100 * hecho / peso, 1) if peso else 0.0
-        atraso = _dias(fin - rangos_base.get(piso, (ini, fin))[1])
+        ini_base, fin_base = rangos_base.get(piso, (ini, fin))
+        atraso = _dias(fin - fin_base)
+        actividad = _actividad(por_piso[piso], ahora, real)
         if avance >= 100:
             tipo = "terminado"
         elif atraso > 0:
@@ -457,8 +491,10 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
         else:
             tipo = "pendiente"
         pisos.append(PisoVisor(piso=piso, estado=tipo, avance_pct=avance, inicio=en(ini), fin=en(fin),
-                               fin_base=en(rangos_base.get(piso, (ini, fin))[1]), atraso_dias=atraso,
-                               en_riesgo=piso in pisos_riesgo, afectado=piso in afectados))
+                               inicio_base=en(ini_base), fin_base=en(fin_base), atraso_dias=atraso,
+                               actividad=None if tipo == "terminado" else actividad,
+                               en_riesgo=piso in pisos_riesgo, afectado=piso in afectados,
+                               imprevisto_abierto=piso in abiertos))
     visor = Visor(
         pisos=pisos, total_pisos=len(pisos), pisos_terminados=sum(p.avance_pct >= 100 for p in pisos),
         avance_pct=round(100 * hecho_total / peso_total, 1) if peso_total else 0.0,
@@ -480,9 +516,9 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
                 # El piso del lote lleva la causa completa; los de arriba, el arrastre; los de
                 # abajo se mueven porque la reprogramación reordena cuadrillas.
                 if origen and piso > origen:
-                    texto = f"Arrastre de {r.lote_id} (piso {origen}). {decision}"
+                    texto = f"Arrastre de {r.lote_id}. {decision}"
                 elif origen and piso < origen:
-                    texto = f"Reprogramación por {r.lote_id} (piso {origen}). {decision}"
+                    texto = f"Reprogramación por {r.lote_id}. {decision}"
                 else:
                     texto = f"{_causa(p, r)} {decision}"
                 causas.setdefault(piso, []).append(texto)
@@ -564,10 +600,19 @@ def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = No
     def panel():
         return FileResponse(Path(__file__).with_name("gerencia.html"), headers={"Cache-Control": "no-store"})
 
+    @r.get("/gerencia/static/{ruta:path}", include_in_schema=False)
+    def estatico(ruta: str):
+        # Solo los archivos de la lista (visor 3D y three.js vendorizado): la demo funciona sin internet.
+        if ruta not in ESTATICOS:
+            raise HTTPException(404, "No existe")
+        # media_type explícito: en Windows, mimetypes puede dar text/plain y el navegador no carga el módulo.
+        return FileResponse(ESTATICO / ruta, media_type="text/javascript",
+                            headers={"Cache-Control": "no-cache"})
+
     @r.get("/gerencia/resumen", response_model=Resumen)
     def datos():
         try:
-            return resumen(sesion(), diario, uf, presupuesto_demo=presupuesto_demo)
+            return presentar(resumen(sesion(), diario, uf, presupuesto_demo=presupuesto_demo).model_dump())
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 

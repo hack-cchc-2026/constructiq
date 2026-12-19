@@ -207,7 +207,7 @@ def test_panel_del_analisis(cliente):
     svc = sesion.svc
     lote = svc.lote("HO-P2")
     disponible = reglas.fecha_disponible(lote, svc.proveedores[lote.proveedor_id], svc.hoy)
-    assert any(r["tipo"] == "suministro" and r["detalle"].startswith("HO-P2") and disponible.isoformat() in r["detalle"]
+    assert any(r["tipo"] == "suministro" and r["detalle"].startswith("Hormigón de muros, piso 2 (HO-P2)") and disponible.isoformat() in r["detalle"]
                for r in a["restricciones"])
     assert a["verificaciones"] and all(v["aprobado"] for v in a["verificaciones"])
     assert "lexicográfico" in a["fundamentos"]["objetivo"].lower() and a["utilizacion"] is None

@@ -30,6 +30,8 @@ from typing import Callable, Optional
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from .nombres import nombre_alternativa
+
 from constructiq.domain.models import (ActivityStatus, CalendarSpec, LagBasis, PrecedenceType, Project,
                                        Schedule, TimeBasis, WorkWindow)
 from constructiq.planning.calendar import WorkCalendar
@@ -491,7 +493,8 @@ def crear_router_msproject(sesion: Callable) -> APIRouter:
     def plan_cambios(remitente: str = Query(...), version: Optional[int] = None):
         plan = vigente(remitente, version)
         return RespuestaCambios(version=plan.version, aprobado_por=plan.aprobado_por,
-                                propuesta_id=plan.propuesta_id, alternativa=plan.alternativa,
+                                propuesta_id=plan.propuesta_id,
+                                alternativa=None if plan.alternativa is None else nombre_alternativa(plan.alternativa),  # solo presentación: el XML y los ids siguen con los códigos
                                 motivo=plan.motivo,
                                 cambios=cambios(plan.proyecto, plan.programa, plan.anterior))
 

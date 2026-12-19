@@ -5,6 +5,7 @@
     POST /terreno/ajustar   condiciones del jefe de obra sobre una propuesta («hasta 800 mil»)
     POST /terreno/hipotesis recalcular probando una hipótesis (cuadrilla, proveedor, despacho, turno)
     GET  /terreno/propuesta/{id}/analisis?remitente=…   panel «Ver análisis del agente»
+    Voz (voz_api.py): POST /terreno/audio, WS /terreno/voz/vivo y POST /terreno/voz/hablar
 
 Para sumarlo a otra app con una Integracion existente:
     app.include_router(crear_router(lambda: SesionTerreno(integracion)))   # una sesión fija
@@ -21,6 +22,7 @@ import copy
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from threading import Thread
 from typing import Callable, Optional
 
 from fastapi import APIRouter, FastAPI, HTTPException
@@ -31,21 +33,32 @@ from .analisis import Analisis
 from .canal import (Conflicto, NoAutorizado, RespuestaAprobacion, RespuestaChat, SesionTerreno,
                     SolicitudAjuste, SolicitudAmpliado, SolicitudAprobacion, SolicitudHipotesis)
 from .config import ConfigCalculo, ConfigTerreno
-from .gerencia import costo_diario_desde_entorno, crear_router_gerencia
+from .gerencia import costo_diario_desde_entorno, crear_router_gerencia, valor_uf_desde_entorno
 from .msproject import crear_router_msproject
+from .nombres import presentar, presentar_chat
 from .reporte import MensajeTerreno
+from .voz import (ConfigVoz, Locutor, Transcriptor, locutor_por_defecto, precargar_todo,
+                  transcriptor_parcial_por_defecto, transcriptor_por_defecto)
+from .voz_api import crear_router_voz
 
 
-def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional[int] = None) -> APIRouter:
+def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional[int] = None,
+                 transcriptor: Callable[[], Transcriptor] = transcriptor_por_defecto,
+                 transcriptor_parcial: Callable[[], Optional[Transcriptor]] = transcriptor_parcial_por_defecto,
+                 locutor: Callable[[], Locutor] = locutor_por_defecto) -> APIRouter:
     """``sesion``: función que devuelve la sesión vigente (permite reiniciarla en la demo).
 
     ``costo_diario_clp``: costo diario del atraso para el panel; sin él se lee ``CONSTRUCTIQ_COSTO_DIARIO_CLP``.
+
+    ``transcriptor``, ``transcriptor_parcial`` y ``locutor``: la voz (voz.py). Por defecto, Whisper y
+    Kokoro locales, cargados al primer uso.
     """
     r = APIRouter(prefix="/terreno", tags=["terreno"])
 
-    def atender(llamada):
+    def atender(llamada, traducir=presentar_chat):
+        """Llama y traduce los códigos a nombres amigables al responder (solo presentación)."""
         try:
-            return llamada()
+            return traducir(llamada().model_dump())
         except NoAutorizado as error:
             raise HTTPException(403, str(error)) from error
         except Conflicto as error:
@@ -56,12 +69,12 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
         try:
             actual = sesion()
             respuesta = actual.recibir(m)
-            if respuesta.estado != "propuesta":
-                return respuesta
-            # La respuesta base se conserva sin montos. Un reintento vuelve a comprobar la vigencia.
-            visible = next((o.alternativa_id for o in respuesta.alternativas if o.recomendada), None)
-            gg = actual.integracion.estimacion_vigente(respuesta.propuesta_id, visible)
-            return respuesta.model_copy(update={"estimacion_gg": gg})
+            if respuesta.estado == "propuesta":
+                # La respuesta base se conserva sin montos. Un reintento vuelve a comprobar la vigencia.
+                visible = next((o.alternativa_id for o in respuesta.alternativas if o.recomendada), None)
+                gg = actual.integracion.estimacion_vigente(respuesta.propuesta_id, visible)
+                respuesta = respuesta.model_copy(update={"estimacion_gg": gg})
+            return presentar_chat(respuesta.model_dump())
         except NoAutorizado as error:
             raise HTTPException(403, str(error)) from error
         except Conflicto as error:
@@ -70,17 +83,12 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
     @r.post("/analisis_ampliado", response_model=RespuestaChat)
     def analisis_ampliado(s: SolicitudAmpliado):
         """Modo exhaustivo a pedido: devuelve una propuesta nueva vinculada (mejora_de); no reemplaza."""
-        try:
-            return sesion().analisis_ampliado(s)
-        except NoAutorizado as error:
-            raise HTTPException(403, str(error)) from error
-        except Conflicto as error:
-            raise HTTPException(409, str(error)) from error
+        return atender(lambda: sesion().analisis_ampliado(s))
 
     @r.post("/aprobar", response_model=RespuestaAprobacion)
     def aprobar(s: SolicitudAprobacion):
         try:
-            return sesion().aprobar(s)
+            return presentar(sesion().aprobar(s).model_dump())
         except NoAutorizado as error:
             raise HTTPException(403, str(error)) from error
         except Conflicto as error:
@@ -97,8 +105,10 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
     @r.get("/propuesta/{propuesta_id}/analisis", response_model=Analisis)
     def analisis(propuesta_id: str, remitente: str):
         diario = costo_diario_clp if costo_diario_clp is not None else costo_diario_desde_entorno()
-        return atender(lambda: sesion().analisis(propuesta_id, remitente, diario))
+        return atender(lambda: sesion().analisis(propuesta_id, remitente, diario), presentar)
 
+    r.include_router(crear_router_voz(lambda remitente: sesion().config.autorizado(remitente),
+                                      transcriptor, transcriptor_parcial, locutor))
     return r
 
 
@@ -158,7 +168,10 @@ def nueva_sesion(pisos: Optional[int] = None, fecha: Optional[date] = None,
             raise ValueError(f"La sesión parte el {svc.hoy}: la fecha no puede ser anterior")
         svc.avanzar_hasta(fecha)
     _corte_demo(svc)
-    svc.escenario_ahorro = EscenarioAhorro.desde_entorno()
+    diario = costo_diario_desde_entorno()
+    svc.escenario_ahorro = EscenarioAhorro.desde_entorno(
+        valor_uf=valor_uf_desde_entorno(),
+        diario=diario if diario is not None else proyecto.budget.daily_avoidable_cost_clp)
     return SesionTerreno(Integracion(motor, svc, caso), config, time_budget_s=time_budget_s)
 
 
@@ -175,6 +188,8 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
     time_budget_s = calculo.time_budget_s if time_budget_s is None else time_budget_s
     opciones = dict(pisos=pisos, motor_cfg=motor_cfg, baseline_s=baseline_s, time_budget_s=time_budget_s)
     estado = {"sesion": nueva_sesion(**opciones)}
+    if ConfigVoz.desde_entorno().precargar:  # ~10 s en CPU; en segundo plano para no atrasar el inicio
+        Thread(target=precargar_todo, name="precarga-voz", daemon=True).start()
     app = FastAPI(title="ConstructIQ · Canal de terreno (demo)")
     app.state.sesion = lambda: estado["sesion"]  # sesión vigente (pruebas y herramientas de la demo)
     app.include_router(crear_router(lambda: estado["sesion"]))

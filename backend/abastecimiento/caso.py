@@ -53,7 +53,10 @@ def servicio_base(inicio=INICIO, caso=None, losas=False):
             partidas=[f"hormigon_muros_piso_{piso}"], requiere_certificado=False,
             fecha_necesaria=vertido, fecha_entrega=vertido))
         if losas:
-            m3 = cantidades["hormigon_losas_m3"]["valor"] + cantidades["hormigon_vigas_m3"]["valor"]
+            vigas = (cantidades.get("hormigon_vigas_m3") or {}).get("valor")
+            if not isinstance(vigas, (int, float)) or not 0 < vigas < float("inf"):
+                raise ValueError("Se requiere un volumen de vigas positivo y finito para crear los lotes HL")
+            m3 = cantidades["hormigon_losas_m3"]["valor"] + vigas
             losa = base + timedelta(days=comienzo("hormigon_losa"))
             lotes.append(Lote(
                 id=f"HL-P{piso}", material="hormigon", proveedor_id=plantas[0].id,

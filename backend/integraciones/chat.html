@@ -55,7 +55,7 @@
   }
   .titulo { flex: 1; min-width: 0; }
   .titulo b { display: block; font-size: 17px; font-weight: 700; }
-  .titulo span { font-size: 13px; color: var(--tenue); }
+  .titulo span { font-size: 13px; color: var(--tenue); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .titulo span::before {
     content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
     background: var(--cian); margin-right: 6px; vertical-align: 1px;
@@ -66,6 +66,7 @@
     padding: 8px 12px; min-height: 40px; cursor: pointer;
   }
   .reiniciar:hover { color: var(--texto); border-color: var(--tenue); }
+  .altavoz { width: 40px; padding: 0; font-size: 16px; }
 
   /* ---------- conversación ---------- */
   main {
@@ -91,6 +92,8 @@
   .burbuja .tenue { color: var(--tenue); font-size: 14px; }
   .burbuja .hora { display: block; text-align: right; font-size: 11px; color: var(--tenue); margin-top: 2px; }
   .dato { color: var(--cian); font-weight: 600; white-space: nowrap; }
+  .dato[title] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+  small.cod { color: var(--tenue); font-size: 11px; font-weight: 400; white-space: nowrap; cursor: help; }
   .burbuja.error { border-color: #5a2a24; }
   .burbuja.error p:first-child { color: var(--error); }
   .burbuja.ok .marca { color: var(--cian); font-weight: 700; }
@@ -155,7 +158,22 @@
   .enviar:hover:not(:disabled) { background: var(--naranja-hover); }
   .enviar:disabled { opacity: .4; cursor: default; }
   .enviar svg { width: 26px; height: 26px; }
+  .microfono {
+    flex: none; width: 56px; height: 56px; border-radius: 50%; cursor: pointer;
+    background: transparent; color: var(--texto); border: 2px solid var(--borde);
+    display: grid; place-items: center; font: inherit; font-size: 13px; font-weight: 700;
+  }
+  .microfono:hover:not(:disabled) { border-color: var(--cian); }
+  .microfono:disabled { opacity: .4; cursor: default; }
+  .microfono svg { width: 24px; height: 24px; }
+  .microfono.grabando { background: var(--error); border-color: var(--error); color: var(--fondo); }
+  .microfono.grabando svg { display: none; }
+  .microfono:not(.grabando) .tiempo { display: none; }
+  .microfono { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .microfono.abriendo { border-color: var(--error); }
+  textarea.dictando { color: var(--tenue); font-style: italic; }
   button:focus-visible { outline: 3px solid var(--cian); outline-offset: 2px; }
+  .oculto { display: none; }
   @media (prefers-reduced-motion: reduce) {
     .puntos i { animation: none; opacity: .8; }
     .opcion:active:not(:disabled) { transform: none; }
@@ -242,6 +260,7 @@
       <b>ConstructIQ</b>
       <span>Agente de obra · en línea</span>
     </div>
+    <button class="reiniciar altavoz" id="altavoz" type="button" aria-pressed="true" title="Respuestas en voz alta">🔊</button>
     <button class="reiniciar" id="reiniciar" type="button" title="Reiniciar la demo">↺ Reiniciar</button>
   </header>
   <main id="log" aria-live="polite"></main>
@@ -250,7 +269,12 @@
     <button class="cancelar" type="button" aria-label="Dejar de ajustar">✕</button>
   </div>
   <footer>
-    <textarea id="texto" rows="1" placeholder="Escribe qué pasó en la obra…" aria-label="Mensaje"></textarea>
+    <button class="microfono" id="microfono" type="button" aria-label="Grabar o subir una nota de voz" title="Grabar o subir una nota de voz">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      <span class="tiempo">0:00</span>
+    </button>
+    <input class="oculto" id="archivoAudio" type="file" accept="audio/*">
+    <textarea id="texto" rows="1" placeholder="¿Qué pasó?" aria-label="Mensaje"></textarea>
     <button class="enviar" id="enviar" type="button" aria-label="Enviar">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
@@ -277,13 +301,24 @@ function escapar(t) {
   return String(t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 }
 // Lotes, fechas, días y montos en cian: son los datos.
-function resaltar(t) {
-  return escapar(t)
-    .replace(/\b(?:AC|HO)-P\d+\b/g, m => `<span class="dato">${m}</span>`)
+// Nombres amigables: el texto del chat trae solo el nombre y `codigos` (nombre → código interno) lo deja
+// a la vista al pasar el mouse. En el panel, «Nombre (CÓDIGO)» muestra el código en chico.
+const CODIGO = "(?:(?:HO|HL|AC)-P\\d+|P\\d{2}-(?:MUR|LOS)\\d+-[a-z_]+|[a-z]+_(?:muros|losa)_piso_\\d+)";
+function resaltar(t, codigos = {}) {
+  let html = escapar(t)
+    .replace(new RegExp(` \\((${CODIGO})\\)`, "g"), (m, c) => ` <small class="cod" title="Código interno">${c}</small>`);
+  for (const [nombre, c] of Object.entries(codigos).sort((a, b) => b[0].length - a[0].length)) {
+    html = html.split(escapar(nombre)).join(`<span class="dato" title="Código interno: ${escapar(c)}">${escapar(nombre)}</span>`);
+  }
+  return html
     .replace(new RegExp(`\\b\\d{1,2} (?:${MESES})\\b`, "g"), m => `<span class="dato">${m}</span>`)
     .replace(/\b\d+(?:[.,]\d+)? días?\b/g, m => `<span class="dato">${m}</span>`)
     .replace(/\$[\d.]+/g, m => `<span class="dato">${m}</span>`)
     .replace(/versión \d+/g, m => `<span class="dato">${m}</span>`);
+}
+// Texto del panel: escapado y con el código interno en chico, «Nombre (CÓDIGO)».
+function rotular(t) {
+  return escapar(t).replace(new RegExp(` \\((${CODIGO})\\)`, "g"), (m, c) => ` <small class="cod" title="Código interno">${c}</small>`);
 }
 function dias(d) {
   const n = Number.isInteger(d) ? String(d) : String(d).replace(".", ",");
@@ -375,11 +410,16 @@ function ocupar(si) {
   botonEnviar.disabled = si || !entrada.value.trim();
 }
 
-async function enviar(texto, id = nuevoId(), reintento = false, propuestaId = ajuste) {
+async function enviar(texto, id = nuevoId(), reintento = false, propuestaId = ajuste, voz = false) {
   texto = texto.trim();
   if (!texto || ocupado) return;
   if (!reintento) burbuja("usuario", `<p>${escapar(texto)}</p>`);
   ocupar(true);
+  // Si el mensaje salió de la voz, el agente responde en voz alta: acusa recibo al instante y lee la
+  // propuesta cuando el motor termina de calcular.
+  hablarRespuestas = voz;
+  detenerVoz();
+  if (voz) decir(ACUSE);
   const listo = escribiendo();
   try {
     // En modo ajuste el texto es una condición sobre la propuesta; si no, un reporte de terreno.
@@ -389,10 +429,12 @@ async function enviar(texto, id = nuevoId(), reintento = false, propuestaId = aj
     listo();
     if (propuestaId && r.estado !== "falta_dato") modoAjuste(null);
     respuesta(r);
+    if (voz) decir(textoHablado(r));
   } catch (e) {
     listo();
+    if (voz) decir(e.message);
     // Un reintento reusa el mismo mensaje_id: el servidor no lo procesa dos veces.
-    error(e.message, e.red ? () => enviar(texto, id, true, propuestaId) : null);
+    error(e.message, e.red ? () => enviar(texto, id, true, propuestaId, voz) : null);
   } finally {
     ocupar(false);
     entrada.focus();
@@ -403,10 +445,10 @@ function respuesta(r) {
   let html = "";
   if (r.repetido) html += '<p class="tenue">Este mensaje ya se había procesado.</p>';
   if (r.interpretado) html += `<p class="tenue">Entendí: «${escapar(r.interpretado)}»</p>`;
-  html += `<p>${resaltar(r.resumen)}</p>`;
+  html += `<p>${resaltar(r.resumen, r.codigos)}</p>`;
   if (r.estimacion_gg) html += `<p>${escapar(r.estimacion_gg.resumen)}</p>`;
-  for (const p of r.preguntas || []) html += `<p class="pregunta">${resaltar(p)}</p>`;
-  for (const d of r.descartadas || []) html += `<p class="aviso">No se ofrece ${resaltar(d)}.</p>`;
+  for (const p of r.preguntas || []) html += `<p class="pregunta">${resaltar(p, r.codigos)}</p>`;
+  for (const d of r.descartadas || []) html += `<p class="aviso">No se ofrece ${resaltar(d, r.codigos)}.</p>`;
   if (r.condiciones && r.condiciones.length) html += `<p class="condiciones">Tus condiciones: ${escapar(r.condiciones.join(" · "))}</p>`;
   const b = burbuja("agente", html);
   if (r.reemplaza) cerrarPropuesta(r.reemplaza, "Reemplazada por el ajuste de más abajo.");
@@ -455,6 +497,7 @@ async function aprobar(propuestaId, o, grupo, boton) {
     const r = await post("/terreno/aprobar",
       {propuesta_id: propuestaId, alternativa_id: o.alternativa_id, remitente: REMITENTE});
     estado.textContent = "✓ Aprobada";
+    if (hablarRespuestas) decir(r.texto);
     grupo.classList.add("cerrado");
     const p = propuestas.get(propuestaId);
     if (p) p.acciones.querySelectorAll("button").forEach(x => { x.disabled = true; });
@@ -478,6 +521,7 @@ async function aprobar(propuestaId, o, grupo, boton) {
 
 async function reiniciar() {
   if (ocupado || !confirm("¿Reiniciar la demo? Se borran las novedades y propuestas de esta sesión.")) return;
+  detenerVoz();
   ocupar(true);
   try {
     const r = await post("/terreno/demo/reiniciar");
@@ -508,7 +552,7 @@ function num(x, d = 1) { return Number(x).toLocaleString("es-CL", {maximumFracti
 function modoAjuste(propuestaId) {
   ajuste = propuestaId;
   modo.classList.toggle("activo", !!propuestaId);
-  entrada.placeholder = propuestaId ? "Escribe la condición: tope de costo, sin horas extra…" : "Escribe qué pasó en la obra…";
+  entrada.placeholder = propuestaId ? "Escribe la condición: tope de costo, sin horas extra…" : "¿Qué pasó?";
   if (propuestaId) entrada.focus();
 }
 function iniciarModo() {
@@ -639,19 +683,19 @@ function pintarAnalisis(cuerpo, a) {
   for (const p of a.pasos) {
     const clase = p.tipo === "transicion" ? "transicion" : (p.estado && p.estado !== "ok" ? "error" : "");
     const quien = p.agente ? ` · ${escapar(p.agente)}` : "";
-    const extra = [p.nombre, p.detalle].filter(Boolean).map(escapar).join(" · ");
+    const extra = [p.nombre, p.detalle].filter(Boolean).map(rotular).join(" · ");
     html += `<div class="fila-paso"><span class="punto ${clase}"></span><div>${escapar(p.titulo)}<small>${extra}${quien}</small></div>` +
       `<span class="der">${p.tipo === "herramienta" ? escapar(p.estado || "") + " " + duracion(p.duracion_ms) : ""}</span></div>`;
   }
   html += `<details class="paso"><summary>Decisiones de los agentes<span class="der">${a.decisiones.length}</span></summary>` +
     '<p class="nota">Sin hora: el orquestador no la registra en las decisiones.</p><ul class="lista">' +
-    a.decisiones.map(d => `<li><b>${escapar(d.agente)}</b>: ${escapar(d.detalle)}</li>`).join("") + "</ul></details>";
+    a.decisiones.map(d => `<li><b>${escapar(d.agente)}</b>: ${rotular(d.detalle)}</li>`).join("") + "</ul></details>";
   const totales = t.total_s != null ? `${num(t.total_s)} s` : "";
   seccion(cuerpo, "Actividad del agente", `${a.pasos.length} pasos ${totales ? "· " + totales : ""}`, html, true);
 
   // 2. Restricciones y verificaciones
   html = '<ul class="lista">' + a.restricciones.map(r =>
-    `<li>${escapar(r.detalle)} <span class="chip">${escapar(r.fuente)}</span></li>`).join("") + "</ul>";
+    `<li>${rotular(r.detalle)} <span class="chip">${escapar(r.fuente)}</span></li>`).join("") + "</ul>";
   html += '<ul class="lista">' + a.verificaciones.map(v =>
     `<li>${escapar(v.programa)}: ${v.aprobado ? "verificado" : "rechazado"}` +
     (v.violaciones.length ? ` (${v.violaciones.length} violaciones)` : "") +
@@ -664,15 +708,15 @@ function pintarAnalisis(cuerpo, a) {
       : x.ofrecida ? '<span class="chip si">ofrecida</span>' : "";
     const costo = x.costo_clp === null ? "costo no cotizado" : clp(x.costo_clp);
     const conf = x.requiere_confirmar.length ? `<br><span class="aviso">Requiere confirmar: ${x.requiere_confirmar.map(escapar).join(", ")}</span>` : "";
-    return `<li><b>${escapar(x.id)}</b> ${escapar(x.nombre)}${estado}<br>${dias(x.dias_atraso)} de atraso · ${costo}` +
+    return `<li><b>${escapar(x.id)}</b> ${rotular(x.nombre)}${estado}<br>${dias(x.dias_atraso)} de atraso · ${costo}` +
       (x.cambios != null ? ` · ${x.cambios} cambios` : "") +
       (x.perturbacion != null ? ` · perturbación ${num(x.perturbacion, 0)} h` : "") +
-      (x.motivo ? `<br><span class="tenue">No se ofrece: ${escapar(x.motivo)}</span>` : "") +
-      (x.nota ? `<br><span class="tenue">${escapar(x.nota)}</span>` : "") + conf + "</li>";
+      (x.motivo ? `<br><span class="tenue">No se ofrece: ${rotular(x.motivo)}</span>` : "") +
+      (x.nota ? `<br><span class="tenue">${rotular(x.nota)}</span>` : "") + conf + "</li>";
   }).join("") + "</ul>";
   if (a.hipotesis.length) {
     html += '<p class="nota">Hipótesis evaluadas por el investigador:</p><ul class="lista">' + a.hipotesis.map(h =>
-      `<li>${escapar(h.nombre)} (${escapar(h.id)}): ${h.mejora_dias > 0 ? `mejora ${dias(h.mejora_dias)}` : "no mejora el plazo"}` +
+      `<li>${rotular(h.nombre)} (${escapar(h.id)}): ${h.mejora_dias > 0 ? `mejora ${dias(h.mejora_dias)}` : "no mejora el plazo"}` +
       (h.falta.length ? `; falta ${h.falta.map(escapar).join(", ")}` : "") + "</li>").join("") + "</ul>";
   }
   seccion(cuerpo, "Alternativas evaluadas y descartadas", `${a.alternativas.length}`, html);
@@ -689,11 +733,11 @@ function pintarAnalisis(cuerpo, a) {
       `<td>${sinDato(c.partidas_modificadas)}</td></tr>`).join("") + "</tbody></table></div>";
   html += `<p class="nota">${escapar(a.criterio_riesgo)}</p>`;
   if (a.dependencias.length) html += '<p class="nota">Dependencias de proveedores:</p><ul class="lista">' + a.dependencias.map(d =>
-    `<li>${escapar(d.lote)} (${escapar(d.material)}, ${escapar(d.proveedor)}): disponible ${sinDato(d.disponible, escapar)}, ` +
+    `<li>${rotular(d.lote_nombre ? `${d.lote_nombre} (${d.lote})` : d.lote)} (${escapar(d.material)}, ${escapar(d.proveedor)}): disponible ${sinDato(d.disponible, escapar)}, ` +
     `${d.partidas_pendientes} partidas, holgura ${sinDato(d.holgura_dias, x => num(x) + " d")}</li>`).join("") + "</ul>";
-  html += '<p class="nota">Supuestos:</p><ul class="lista">' + a.supuestos.map(s => `<li>${escapar(s)}</li>`).join("") + "</ul>";
+  html += '<p class="nota">Supuestos:</p><ul class="lista">' + a.supuestos.map(s => `<li>${rotular(s)}</li>`).join("") + "</ul>";
   html += '<p class="nota">Evidencia pendiente:</p>' + (a.evidencia_pendiente.length
-    ? '<ul class="lista">' + a.evidencia_pendiente.map(s => `<li>${escapar(s)}</li>`).join("") + "</ul>" : '<p class="tenue">Ninguna.</p>');
+    ? '<ul class="lista">' + a.evidencia_pendiente.map(s => `<li>${rotular(s)}</li>`).join("") + "</ul>" : '<p class="tenue">Ninguna.</p>');
   seccion(cuerpo, "Costos y riesgos", a.costo_diario_clp ? `${clp(a.costo_diario_clp)}/día` : "", html);
 
   // 6. Fundamentos matemáticos y solver
@@ -810,9 +854,356 @@ botonEnviar.addEventListener("click", () => {
   if (!t.trim() || ocupado) return;
   entrada.value = "";
   entrada.style.height = "auto";
-  enviar(t);
+  const voz = porVoz;
+  porVoz = false;
+  enviar(t, nuevoId(), false, ajuste, voz);
 });
 document.getElementById("reiniciar").addEventListener("click", reiniciar);
+
+// ------------------------------------------------------------------ voz
+// Pulsar para hablar: mientras el botón está apretado el audio va al servidor por WebSocket y el
+// texto parcial aparece en la caja; al soltar queda el texto final (Whisper turbo) para revisarlo y
+// enviarlo. Así un error del reconocimiento («piso nos» por «piso dos») se corrige antes de que llegue
+// al agente. Si el mensaje salió de la voz, el agente responde también en voz alta.
+const botonMic = document.getElementById("microfono");
+const archivoAudio = document.getElementById("archivoAudio");
+const botonAltavoz = document.getElementById("altavoz");
+const MAX_GRABACION_S = 60;
+const MIN_GRABACION_MS = 400;
+const ACUSE = "Recibido. Estoy evaluando alternativas.";
+// El micrófono del navegador exige HTTPS o localhost. Desde el celular por la IP de la red local no
+// está disponible: el botón abre el selector de archivos (grabadora del teléfono o una nota de WhatsApp).
+const puedeGrabar = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.AudioWorkletNode);
+let ctx = null;          // un solo AudioContext para grabar y reproducir (se crea con el primer toque)
+let workletListo = null;
+let toma = null;         // la grabación en curso
+let porVoz = false;      // el texto de la caja salió de la voz
+let hablarRespuestas = false;
+let vozActiva = localStorage.getItem("ciq-voz") !== "no";
+
+function unir(a, b) { return [a, b].filter(x => x && x.trim()).join(" "); }
+
+function audioCtx() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+
+const CODIGO_WORKLET = `class Captura extends AudioWorkletProcessor {
+  process(entradas) { const c = entradas[0] && entradas[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; }
+}
+registerProcessor("captura", Captura);`;
+
+// De la frecuencia del micrófono (44,1 o 48 kHz) a 16 kHz, PCM de 16 bits. Interpolación lineal; el
+// filtro pasa bajos del grafo de audio evita el aliasing.
+function remuestreador(origen) {
+  const paso = origen / 16000;
+  let cola = new Float32Array(0), pos = 0;
+  return trozo => {
+    const x = new Float32Array(cola.length + trozo.length);
+    x.set(cola); x.set(trozo, cola.length);
+    const n = x.length < 2 ? 0 : Math.floor((x.length - 1 - pos) / paso) + 1;
+    if (n <= 0) { cola = x; return new Int16Array(0); }
+    const y = new Int16Array(n);
+    for (let k = 0; k < n; k++) {
+      const p = pos + k * paso, i = Math.floor(p), f = p - i;
+      const v = x[i] + ((i + 1 < x.length ? x[i + 1] : x[i]) - x[i]) * f;
+      y[k] = Math.max(-1, Math.min(1, v)) * 32767;
+    }
+    const siguiente = pos + n * paso, corte = Math.floor(siguiente);
+    cola = x.slice(corte);
+    pos = siguiente - corte;
+    return y;
+  };
+}
+
+function estadoMic(clase, etiqueta) {
+  botonMic.classList.remove("grabando", "abriendo");
+  if (clase) botonMic.classList.add(clase);
+  botonMic.setAttribute("aria-label", etiqueta);
+}
+
+async function empezar() {
+  if (toma || ocupado) return;
+  detenerVoz();  // apretar el botón corta la voz del agente
+  const t = toma = {soltado: false, inicio: 0, pendiente: [], partes: [], texto0: entrada.value.trim(), listo: false};
+  estadoMic("abriendo", "Abriendo el micrófono…");
+  try {
+    const c = audioCtx();
+    sintetizar(ACUSE);  // queda en caché para responder al instante cuando se envíe
+    workletListo = workletListo || c.audioWorklet.addModule(URL.createObjectURL(new Blob([CODIGO_WORKLET], {type: "text/javascript"})));
+    await workletListo;
+    t.flujo = await navigator.mediaDevices.getUserMedia(
+      {audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+  } catch (e) {
+    toma = null;
+    estadoMic("", "Mantén apretado para hablar");
+    error("No hay acceso al micrófono. Revisa el permiso del navegador o escribe el mensaje.");
+    return;
+  }
+  if (t.soltado) { cerrarToma(t); toma = null; estadoMic("", "Mantén apretado para hablar"); return; }
+
+  const c = ctx;
+  const ws = t.ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}` +
+    `/terreno/voz/vivo?remitente=${encodeURIComponent(REMITENTE)}`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => { for (const b of t.pendiente) ws.send(b); t.pendiente = []; };
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.tipo === "parcial" && !t.listo) {
+      entrada.value = unir(t.texto0, m.texto);
+      entrada.dispatchEvent(new Event("input"));
+    } else if (m.tipo === "final") {
+      terminar(t, () => {
+        entrada.value = unir(t.texto0, m.texto);
+        porVoz = true;
+        burbuja("agente", '<p class="tenue">Revisa el texto, corrígelo si hace falta y envíalo.</p>');
+      });
+    } else if (m.tipo === "error") {
+      terminar(t, () => { entrada.value = t.texto0; error(m.detalle); });
+    }
+  };
+  ws.onclose = () => {
+    if (!t.listo && !t.cancelado) terminar(t, () => { entrada.value = t.texto0; error("Se cortó la conexión con el servidor. Prueba de nuevo."); });
+  };
+
+  const fuente = c.createMediaStreamSource(t.flujo);
+  const filtro = c.createBiquadFilter();
+  filtro.type = "lowpass";
+  filtro.frequency.value = 7000;
+  const nodo = t.nodo = new AudioWorkletNode(c, "captura");
+  const remuestrear = remuestreador(c.sampleRate);
+  let lote = [], muestras = 0;
+  nodo.port.onmessage = ev => {
+    const y = remuestrear(ev.data);
+    if (!y.length) return;
+    lote.push(y); muestras += y.length;
+    if (muestras >= 1600) enviarLote();  // un mensaje cada ~100 ms
+  };
+  t.enviarLote = enviarLote;
+  function enviarLote() {
+    if (!muestras) return;
+    const b = new Int16Array(muestras);
+    let o = 0;
+    for (const y of lote) { b.set(y, o); o += y.length; }
+    lote = []; muestras = 0;
+    if (ws.readyState === WebSocket.OPEN) ws.send(b.buffer); else t.pendiente.push(b.buffer);
+  }
+  fuente.connect(filtro).connect(nodo);
+  t.fuente = fuente;
+
+  t.inicio = Date.now();
+  estadoMic("grabando", "Suelta para transcribir");
+  entrada.classList.add("dictando");
+  const tiempo = botonMic.querySelector(".tiempo");
+  t.reloj = setInterval(() => {
+    const s = Math.floor((Date.now() - t.inicio) / 1000);
+    tiempo.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    if (s >= MAX_GRABACION_S) soltar();
+  }, 250);
+}
+
+function cerrarToma(t) {
+  clearInterval(t.reloj);
+  if (t.fuente) t.fuente.disconnect();
+  if (t.nodo) { t.nodo.port.onmessage = null; t.nodo.disconnect(); }
+  if (t.flujo) t.flujo.getTracks().forEach(x => x.stop());
+  botonMic.querySelector(".tiempo").textContent = "0:00";
+}
+
+function soltar() {
+  const t = toma;
+  if (!t || t.soltado) return;
+  t.soltado = true;
+  if (!t.inicio) return;  // aún abriendo el micrófono: empezar() lo cierra
+  cerrarToma(t);
+  if (Date.now() - t.inicio < MIN_GRABACION_MS) {
+    t.cancelado = true;
+    if (t.ws) t.ws.close();
+    toma = null;
+    entrada.value = t.texto0;
+    entrada.classList.remove("dictando");
+    estadoMic("", "Mantén apretado para hablar");
+    error("Mantén apretado el botón mientras hablas y suéltalo al terminar.");
+    return;
+  }
+  t.enviarLote();
+  const fin = () => t.ws.send("fin");
+  if (t.ws.readyState === WebSocket.OPEN) fin(); else t.ws.addEventListener("open", fin);
+  estadoMic("", "Transcribiendo…");
+  botonMic.disabled = true;
+  t.aviso = burbuja("agente",
+    '<div class="escribiendo"><span class="puntos"><i></i><i></i><i></i></span><span>Transcribiendo…</span></div>');
+}
+
+function terminar(t, accion) {
+  if (t.listo) return;
+  t.listo = true;
+  cerrarToma(t);
+  if (t.aviso) t.aviso.parentElement.remove();
+  accion();
+  entrada.classList.remove("dictando");
+  entrada.dispatchEvent(new Event("input"));
+  if (t.ws && t.ws.readyState <= WebSocket.OPEN) t.ws.close();
+  toma = null;
+  botonMic.disabled = false;
+  estadoMic("", "Mantén apretado para hablar");
+  entrada.focus();
+}
+
+// Archivo completo (sin micrófono en el navegador): POST /terreno/audio.
+async function transcribirArchivo(archivo) {
+  ocupar(true);
+  botonMic.disabled = true;
+  const aviso = burbuja("agente",
+    '<div class="escribiendo"><span class="puntos"><i></i><i></i><i></i></span><span>Transcribiendo la nota de voz…</span></div>');
+  try {
+    const cuerpo = new FormData();
+    cuerpo.append("archivo", archivo, archivo.name);
+    cuerpo.append("remitente", REMITENTE);
+    let r;
+    try { r = await fetch("/terreno/audio", {method: "POST", body: cuerpo}); }
+    catch (e) { throw new Error("No hay conexión con el servidor."); }
+    let datos = null;
+    try { datos = await r.json(); } catch (e) { /* sin JSON */ }
+    if (!r.ok) throw new Error((datos && datos.detail) || `Error ${r.status}`);
+    aviso.parentElement.remove();
+    entrada.value = unir(entrada.value, datos.texto);
+    entrada.dispatchEvent(new Event("input"));
+    porVoz = true;
+    burbuja("agente", '<p class="tenue">Revisa el texto, corrígelo si hace falta y envíalo.</p>');
+  } catch (e) {
+    aviso.parentElement.remove();
+    error(e.message || "No se pudo transcribir el audio.");
+  } finally {
+    ocupar(false);
+    botonMic.disabled = false;
+    entrada.focus();
+  }
+}
+
+if (puedeGrabar) {
+  botonMic.setAttribute("aria-label", "Mantén apretado para hablar");
+  botonMic.title = "Mantén apretado para hablar";
+  botonMic.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    botonMic.setPointerCapture(e.pointerId);  // si el dedo se corre fuera del botón, sigue grabando
+    empezar();
+  });
+  botonMic.addEventListener("pointerup", soltar);
+  botonMic.addEventListener("pointercancel", soltar);
+  botonMic.addEventListener("keydown", e => {
+    if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); empezar(); }
+  });
+  botonMic.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") soltar(); });
+  botonMic.addEventListener("contextmenu", e => e.preventDefault());
+} else {
+  botonMic.addEventListener("click", () => { if (!ocupado) archivoAudio.click(); });
+}
+archivoAudio.addEventListener("change", () => {
+  const f = archivoAudio.files[0];
+  archivoAudio.value = "";
+  if (f) transcribirArchivo(f);
+});
+
+// ------------------------------------------------------------------ respuesta hablada
+// Kokoro en el servidor (POST /terreno/voz/hablar), frase por frase: la primera suena mientras se
+// generan las siguientes. Sin Kokoro en el servidor, la voz del navegador.
+let vozServidor = true;
+let generacion = 0;
+let colaSintesis = Promise.resolve();
+let colaReproduccion = Promise.resolve();
+let sonando = null;
+const cacheVoz = new Map();
+
+function sintetizar(frase) {
+  if (cacheVoz.has(frase)) return cacheVoz.get(frase);
+  const p = (async () => {
+    if (!vozServidor || !ctx) return null;
+    const r = await fetch("/terreno/voz/hablar", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({texto: frase, remitente: REMITENTE})});
+    if (r.status === 503) { vozServidor = false; return null; }
+    if (!r.ok) return null;
+    return await ctx.decodeAudioData(await r.arrayBuffer());
+  })().catch(() => null);
+  if (frase === ACUSE) cacheVoz.set(frase, p.then(b => { if (!b) cacheVoz.delete(frase); return b; }));
+  return p;
+}
+
+function reproducir(buffer) {
+  return new Promise(listo => {
+    const s = ctx.createBufferSource();
+    s.buffer = buffer;
+    s.connect(ctx.destination);
+    s.onended = () => { if (sonando === s) sonando = null; listo(); };
+    sonando = s;
+    s.start();
+  });
+}
+
+function vozNavegador(frase) {
+  return new Promise(listo => {
+    if (!window.speechSynthesis) return listo();
+    const u = new SpeechSynthesisUtterance(frase);
+    u.lang = "es-CL";
+    u.onend = u.onerror = () => listo();
+    speechSynthesis.speak(u);
+  });
+}
+
+function decir(texto) {
+  if (!vozActiva || !ctx || !texto) return;
+  const gen = generacion;
+  const frases = texto.split(/(?<=[.!?:])\s+/).map(f => f.trim()).filter(Boolean);
+  for (const frase of frases) {
+    // La síntesis va en cadena (una frase a la vez en el servidor) y la reproducción en otra cadena.
+    const audio = colaSintesis = colaSintesis.then(() => gen === generacion ? sintetizar(frase) : null);
+    colaReproduccion = colaReproduccion.then(async () => {
+      const b = await audio;
+      if (gen !== generacion) return;
+      if (b) await reproducir(b);
+      else if (!vozServidor) await vozNavegador(frase);
+    });
+  }
+}
+
+function detenerVoz() {
+  generacion++;
+  if (sonando) { try { sonando.stop(); } catch (e) { /* ya terminó */ } sonando = null; }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  colaSintesis = Promise.resolve();
+  colaReproduccion = Promise.resolve();
+}
+
+function conPunto(t) { t = String(t).trim(); return /[.!?:]$/.test(t) ? t : t + "."; }
+
+function textoHablado(r) {
+  const partes = [];
+  if (r.repetido) partes.push("Este mensaje ya se había procesado.");
+  partes.push(conPunto(r.resumen));
+  for (const p of r.preguntas || []) partes.push(conPunto(p));
+  for (const o of r.alternativas || []) {
+    const costo = o.costo_clp ? clp(o.costo_clp) : "sin costo";
+    partes.push(`Opción ${o.opcion}${o.recomendada ? ", recomendada" : ""}: ${conPunto(o.nombre)} ` +
+      `${dias(o.dias_atraso)} de atraso, ${costo}.`);
+  }
+  if ((r.alternativas || []).length) partes.push("Toca una opción para aprobarla.");
+  return partes.join(" ");
+}
+
+function pintarAltavoz() {
+  botonAltavoz.textContent = vozActiva ? "🔊" : "🔇";
+  botonAltavoz.setAttribute("aria-pressed", String(vozActiva));
+  botonAltavoz.title = vozActiva ? "Respuestas en voz alta: sí" : "Respuestas en voz alta: no";
+}
+botonAltavoz.addEventListener("click", () => {
+  vozActiva = !vozActiva;
+  localStorage.setItem("ciq-voz", vozActiva ? "si" : "no");
+  if (!vozActiva) detenerVoz(); else audioCtx();
+  pintarAltavoz();
+});
+pintarAltavoz();
 botonEnviar.disabled = true;
 iniciarModo();
 bienvenida();

@@ -239,7 +239,9 @@ Corrección asociada: los despachos de acero por ciclo que se entregan al motor 
 
 La aplicación de demo publica en `GET /terreno/gerencia/resumen` el objeto `presupuesto.referencia` cuando falta el presupuesto del proyecto y se conocen las seis partidas. Un límite explícito del proyecto tiene prioridad. Las cantidades salen de los lotes del programa para acero y hormigones, y del caso base por piso para los moldajes (áreas de referencia divididas por 23 niveles). El acero utiliza 0,0368 UF/kg, aproximación de 32.816,66 UF divididas entre 892.388 kg. El PDF imprime el unitario con dos decimales.
 
-Para 12 pisos, los 36 lotes suman 23.681,7048 UF. Los moldajes de muros y losas agregan 7.987,68 UF. Total de 31.669,3848 UF a la UF contractual histórica de $22.313,43 por defecto. No incluye el resto del contrato, gastos generales, utilidad ni IVA. El ahorro por días recuperados se presenta por separado. En Gerencia, `CONSTRUCTIQ_VALOR_UF_CLP` y `CONSTRUCTIQ_COSTO_DIARIO_CLP` permiten reemplazar los supuestos de conversión y atraso.
+Para 12 pisos, los 36 lotes suman 23.681,7048 UF. Los moldajes de muros y losas agregan 7.987,68 UF. Total de 31.669,3848 UF a la UF contractual histórica de $22.313,43 por defecto. No incluye el resto del contrato, gastos generales, utilidad ni IVA. El ahorro por días recuperados se presenta por separado. En la sesión integrada, Gerencia y el chat comparten los parámetros económicos. CONSTRUCTIQ_VALOR_UF_CLP prevalece sobre CONSTRUCTIQ_GG_UF_BASE_CLP. CONSTRUCTIQ_COSTO_DIARIO_CLP prevalece sobre el costo diario del proyecto y la estimación desde gastos generales. Los importes se redondean al peso al final del cálculo. Los nombres de campos históricos se conservan por compatibilidad.
+
+Solo cuentan los lotes AC, HO y HL de los pisos seleccionados. Si faltan lotes, precios o cantidades válidas se omite la referencia completa. Los 23,5 m³ de vigas son un supuesto uniforme del caso de demostración, pendiente de validación por tipología.
 
 ## Demo de gastos generales evitables
 

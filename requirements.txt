@@ -2,3 +2,7 @@
 -e ./backend/motor[dev]
 -e ./backend/agente[llm,dev]
 -r backend/abastecimiento/requirements.txt
+# Formularios con archivo (POST /terreno/audio). La voz en sí es opcional: backend/integraciones/requirements-voz.txt
+python-multipart==0.0.37
+# WebSocket del texto en vivo (WS /terreno/voz/vivo): uvicorn no acepta WebSockets sin esta librería
+websockets==17.4

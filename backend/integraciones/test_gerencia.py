@@ -5,6 +5,7 @@ base de CP-SAT cambia según la máquina) y las propuestas usan un atraso de 20 
 tiene impacto.
 """
 import json
+import re
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
@@ -18,7 +19,13 @@ from backend.abastecimiento.logistica import informe
 from backend.abastecimiento.presupuesto import presupuesto
 
 from .api import crear_app_demo, crear_router, nueva_sesion
+from .nombres import nombre
 from .test_api import opcion_a_aprobar
+
+
+def sin_codigo(texto):
+    """El panel muestra «Nombre (HO-P2)»; el chat, solo el nombre."""
+    return re.sub(r" \((?:HO|HL|AC)-P\d+\)", "", texto)
 from .gerencia import (CALIBRACION, CASO_BASE, MAX_RIESGOS, _riesgo, costo_diario_desde_entorno,
                        crear_router_gerencia, fecha_larga, valor_uf_desde_entorno)
 
@@ -135,7 +142,7 @@ def test_estado_y_visor_con_el_plan_base(sesion, cliente):
         assert p["avance_pct"] == por_piso[p["piso"]] and p["atraso_dias"] == 0
         assert p["estado"] == ("terminado" if p["avance_pct"] >= 100 else
                                "en_curso" if p["avance_pct"] > 0 else "pendiente")
-        assert not p["afectado"]
+        assert not p["afectado"] and not p["imprevisto_abierto"]
     assert r["desviaciones"] == []
     assert all(a["tipo"] == "abastecimiento" and a["estado"] == "sugerida" for a in r["acciones"])
 
@@ -154,6 +161,61 @@ def test_avance_programado_avanza_con_el_reloj_de_la_sesion():
     assert v["pisos_terminados"] == sum(x >= 100 for x in por_piso.values())
 
 
+def _partida_esperada(proyecto, programa, piso, hoy):
+    """Partida en curso a las 00:00 de ``hoy`` (la que empezó primero) o la próxima, calculada aparte."""
+    ahora = max(0, (datetime.combine(hoy, time.min, tzinfo=proyecto.start.tzinfo) - proyecto.start)
+                .total_seconds() / 3600)
+    tramos = programa.by_id()
+    del_piso = [(tramos[a.id].start_h, tramos[a.id].end_h, a.id) for a in proyecto.activities if a.floor == piso]
+    en_curso = [(s, i) for s, e, i in del_piso if s <= ahora < e]
+    return min(en_curso or [(s, i) for s, e, i in del_piso if s >= ahora], default=(None, None))[1]
+
+
+@pytest.mark.parametrize("dias_desde_inicio", [None, 5])
+def test_visor_trae_fechas_planificadas_y_la_partida_con_nombre(dias_desde_inicio):
+    """Lo que muestra la ficha del visor 3D al pasar el mouse por un piso."""
+    base = nueva_sesion(**RAPIDO)
+    if dias_desde_inicio is None:
+        sesion = base
+    else:
+        proyecto, programa = base.motor.ws.project, base.motor.ws.approved
+        inicio_p1 = en_fecha(proyecto, pisos(proyecto, programa)[1][0]).date()
+        sesion = nueva_sesion(fecha=inicio_p1 + timedelta(days=dias_desde_inicio), **RAPIDO)
+    v = resumen(_cliente(sesion))["visor"]
+    proyecto, programa = sesion.motor.ws.project, sesion.motor.ws.approved
+    esperado = pisos(proyecto, programa)
+    for p in v["pisos"]:
+        inicio, _ = esperado[p["piso"]]
+        # Sin aprobaciones, el plan base es el programa vigente.
+        assert p["inicio_base"][:16] == p["inicio"][:16] == en_fecha(proyecto, inicio).isoformat()[:16]
+        if p["estado"] == "terminado":
+            assert p["actividad"] is None
+            continue
+        codigo = _partida_esperada(proyecto, programa, p["piso"], sesion.svc.hoy)
+        # Nombre amigable con el código al lado (nombres.presentar), como el resto del panel.
+        m = re.fullmatch(r"(.+), piso (\d+), sector (\d+) \((P\d{2}-(?:MUR|LOS)\d+-[a-z_]+)\)", p["actividad"])
+        assert m and m.group(4) == codigo and int(m.group(2)) == p["piso"], p["actividad"]
+    if dias_desde_inicio is not None:
+        assert v["pisos"][0]["estado"] == "en_curso" and v["pisos"][0]["actividad"]
+
+
+def test_el_visor_3d_se_sirve_sin_internet(cliente):
+    """visor3d.js y three.js vendorizado, servidos como módulos JS; nada desde un CDN."""
+    panel = cliente.get("/terreno/gerencia").text
+    assert '<script type="module" src="/terreno/gerencia/static/visor3d.js">' in panel
+    assert not re.search(r"<script[^>]+src=\"https?://", panel), "ningún script desde internet"
+    modulos = {"visor3d.js": 'from "./vendor/three/three.module.min.js"',
+               "vendor/three/three.module.min.js": 'from"./three.core.min.js"',
+               "vendor/three/three.core.min.js": 'const t="180"'}
+    for ruta, contiene in modulos.items():
+        r = cliente.get(f"/terreno/gerencia/static/{ruta}")
+        assert r.status_code == 200, ruta
+        assert r.headers["content-type"].startswith("text/javascript"), r.headers["content-type"]
+        assert contiene in r.text and "cdn" not in r.text[:2000].lower()
+    for fuera in ("vendor/three/LICENSE", "../gerencia.py", "..%2Fgerencia.py", "otro.js"):
+        assert cliente.get(f"/terreno/gerencia/static/{fuera}").status_code == 404, fuera
+
+
 # ---------------------------------------------------------------------- 3. riesgos
 def test_riesgos_leen_la_holgura_de_abastecimiento(sesion, cliente):
     riesgos = resumen(cliente)["riesgos"]
@@ -168,7 +230,9 @@ def test_riesgos_leen_la_holgura_de_abastecimiento(sesion, cliente):
         assert r["fecha_necesaria"] == str(fila["fecha_necesaria"]) and r["material"] == fila["material"]
         assert not r["en_riesgo"] and not r["impacto_dias"]
         if r["holgura_dias"]:
-            assert r["texto"] == (f"{r['lote']} puede atrasarse hasta el "
+            # El panel muestra el nombre amigable con el código al lado (nombres.presentar).
+            assert r["lote_nombre"] == nombre(r["lote"])
+            assert r["texto"] == (f"{nombre(r['lote'])} ({r['lote']}) puede atrasarse hasta el "
                                   f"{fecha_larga(curva['fecha_limite_sin_impacto'])} sin mover el término")
     # Sin impactos, primero los de menos holgura.
     holguras = [r["holgura_dias"] for r in riesgos]
@@ -209,11 +273,13 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
     assert ho_p2["lote"] == "HO-P2" and ho_p2["en_riesgo"]
     assert ho_p2["impacto_dias"] == (dias(curva["impacto_actual_h"]) if curva["impacto_actual_h"] else None)
     if ho_p2["impacto_dias"]:
-        assert ho_p2["semaforo"] == "rojo" and ho_p2["texto"].startswith("HO-P2 ya mueve el término")
+        assert ho_p2["semaforo"] == "rojo" and ho_p2["texto"].startswith("Hormigón de muros, piso 2 (HO-P2) ya mueve el término")
 
     # 2. Visor: el piso 2 queda resaltado (lote en riesgo y motivo de la propuesta).
     piso2 = r["visor"]["pisos"][1]
     assert piso2["piso"] == 2 and piso2["afectado"] and piso2["en_riesgo"]
+    # El visor 3D lo pinta naranjo con pulso: imprevisto sin resolver, solo en ese piso.
+    assert [p["piso"] for p in r["visor"]["pisos"] if p["imprevisto_abierto"]] == [2]
 
     # 5. Acciones: la propuesta pendiente de decisión con las mismas opciones que el chat.
     pendiente = r["acciones"][0]
@@ -221,12 +287,12 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
         "replanificacion", "pendiente_de_decision", chat["propuesta_id"])
     assert [(o["nombre"], o["dias"], o["costo_clp"], o["recomendada"]) for o in pendiente["opciones"]] == [
         (o["nombre"], o["dias_atraso"], o["costo_clp"], o["recomendada"]) for o in chat["alternativas"]]
-    assert "Jefe de obra (demo)" in pendiente["aprueba"] and pendiente["detalle"] == chat["resumen"]
+    assert "Jefe de obra (demo)" in pendiente["aprueba"] and sin_codigo(pendiente["detalle"]) == chat["resumen"]
     # Y la gestión de abastecimiento del lote, con su responsable (logistica.informe).
     tarea = next(t for t in informe(sesion.svc)["tareas"] if t["lote"] == "HO-P2")
     gestion = next(a for a in r["acciones"] if a["tipo"] == "abastecimiento" and a["referencia"] == "HO-P2")
     assert gestion["estado"] == "sugerida" and gestion["responsable"] == tarea["responsable"]
-    assert gestion["titulo"] == f"{tarea['accion']}: HO-P2" and gestion["costo_texto"] == "Sin dato"
+    assert gestion["titulo"] == f"{tarea['accion']}: Hormigón de muros, piso 2 (HO-P2)" and gestion["costo_texto"] == "Sin dato"
 
     # 6. Presupuesto: materiales en riesgo según abastecimiento; sin presupuesto base, "Sin dato".
     p = r["presupuesto"]
@@ -259,15 +325,21 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
     atrasados = {n: d for n in ahora if (d := dias(ahora[n][1] - antes[n][1])) > 0}
     assert {d["piso"]: d["dias"] for d in r["desviaciones"]} == atrasados
     for d in r["desviaciones"]:
-        esperada = chat["resumen"] if d["piso"] == 2 else "Reprogramación por HO-P2 (piso 2)."
-        assert any(esperada in c and "versión 2" in c for c in d["causas"]), d
+        esperada = chat["resumen"] if d["piso"] == 2 else "Reprogramación por Hormigón de muros, piso 2 (HO-P2)."
+        assert any(esperada in (sin_codigo(c) if d["piso"] == 2 else c) and "versión 2" in c for c in d["causas"]), d
     # 2. Visor: los mismos pisos, atrasados; el piso 2 sigue resaltado como el afectado. El atraso del
     # visor lleva signo: un piso que la reprogramación adelanta queda negativo (no es una desviación).
     for p in r["visor"]["pisos"]:
         assert p["atraso_dias"] == dias(ahora[p["piso"]][1] - antes[p["piso"]][1])
         if p["piso"] in atrasados:
             assert p["estado"] == "atrasado"
+        # La ficha del visor 3D: fechas planificadas del plan base y vigentes del programa aprobado.
+        assert p["inicio_base"][:16] == en_fecha(proyecto, antes[p["piso"]][0]).isoformat()[:16]
+        assert p["fin_base"][:16] == en_fecha(proyecto, antes[p["piso"]][1]).isoformat()[:16]
+        assert p["inicio"][:16] == en_fecha(proyecto, ahora[p["piso"]][0]).isoformat()[:16]
     assert r["visor"]["pisos"][1]["afectado"]
+    # Sin propuestas abiertas, el imprevisto queda resuelto salvo que el lote siga en riesgo.
+    assert all(p["imprevisto_abierto"] == p["en_riesgo"] for p in r["visor"]["pisos"])
 
     # 5. Acciones: ya no hay nada pendiente de decisión; la decisión aprobada con su costo.
     assert not any(a["estado"] == "pendiente_de_decision" for a in r["acciones"])
@@ -301,9 +373,9 @@ def test_las_desviaciones_distinguen_el_piso_afectado_del_arrastre(sesion, clien
         assert r["desviaciones"][0]["piso"] == 1  # primero el piso que originó el atraso
     for d in r["desviaciones"]:
         if d["piso"] == 1:
-            assert d["causas"][0].startswith(chat["resumen"])
+            assert sin_codigo(d["causas"][0]).startswith(chat["resumen"])
         else:
-            assert d["causas"][0].startswith("Arrastre de HO-P1 (piso 1)")
+            assert d["causas"][0].startswith("Arrastre de Hormigón de muros, piso 1 (HO-P1).")
 
 
 # ---------------------------------------------------------------------- caso real y configuración
@@ -361,3 +433,49 @@ def test_presupuesto_parcial_respeta_datos_explicitos_y_faltantes(sesion):
     assert _presupuesto(proyecto, svc, 0, 0, None, None, 2).base_clp is None
     proyecto.budget.limit_clp = 900000000
     assert _presupuesto(proyecto, svc, 0, 0, None, None, 2).base_clp == 900000000
+
+
+def test_alcance_excluye_pisos_ajenos_y_detecta_lote_faltante(sesion):
+    from backend.abastecimiento.presupuesto import presupuesto_parcial
+    from .gerencia import _presupuesto
+    svc = sesion.svc
+
+    def panel():
+        return _presupuesto(sesion.motor.ws.project, svc, 0, 0, None, None, 2)
+
+    base = panel()
+    svc.lotes["HL-P3"] = svc.lotes["HL-P2"].model_copy(update={"id": "HL-P3"})
+    assert panel() == base
+    assert presupuesto_parcial(svc, presupuesto(svc, {}), 2, Decimal("22313.43")) == base.referencia
+    del svc.lotes["HL-P2"]
+    assert panel().referencia is None
+    assert _presupuesto(sesion.motor.ws.project, svc, 0, 0, None, 35000, 2).base_clp is None
+
+
+@pytest.mark.parametrize("valor", [None, "NaN", -1, 0, "erróneo"])
+def test_vigas_invalidas_no_publican_seis_partidas(sesion, valor):
+    from .gerencia import _presupuesto
+    svc = sesion.svc
+    svc.cantidades_por_piso_tipo["hormigon_vigas_m3"]["valor"] = valor
+    assert "HL-P1" in presupuesto(svc, {})["excluidos"]
+    assert _presupuesto(sesion.motor.ws.project, svc, 0, 0, None, None, 2).referencia is None
+
+
+@pytest.mark.parametrize("diario", [None, 1000001])
+def test_gerencia_y_chat_comparten_uf_y_costo_diario(monkeypatch, diario):
+    from .gerencia import _presupuesto
+    from backend.abastecimiento.ahorro import resumen_ahorro
+    monkeypatch.setenv("CONSTRUCTIQ_VALOR_UF_CLP", "35.000")
+    monkeypatch.setenv("CONSTRUCTIQ_GG_UF_BASE_CLP", "22313.43")
+    monkeypatch.delenv("CONSTRUCTIQ_COSTO_DIARIO_CLP", raising=False)
+    if diario:
+        monkeypatch.setenv("CONSTRUCTIQ_COSTO_DIARIO_CLP", str(diario))
+    s = nueva_sesion(**RAPIDO)
+    p = _presupuesto(s.motor.ws.project, s.svc, 0, 0.5, diario, 35000, 2)
+    gg = s.svc.escenario_ahorro.estimar(0, 12, 0)
+    assert Decimal(p.referencia["uf_clp"]) == Decimal(gg["parametros"]["uf_base_clp"]) == 35000
+    assert p.atraso_clp == gg["ahorro_bruto_clp_historico"]
+    assert "CLP de referencia" in resumen_ahorro(gg)
+    if diario:
+        assert p.atraso_clp == 500001
+        assert "1000001 CLP" in resumen_ahorro(gg)
