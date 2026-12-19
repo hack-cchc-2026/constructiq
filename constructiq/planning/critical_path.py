@@ -119,27 +119,78 @@ def precedence_lower_bound(cp: CompiledProblem) -> int:
     return max(ce, default=0)
 
 
+def _labor_tails(cp: CompiledProblem) -> list[int]:
+    """Horas laborales minimas que deben ejecutarse DESPUES del termino de cada actividad
+    (cadena de sucesoras FS con desfase >= 0; los procesos fisicos aportan 0, cota valida)."""
+    tail = [0] * len(cp.acts)
+    for i in reversed(cp.topological_order()):
+        best = 0
+        for ei in cp.acts[i].succs:
+            e = cp.edges[ei]
+            if e.type != PrecedenceType.FS or e.min_lag < 0:
+                continue
+            b = cp.acts[e.j]
+            d = min(m.duration for m in b.modes) if b.labor and b.fixed is None else 0
+            lag = e.min_lag if not e.calendar else 0
+            best = max(best, lag + d + tail[e.j])
+        tail[i] = best
+    return tail
+
+
+def _labor_heads(cp: CompiledProblem) -> list[int]:
+    """Indice laboral minimo de inicio por precedencias (relajando recursos)."""
+    head = [0] * len(cp.acts)
+    for i in cp.topological_order():
+        a = cp.acts[i]
+        v = max(cp.cal.W(a.release_c) if a.release_c else 0, cp.cut_w)
+        for ei in a.preds:
+            e = cp.edges[ei]
+            if e.type != PrecedenceType.FS or e.min_lag < 0:
+                continue
+            b = cp.acts[e.i]
+            d = min(m.duration for m in b.modes) if b.labor and b.fixed is None else 0
+            lag = e.min_lag if not e.calendar else 0
+            v = max(v, head[e.i] + d + lag)
+        head[i] = v
+    return head
+
+
 def resource_lower_bound(cp: CompiledProblem) -> int:
-    """Cota por carga: W_r = sum q*d debe caber desde el corte con capacidad maxima."""
+    """Cota por recurso con cabeza y cola: toda la carga W_r ocurre despues del menor inicio
+    posible de sus actividades y la ultima de ellas deja al menos la menor cola laboral."""
     best = 0
+    heads, tails = _labor_heads(cp), _labor_tails(cp)
     for r in cp.res:
         load = 0
+        hmin, tmin = None, None
         for a in cp.acts:
             if not a.labor or (a.fixed is not None and a.fixed.completed):
                 continue
             if a.fixed is not None:
                 m = a.modes[a.fixed.mode_k]
-                load += sum(u.qty * max(0, u.offset + u.dur - max(u.offset, a.fixed.done_h))
-                            for u in m.usages if u.r == r.idx)
+                q = sum(u.qty * max(0, u.offset + u.dur - max(u.offset, a.fixed.done_h))
+                        for u in m.usages if u.r == r.idx)
+                if q:
+                    # carga en curso: puede ocurrir desde el corte, la cabeza es cut_w
+                    load += q
+                    hmin = cp.cut_w
+                    tmin = tails[a.idx] if tmin is None else min(tmin, tails[a.idx])
                 continue
-            load += min(sum(u.qty * u.dur for u in m.usages if u.r == r.idx) for m in a.modes)
+            q = min(sum(u.qty * u.dur for u in m.usages if u.r == r.idx) for m in a.modes)
+            if q == 0:
+                continue
+            load += q
+            # el uso puede terminar antes que la actividad: cola desde el fin de la actividad
+            hmin = heads[a.idx] if hmin is None else min(hmin, heads[a.idx])
+            tmin = tails[a.idx] if tmin is None else min(tmin, tails[a.idx])
         cap = r.cap + r.extra_max
         if load == 0:
             continue
         if cap == 0:
             return 10**9
         need = math.ceil(load / cap)
-        best = max(best, cp.cal.T_end(cp.cut_w + need))
+        start = max(cp.cut_w, hmin if hmin is not None else cp.cut_w)
+        best = max(best, cp.cal.T_end(start + need + (tmin or 0)))
     return best
 
 

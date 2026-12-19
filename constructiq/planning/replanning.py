@@ -40,6 +40,10 @@ class EngineConfig(BaseModel):
     epsilon_steps_h: tuple[int, ...] = (24, 72)  # variantes de estabilidad para Pareto
     expedite_premium_clp: int = 1_500_000  # supuesto ficticio si no hay cotizacion
     expedite_advance_h: int = 72
+    # LNS por ventanas sobre el mejor programa verificado (0 = desactivado)
+    lns_time_s: float = 0.0
+    lns_min_activities: int = 150
+    lns_window_s: float = 3.0
 
 
 @dataclass
@@ -130,6 +134,23 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
         candidates = [c for c in candidates if c[0].makespan_h <= max_makespan]
     best = min(candidates, key=lambda c: _key(c[0])) if candidates else (None, None)
     sched, rep = best
+    if (sched is not None and cfg.use_cpsat and cfg.lns_time_s > 0
+            and len(cp.acts) >= cfg.lns_min_activities):
+        from constructiq.planning.lns import lns_improve
+
+        def _ok(s_: Schedule) -> bool:
+            return _finalize(project, s_, reference, budget_limit)[1].passed
+
+        improved, log = lns_improve(cp, sched, _ok, time_budget_s=cfg.lns_time_s,
+                                    per_window_s=cfg.lns_window_s, workers=cfg.workers, seed=cfg.seed,
+                                    budget_limit=budget_limit)
+        trace.append({"tool": "run_lns", "iterations": log.iterations, "improvements": log.improvements,
+                      "from": log.start_makespan, "to": log.end_makespan, "time_s": round(log.elapsed_s, 2)})
+        if improved is not sched:
+            s2, rep2 = _finalize(project, improved, reference, budget_limit)
+            if rep2.passed and (max_makespan is None or s2.makespan_h <= max_makespan) \
+                    and _key(s2) < _key(sched):
+                sched, rep = s2, rep2
     if sched is not None:
         gap = (sched.makespan_h - lb) / sched.makespan_h if sched.makespan_h else 0.0
         sched = sched.model_copy(update={"lower_bound_h": lb, "gap": gap})

@@ -49,6 +49,8 @@ class SolveConfig:
     allow_extra_units: bool = True
     phase_time_split: tuple[float, ...] | None = None
     log: bool = False
+    extra_constraints: object = None  # callable(_Model): restricciones adicionales (LNS)
+    stop_after_first_solution: bool = False
 
 
 @dataclass
@@ -110,6 +112,40 @@ class _Model:
         m.add(c == WEEK_H * q + h - cal.phase)
         return c, r
 
+    def _residue(self, wexpr, name: str):
+        """r = (w + w0) mod P mediante descomposicion lineal (sin elemento)."""
+        cal = self.cp.cal
+        q = self.m.new_int_var(0, self.H_w // cal.P + 2, f"qr_{name}")
+        r = self.m.new_int_var(0, cal.P - 1, f"rr_{name}")
+        self.m.add(wexpr + cal.w0 == cal.P * q + r)
+        return r
+
+    def _calendar_needs(self) -> tuple[set[int], set[int]]:
+        """Actividades laborales que requieren variables calendario de inicio / termino.
+
+        Solo se crean donde una restriccion las usa (aristas en tiempo calendario, plazo
+        total o fechas limite). Reduce el modelo sin cambiar su conjunto factible.
+        """
+        cp = self.cp
+        need_s, need_e = set(), set()
+        for e in cp.edges:
+            if not e.calendar:
+                continue
+            if e.type == PrecedenceType.FS:
+                need_e.add(e.i); need_s.add(e.j)
+            elif e.type == PrecedenceType.SS:
+                need_s.add(e.i); need_s.add(e.j)
+            elif e.type == PrecedenceType.FF:
+                need_e.add(e.i); need_e.add(e.j)
+            else:
+                need_s.add(e.i); need_e.add(e.j)
+        for a in cp.acts:
+            dominated_end = any(cp.edges[ei].type in (PrecedenceType.FS, PrecedenceType.FF)
+                                and cp.edges[ei].min_lag >= 0 for ei in a.succs)
+            if not dominated_end or a.deadline_c is not None:
+                need_e.add(a.idx)
+        return need_s, need_e
+
     def _build(self):
         cp, m, cal, cfg = self.cp, self.m, self.cp.cal, self.cfg
         self.H_c, self.H_w = self._horizon()
@@ -119,6 +155,8 @@ class _Model:
         res_intervals = {r.idx: ([], []) for r in cp.res}
         reservoir = {mt.idx: ([], [], []) for mt in cp.mats}
         cost_terms = []
+        need_s, need_e = self._calendar_needs()
+        self.usage_iv: dict[int, list[tuple[int, int, object]]] = {}  # i -> [(modo, recurso, intervalo)]
 
         for a in cp.acts:
             i = a.idx
@@ -182,15 +220,18 @@ class _Model:
                             else:
                                 iv = m.new_optional_fixed_size_interval_var(ws + u.offset, u.dur, xs[k],
                                                                             f"iv_{i}_{k}_{u.r}_{u.offset}")
+                            self.usage_iv.setdefault(i, []).append((k, u.r, iv))
                             res_intervals[u.r][0].append(iv)
                             res_intervals[u.r][1].append(u.qty)
                         for mk, q in md.mats:
                             reservoir[mk][0].append(ws)
                             reservoir[mk][1].append(-q)
                             reservoir[mk][2].append(xs[k])
-                    cs, r_s = self._cal_from_w(ws, f"s{i}", end=False)
-                    ce, _ = self._cal_from_w(we, f"e{i}", end=True)
+                    cs, r_s = self._cal_from_w(ws, f"s{i}", end=False) if i in need_s else (None, None)
+                    ce = self._cal_from_w(we, f"e{i}", end=True)[0] if i in need_e else None
                     if not a.divisible and not cal.is_continuous:
+                        if r_s is None:
+                            r_s = self._residue(ws, f"s{i}")
                         for k, md in enumerate(a.modes):
                             if md.duration > 1:
                                 allowed = cal.allowed_start_residues(md.duration)
@@ -278,7 +319,8 @@ class _Model:
         # objetivos
         self.makespan = m.new_int_var(0, self.H_c + 10 * WEEK_H, "Cmax")
         for a in cp.acts:
-            m.add(self.makespan >= self.ce[a.idx])
+            if self.ce[a.idx] is not None:
+                m.add(self.makespan >= self.ce[a.idx])
         self.cost = m.new_int_var(0, max(1, sum(max(md.cost for md in a.modes) for a in cp.acts)
                                          + sum(r.extra_cost * r.extra_max for r in cp.res)), "P")
         m.add(self.cost == sum(cost_terms) if cost_terms else self.cost == 0)
@@ -307,6 +349,8 @@ class _Model:
                 m.add(self.disruption <= cfg.max_disruption)
         if cfg.hint is not None and cfg.hint.feasible:
             self._add_hint(cfg.hint)
+        if cfg.extra_constraints is not None:
+            cfg.extra_constraints(self)
 
     def _add_hint(self, h: HeuristicResult):
         m = self.m
@@ -319,8 +363,10 @@ class _Model:
             if a.labor:
                 m.add_hint(self.ws[i], p.ws)
                 m.add_hint(self.we[i], p.we)
-            m.add_hint(self.cs[i], p.cs)
-            m.add_hint(self.ce[i], p.ce)
+            if self.cs[i] is not None:
+                m.add_hint(self.cs[i], p.cs)
+            if self.ce[i] is not None:
+                m.add_hint(self.ce[i], p.ce)
             if len(a.modes) > 1:
                 for k, x in enumerate(self.x[i]):
                     m.add_hint(x, 1 if k == p.mode_k else 0)
@@ -345,7 +391,12 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
     t0 = time.perf_counter()
     model = _Model(cp, cfg)
     m = model.m
-    objs = [o for o in cfg.objectives if not (o == "disruption" and model.disruption is None)]
+    no_cost = all(md.cost == 0 for a in cp.acts for md in a.modes) and \
+        all(r.extra_cost == 0 or r.extra_max == 0 or not cfg.allow_extra_units for r in cp.res)
+    objs = [o for o in cfg.objectives if not (o == "disruption" and model.disruption is None)
+            and not (o == "cost" and no_cost)]
+    if not objs:
+        objs = ["makespan"]
     split = cfg.phase_time_split or tuple([1.0 / len(objs)] * len(objs))
     phases = []
     solver = cp_model.CpSolver()
@@ -399,7 +450,12 @@ def _extract(model: _Model, solver) -> dict:
     for a in cp.acts:
         i = a.idx
         k = next(k for k, x in enumerate(model.x[i]) if solver.value(x) == 1)
-        vals["acts"][i] = {"k": k, "cs": int(solver.value(model.cs[i])), "ce": int(solver.value(model.ce[i])),
+        cal = cp.cal
+        ws_v = int(solver.value(model.ws[i])) if a.labor else None
+        we_v = int(solver.value(model.we[i])) if a.labor else None
+        cs_v = int(solver.value(model.cs[i])) if model.cs[i] is not None else cal.T_start(ws_v)
+        ce_v = int(solver.value(model.ce[i])) if model.ce[i] is not None else cal.T_end(we_v)
+        vals["acts"][i] = {"k": k, "cs": cs_v, "ce": ce_v,
                            "resume": int(solver.value(model.resume[i])) if i in model.resume else None,
                            "ws": int(solver.value(model.ws[i])) if a.labor else None,
                            "we": int(solver.value(model.we[i])) if a.labor else None}
@@ -417,8 +473,10 @@ def _hint_from_values(model: _Model, v: dict):
         if a.labor:
             m.add_hint(model.ws[i], d["ws"])
             m.add_hint(model.we[i], d["we"])
-        m.add_hint(model.cs[i], d["cs"])
-        m.add_hint(model.ce[i], d["ce"])
+        if model.cs[i] is not None:
+            m.add_hint(model.cs[i], d["cs"])
+        if model.ce[i] is not None:
+            m.add_hint(model.ce[i], d["ce"])
         if len(a.modes) > 1:
             for k, x in enumerate(model.x[i]):
                 m.add_hint(x, 1 if k == d["k"] else 0)
