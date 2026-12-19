@@ -121,9 +121,13 @@ def crear_integrada(reevaluar=True, identidad=None):
     integracion.registro = app.state.registro
     montar_aprobacion(app, integracion, identidad)
 
+    from constructiq.agents.feedback import FeedbackConstraints
+
     class Solicitud(BaseModel):
         evidencias: dict[str, list[str]]
         cotizaciones: dict[str, Cotizacion] = {}
+        # Condiciones del jefe de obra («Ajustar»): tope de costo incremental CLP, término, hipótesis.
+        restricciones: FeedbackConstraints | None = None
 
     @app.get('/abastecimiento/ciclos')
     def ciclos():
@@ -138,7 +142,8 @@ def crear_integrada(reevaluar=True, identidad=None):
     @app.post('/abastecimiento/replanificacion')
     def replanificacion(solicitud: Solicitud):
         try:
-            return integracion.proponer(solicitud.evidencias, cotizaciones=solicitud.cotizaciones)
+            return integracion.proponer(solicitud.evidencias, cotizaciones=solicitud.cotizaciones,
+                                       constraints=solicitud.restricciones)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 

@@ -132,6 +132,13 @@ def desde_programa(workspace, caso):
     return servicio
 
 
+def _restricciones(constraints):
+    """Condiciones del jefe de obra tal como el orquestador las entendió, y lo no interpretado."""
+    if constraints is None:
+        return {}
+    return dict(restricciones_jefe=constraints.describe(), no_interpretado=list(constraints.unparsed))
+
+
 class Integracion:
     def __init__(self, replanificador, abastecimiento, caso=None, registro=None,
                  reevaluar=False, sincrono=False):
@@ -340,7 +347,7 @@ class Integracion:
         with self.registro.abrir() as plan:
             return list(plan.acciones.values())
 
-    def _vigilar(self, propuesta, comparacion, evidencias, cotizaciones, time_budget_s=30):
+    def _vigilar(self, propuesta, comparacion, evidencias, cotizaciones, time_budget_s=30, constraints=None):
         """Lotes cuyo próximo dato puede cambiar la decisión de la propuesta vigente."""
         esperados = {l["lote"]: "novedad" for l in comparacion["lotes"]}
         for l in comparacion["lotes"]:
@@ -351,7 +358,7 @@ class Integracion:
                 esperados[a["lote"]] = "llegada"
         self.vigilada = dict(propuesta_id=propuesta.id, evidencias=evidencias, cotizaciones=cotizaciones,
                              esperados=esperados, recomendada=self._recomendada(comparacion),
-                             time_budget_s=time_budget_s)
+                             time_budget_s=time_budget_s, constraints=constraints)
 
     @staticmethod
     def _recomendada(comparacion):
@@ -391,7 +398,8 @@ class Integracion:
         info["estado"] = "en_curso"
         try:
             r = self.proponer(vigilada["evidencias"], time_budget_s=vigilada.get("time_budget_s", 30),
-                              cotizaciones=vigilada["cotizaciones"], motivo=info, _anterior=vigilada)
+                              cotizaciones=vigilada["cotizaciones"], motivo=info,
+                              constraints=vigilada.get("constraints"), _anterior=vigilada)
         except Exception as error:  # se informa; la decisión sigue en manos del jefe de obra
             info.update(estado="error", resultado=str(error)[:300])
             return
@@ -406,7 +414,11 @@ class Integracion:
             info["resultado"] = dict(pendientes=r["pendientes"])
         info["estado"] = r["estado"]
 
-    def proponer(self, evidencias, time_budget_s=30, cotizaciones=None, motivo=None, *, _anterior=None):
+    def proponer(self, evidencias, time_budget_s=30, cotizaciones=None, motivo=None, *, constraints=None,
+                 _anterior=None):
+        """`constraints` (FeedbackConstraints): condiciones del jefe de obra («Ajustar»). Van al
+        orquestador, que deja no aprobables las alternativas que no las cumplen; se conservan en la
+        reevaluación automática."""
         with self.calculo:
             svc = self.abastecimiento
             with svc.lock:
@@ -437,10 +449,10 @@ class Integracion:
                         self.vigilada = dict(propuesta_id=anterior.get("propuesta_id"),
                                              recomendada=anterior.get("recomendada"), esperados=esperados,
                                              evidencias=deepcopy(evidencias), cotizaciones=deepcopy(cotizaciones),
-                                             time_budget_s=time_budget_s)
+                                             time_budget_s=time_budget_s, constraints=constraints)
                     return dict(estado='requiere_confirmacion' if pendientes else 'sin_cambios',
                                 pendientes=pendientes, eventos=eventos, reservas_ciclo=asignacion,
-                                contexto=foto)
+                                contexto=foto, **_restricciones(constraints))
                 if asignacion:
                     proyecto = proyecto_con_reservas(proyecto, asignacion, corte, _hora)
                 suministro = restricciones_suministro(svc, proyecto, programa, corte, asignacion)
@@ -452,7 +464,8 @@ class Integracion:
                 escenario.ws.approved = programa
                 # El adaptador de lectura puede consultar el servicio durante el cálculo.
                 conectar(escenario.ws, svc)
-            propuesta = escenario.submit_events(eventos, cut_h=corte, time_budget_s=time_budget_s)
+            propuesta = escenario.submit_events(eventos, cut_h=corte, time_budget_s=time_budget_s,
+                                               constraints=constraints)
             # Orden de candados: svc -> motor, el mismo de ReplanningService.approve con el guardián.
             # svc.lock se mantiene hasta registrar, así ninguna aprobación se cuela entre medio.
             with svc.lock:
@@ -471,10 +484,10 @@ class Integracion:
                                                  evidencias=evidencias, asignacion=asignacion,
                                                  ficha=comparacion)
                 if propuesta.status == ApprovalStatus.PROPOSED:
-                    self._vigilar(propuesta, comparacion, evidencias, cotizaciones, time_budget_s)
+                    self._vigilar(propuesta, comparacion, evidencias, cotizaciones, time_budget_s, constraints)
             return dict(estado=propuesta.status.value, propuesta=propuesta, eventos=eventos,
                         pendientes=[], reservas_ciclo=asignacion, comparacion=comparacion,
-                        restricciones_suministro=suministro)
+                        restricciones_suministro=suministro, **_restricciones(constraints))
 
     def comparar(self, propuesta_id, cotizaciones=None):
         """Ficha de una propuesta. Las cotizaciones solo recalculan el presupuesto de materiales."""

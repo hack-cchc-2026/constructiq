@@ -153,7 +153,8 @@ def _ejecucion(alt):
     if alt.missing_evidence:
         return "condicionada", [f"Falta {e}" for e in alt.missing_evidence]
     if not alt.approvable:
-        return "condicionada", ["El orquestador no la marcó como aprobable"]
+        jefe = [r for r in alt.risks if r.startswith("Fuera de las restricciones del jefe de obra")]
+        return "condicionada", jefe or ["El orquestador no la marcó como aprobable"]
     return "ejecutable", []
 
 
