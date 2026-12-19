@@ -32,6 +32,10 @@ def _puente():
 
 @pytest.fixture(scope="module")
 def caso():
+    return _caso()
+
+
+def _caso():
     """AC-P2 atrasado 14 días, bodega cubre un solo ciclo (stock parcial) y la gestión está asignada."""
     puente, aprobado = _puente()
     svc = puente.abastecimiento
@@ -195,3 +199,20 @@ def test_propuestas_sucesivas_tras_aprobar(caso):
     nueva = next(a for a in otra["propuesta"].alternatives if a.id == otra["propuesta"].recommended_id)
     puente.aprobar(otra["propuesta"].id, nueva.id, "jefe_obra")
     assert puente.motor.ws.project.version == 3
+
+
+def test_veto_directo_respeta_ciclos_cubiertos_por_bodega():
+    """Una propuesta enviada directo al motor (grúa, clima) no tiene ficha: el veto calcula la
+    asignación de bodega con el corte vigente y no veta el ciclo que sale del stock."""
+    from types import SimpleNamespace
+    from .comparacion import material_fuera_de_plazo
+    puente, _, reservado, _ = _caso()  # escenario propio: otras pruebas aprueban sobre `caso`
+    svc, ws = puente.abastecimiento, puente.motor.ws
+    directa = SimpleNamespace(id="directa-sin-ficha")
+    vigente = SimpleNamespace(schedule=ws.approved)
+    with svc.lock:
+        sin_asignacion = material_fuera_de_plazo(svc, ws.project, ws.approved)
+        filas = puente._fuera_de_plazo(directa, vigente)
+    ac = {f["partida"] for f in filas if f["lote"] == "AC-P2"}
+    assert reservado in {f["partida"] for f in sin_asignacion}
+    assert ac and reservado not in ac

@@ -122,11 +122,29 @@ class Integracion:
         abastecimiento.al_registrar.append(self._al_registrar)
         replanificador.register_approval_guard(lambda: abastecimiento.lock, self._validar_suministro)
 
+    def _fuera_de_plazo(self, propuesta, alternativa):
+        """Partidas de la alternativa que parten antes de su material. Llamar con svc.lock tomado.
+
+        Una propuesta de clima o grúa enviada directo al motor no tiene ficha: la asignación de
+        bodega se calcula con el corte vigente para no vetar ciclos de acero que salen del stock.
+        Sin inventario completo se veta todo lo que dependa del despacho (criterio prudente)."""
+        svc = self.abastecimiento
+        datos = self.fichas.get(propuesta.id)
+        if datos is not None:
+            proyecto, asignacion = datos["proyecto"], datos["asignacion"]
+        else:
+            proyecto, asignacion = self.motor.ws.project, None
+            if getattr(svc, "ciclos_acero", None) and not svc.inventario.informe(svc)["faltantes"]:
+                corte_h = max(proyecto.status_h, _hora(proyecto, svc.hoy))
+                try:
+                    asignacion = asignar_ciclos(svc, proyecto, self.motor.ws.approved, corte_h)
+                except ValueError:
+                    asignacion = None
+        return material_fuera_de_plazo(svc, proyecto, alternativa.schedule, asignacion)
+
     def _validar_suministro(self, propuesta, alternativa):
         """También cubre propuestas de clima o grúa enviadas directamente al motor."""
-        datos = self.fichas.get(propuesta.id, {})
-        fuera = material_fuera_de_plazo(self.abastecimiento, datos.get("proyecto", self.motor.ws.project),
-                                        alternativa.schedule, datos.get("asignacion"))
+        fuera = self._fuera_de_plazo(propuesta, alternativa)
         if fuera:
             raise StaleProposalError("Veto de abastecimiento: " + ", ".join(
                 f"{f['partida']} sin disponibilidad de {f['lote']}" for f in fuera[:3]))
