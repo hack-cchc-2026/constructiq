@@ -1,3 +1,4 @@
-# Instala el motor y la capa de agente en modo editable (desde la raiz del repo)
+# Instala el motor, la capa de agente y abastecimiento (desde la raiz del repo)
 -e ./backend/motor[dev]
 -e ./backend/agente[llm,dev]
+-r backend/abastecimiento/requirements.txt
