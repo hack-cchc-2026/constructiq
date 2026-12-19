@@ -91,6 +91,9 @@ def test_caso_base_conectado():
     r = puente.proponer({acero.id: ['SIM-despacho']}, time_budget_s=10)
     assert r['estado'] == 'PROPOSED'
     assert r['eventos'] and all(e.magnitude['activity_id'] in acero.partidas for e in r['eventos'])
+    # Contrato con el orquestador: el lote viaja en la magnitud y en el id del evento.
+    assert all(e.magnitude['supply_lot_id'] == acero.id for e in r['eventos'])
+    assert all(e.id.endswith(f"-{acero.id}-{e.magnitude['activity_id']}") for e in r['eventos'])
     assert motor.ws.approved == aprobado
     assert all(a.schedule.verification_status.value == 'PASSED' for a in r['propuesta'].alternatives if a.approvable)
 
