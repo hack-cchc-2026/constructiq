@@ -666,7 +666,8 @@ function pintarAnalisis(cuerpo, a) {
     return `<li><b>${escapar(x.id)}</b> ${escapar(x.nombre)}${estado}<br>${dias(x.dias_atraso)} de atraso · ${costo}` +
       (x.cambios != null ? ` · ${x.cambios} cambios` : "") +
       (x.perturbacion != null ? ` · perturbación ${num(x.perturbacion, 0)} h` : "") +
-      (x.motivo ? `<br><span class="tenue">No se ofrece: ${escapar(x.motivo)}</span>` : "") + conf + "</li>";
+      (x.motivo ? `<br><span class="tenue">No se ofrece: ${escapar(x.motivo)}</span>` : "") +
+      (x.nota ? `<br><span class="tenue">${escapar(x.nota)}</span>` : "") + conf + "</li>";
   }).join("") + "</ul>";
   if (a.hipotesis.length) {
     html += '<p class="nota">Hipótesis evaluadas por el investigador:</p><ul class="lista">' + a.hipotesis.map(h =>

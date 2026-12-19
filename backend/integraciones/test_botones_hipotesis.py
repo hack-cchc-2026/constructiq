@@ -5,7 +5,7 @@ grúa de 5 días (12 pisos) está en el README, sección «Ajustar, análisis de
 """
 from types import SimpleNamespace
 
-from .analisis import NO_APLICA, hipotesis_aplicables
+from .analisis import NO_APLICA, hipotesis_aplicables, nota_alternativa
 from .canal import NOMBRE_MANTENER, SesionTerreno, opciones
 from .test_ho_p6 import _alt, _prog, _propuesta
 
@@ -67,10 +67,18 @@ def test_evaluada_con_mejora_dice_donde_queda_el_termino_y_por_que_no_se_ofrece(
     p = _propuesta([_alt("A1", _prog(0), mk=90 + 6 * 24, hypothesis_id=None), h1], "A1", trace=[
         _decision("hipotesis_evaluada", id="H-shift", G_H=88 * 24, premium=0, missing=faltan),
         _decision("detencion", reason="recuperacion suficiente")])
+    # En el chat, lo que recupera del imprevisto (pasivo +7 en la grúa); el «82 días antes» va al panel.
+    p.passive_makespan_h = 90 + 7 * 24
     assert _traza(p, "extended_shift") == (
-        "Evalué turno extendido: el término quedaría 82 días antes del programa vigente; costo sin dato: el "
-        "caso no trae el costo horario de las cuadrillas. No se ofrece como opción hasta confirmar: acuerdo "
-        "trabajadores, autorizacion horario municipal.")
+        "Evalué turno extendido: recuperaría los 7 días de atraso (detalle en «Ver análisis del agente»); "
+        "costo sin dato: el caso no trae el costo horario de las cuadrillas. No se ofrece como opción hasta "
+        "confirmar: acuerdo trabajadores, autorizacion horario municipal.")
+    assert "82 días" not in _traza(p, "extended_shift")
+    assert nota_alternativa(h1, 90) == (
+        "El motor aplica el turno extendido a toda la obra restante, no solo a los días del imprevisto: el "
+        "término quedaría 82 días antes del programa vigente. Con un turno acotado a una ventana de días el "
+        "resultado sería otro (pedido al motor).")
+    assert nota_alternativa(_alt("A1", _prog(0), hypothesis_id=None), 90) is None
     # Medido en la grúa de 5 días: además adelanta losas antes de que llegue HL-P2 (veto logístico).
     assert _traza(p, "extended_shift", vetos={"H1": [{"motivo": "HL-P2 llega después"}]}).endswith(
         "No se ofrece como opción: usaría material antes de su llegada (detalle abajo) y falta confirmar "

@@ -217,14 +217,14 @@ El monto sale de un fragmento del texto. Si es ambiguo («como 800», «hasta $8
 
 - **Cuáles.** Solo tienen botón los tipos que el investigador deriva de la cadena crítica de la propuesta. Se calculan con la regla del propio orquestador (`Orchestrator.propose_hypotheses`, sin límite) sobre la cadena que dejó en la traza (`restricciones_activas`). Los demás aparecen atenuados con «No aplica a este imprevisto» y, si se piden por la API, se responde eso sin recalcular. No basta con `hipotesis_seleccionadas`: el investigador elige solo las `max_hypotheses` primeras, y en la grúa de 5 días el turno extendido, que siempre es candidato, quedó cuarto en las corridas medidas.
 - **Tiempo.** Al tocar un botón se recalcula con los demás tipos excluidos y con más plazo que una propuesta normal: `time_budget_s` + (variantes de estabilidad + 2 × `max_hypotheses`) × `hypothesis_cp_time_s` + 1,5 s. Con la demo son 10 + 9,5 s. Con el plazo normal, A1 se llevaba casi todo y el investigador se detenía sin evaluar nada («tiempo de cálculo agotado»). Mientras calcula, el chat muestra el contador con el nombre de la hipótesis.
-- **Respuesta.** «Evalué…» solo si la traza registra la evaluación. Si mejora, dice dónde quedaría el término respecto del programa vigente, el costo y lo que falta confirmar para aprobarla. Una alternativa exploratoria no se ofrece como opción. Si no se evaluó, da el motivo real: «se acabó el tiempo de cálculo antes de evaluarla», «la reprogramación ya recupera el atraso», «el investigador no se activó» o «no aplica a este imprevisto».
+- **Respuesta.** «Evalué…» solo si la traza registra la evaluación. Si mejora, dice cuánto del atraso del imprevisto recuperaría («recuperaría los 7 días de atraso»), el costo y lo que falta confirmar para aprobarla. No dice cuánto antes terminaría la obra: ese detalle va en el panel (campo `nota` de la alternativa). Una alternativa exploratoria no se ofrece como opción. Si no se evaluó, da el motivo real: «se acabó el tiempo de cálculo antes de evaluarla», «la reprogramación ya recupera el atraso», «el investigador no se activó» o «no aplica a este imprevisto».
 - **Costo sin dato.** El caso base no trae costo horario de las cuadrillas (`cost_per_hour_clp`), así que el recargo del turno extendido da $0. El chat dice «costo sin dato» en vez de «$0».
 - **Medición: «La grúa no funciona por 5 días»** (12 pisos, 10 / 8 / 1, sin LLM, 3 procesos nuevos, 19 dic 2026). La propuesta inicial tarda 10,5 s y el pasivo atrasa 7 días. La reprogramación deja 6 días en 2 corridas; en la otra deja 7 y el chat muestra solo «Mantener el programa actual». Botones habilitados: cuadrilla adicional y turno extendido (3 de 3), y material alternativo (2 de 3, por esperas de curado en la cadena).
 
   | Botón | Tiempo | Resultado |
   |---|---|---|
   | Cuadrilla adicional | 17,0 / 19,3 / 19,2 s | Evalúa 2 o 3 cuadrillas (moldaje, hormigonado, enfierradura) y ninguna acorta el término: recupera 0 días |
-  | Turno extendido | 15,6 / 15,6 / 15,9 s | El término quedaría 82 a 83 días antes del programa vigente: recupera los 7 días y más, porque cambia el calendario de toda la obra restante. No se ofrece: adelanta losas antes de que llegue HL-P2 (veto logístico) y falta el acuerdo de los trabajadores y la autorización municipal. Costo sin dato |
+  | Turno extendido | 15,6 / 15,6 / 15,9 s | El chat dice «recuperaría los 7 días de atraso». El panel agrega que el motor aplica el turno a toda la obra restante y el término quedaría 82 a 83 días antes del programa vigente. No se ofrece: adelanta losas antes de que llegue HL-P2 (veto logístico) y falta el acuerdo de los trabajadores y la autorización municipal. Costo sin dato |
 - **Cuando se fusione el #25** (Benjamín, `/analisis_ampliado`: búsqueda exhaustiva a pedido), los botones pueden llamar a ese endpoint en vez de recalcular con más plazo. Esto es lo mínimo para que funcionen ahora.
 
 **Panel.**
@@ -250,6 +250,10 @@ Las propuestas de material salen de `Integracion.proponer` y se aprueban con `In
 **Para Alexis (abastecimiento)**
 
 1. **Novedad de «no recibido».** Con el reloj en la fecha de entrega, la simulación marca el lote como recibido automáticamente (`auto_avance`). Un «no llegó el hormigón, llega en 2 días» dicho ese día choca con ese estado, y el normalizador pregunta «¿confirmas que no llegó?». Hace falta una novedad que revierta la llegada simulada (entrega vencida no es entrega recibida). Por eso la demo usa «viene atrasado 5 días».
+
+**Para Benjamín (motor)**
+
+1. **Turno extendido acotado a una ventana de días.** La hipótesis `H-shift` cambia el calendario de toda la obra restante (L-V +2 h, sáb 08-13). Con la grúa de 5 días termina 82 a 83 días antes del programa vigente, lo que no corresponde a un imprevisto de 5 días, y por eso adelanta losas antes de que llegue HL-P2 y el veto logístico la descarta. Pedido: que el turno extendido se aplique solo a una ventana (por ejemplo, desde el corte hasta recuperar el atraso, o los días que diga el jefe de obra). Mientras tanto, el chat dice solo lo que recupera del imprevisto y el panel lo explica (`analisis.nota_alternativa`).
 
 **Resuelto**
 

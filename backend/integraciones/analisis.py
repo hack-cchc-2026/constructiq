@@ -144,6 +144,7 @@ class Alternativa(_Base):
     recomendada: bool
     ofrecida: bool
     motivo: Optional[str] = Field(None, description="Por qué no se ofrece en el chat")
+    nota: Optional[str] = Field(None, description="Lo que el chat resume y conviene leer completo")
     frente: Literal["ejecutable", "exploratorio", "fuera"]
     riesgos: list[str] = Field(default_factory=list)
     verificacion: Optional[str] = None
@@ -275,6 +276,23 @@ def corte_h(propuesta: Proposal) -> Optional[int]:
 
 
 NO_APLICA = "No aplica a este imprevisto"
+
+
+def nota_alternativa(alternativa, base_h: int) -> Optional[str]:
+    """Turno extendido: el motor lo aplica a toda la obra restante, no a una ventana de días.
+
+    Por eso puede terminar semanas antes del programa vigente. El chat dice solo lo que recupera del
+    imprevisto («Recuperaría los 7 días de atraso»); el panel muestra esto completo. Pedido a Benjamín:
+    que el turno se aplique solo a una ventana de días (README, Pendientes).
+    """
+    if tipo_hipotesis(getattr(alternativa, "hypothesis_id", None)) != "extended_shift":
+        return None
+    diferencia = alternativa.makespan_h - base_h
+    termino = (f"el término quedaría {_n_dias(-diferencia)} antes del programa vigente" if diferencia < 0
+               else "el término quedaría igual que el programa vigente" if diferencia == 0
+               else f"el término quedaría {_n_dias(diferencia)} después del programa vigente")
+    return (f"El motor aplica el turno extendido a toda la obra restante, no solo a los días del imprevisto: "
+            f"{termino}. Con un turno acotado a una ventana de días el resultado sería otro (pedido al motor).")
 
 
 def hipotesis_aplicables(propuesta: Proposal, proyecto=None, cfg=None) -> set[str]:
@@ -593,7 +611,7 @@ def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos
             costo_clp=a.cost_clp if conocido else None, cambios=a.n_changes, perturbacion=a.disruption,
             aprobable=a.approvable, exploratoria=a.exploratory, requiere_confirmar=list(a.missing_evidence),
             dominada=a.dominated, recomendada=a.id == propuesta.recommended_id, ofrecida=a.id in ofrecidas,
-            motivo=motivos.get(a.id), riesgos=list(a.risks),
+            motivo=motivos.get(a.id), nota=nota_alternativa(a, base_h), riesgos=list(a.risks),
             frente="ejecutable" if a.id in ejecutable else "exploratorio" if a.id in exploratorio else "fuera",
             verificacion=s.verification_status.value if s.verification_status else None,
             solver=Solver(metodo=s.method, estado=s.solver_status.value if s.solver_status else None,

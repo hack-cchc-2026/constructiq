@@ -18,6 +18,7 @@ from backend.abastecimiento.logistica import informe
 from backend.abastecimiento.presupuesto import presupuesto
 
 from .api import crear_app_demo, crear_router, nueva_sesion
+from .test_api import opcion_a_aprobar
 from .gerencia import (CALIBRACION, CASO_BASE, MAX_RIESGOS, _riesgo, costo_diario_desde_entorno,
                        crear_router_gerencia, fecha_larga, valor_uf_desde_entorno)
 
@@ -235,7 +236,7 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
     assert p["base_clp"] is None and p["base_fuente"].startswith("Sin dato") and p["vigente_clp"] is None
 
     # El jefe aprueba desde el chat: el panel cambia en la siguiente lectura.
-    opcion = next(o for o in chat["alternativas"] if o["recomendada"])
+    opcion = opcion_a_aprobar(chat)
     aprobar(cliente, chat, opcion)
     r = resumen(cliente)
     proyecto, base, vigente = sesion.motor.ws.project, propuesta.original_schedule, sesion.motor.ws.approved
@@ -290,7 +291,7 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
 
 def test_las_desviaciones_distinguen_el_piso_afectado_del_arrastre(sesion, cliente):
     chat = enviar(cliente, "El hormigón del piso 1 viene atrasado 20 días")
-    aprobar(cliente, chat, next(o for o in chat["alternativas"] if o["recomendada"]))
+    aprobar(cliente, chat, opcion_a_aprobar(chat))
     r = resumen(cliente)
     afectados = [p["piso"] for p in r["visor"]["pisos"] if p["afectado"]]
     assert 1 in afectados

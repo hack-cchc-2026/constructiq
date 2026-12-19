@@ -610,12 +610,18 @@ class SesionTerreno:
             if alt is None:
                 return (f"Evalué {nombre}{variantes}:{con} el término mejora {_texto_dias(h.mejora_dias)} "
                         "respecto de la reprogramación.")
-            # Respecto del programa vigente, no de la reprogramación: el turno extendido cambia el
-            # calendario de toda la obra restante y puede terminar semanas antes, no solo recuperar.
-            d = _dias(alt.makespan_h - propuesta.baseline_makespan_h)
-            queda = (f"el término quedaría {_texto_dias(-d)} antes del programa vigente" if d < 0
-                     else "el término quedaría sin atraso" if d == 0
-                     else f"el término quedaría con {_texto_dias(d)} de atraso")
+            # Lo que recupera del imprevisto, no cuánto antes termina: el motor aplica el turno extendido
+            # a toda la obra restante y puede terminar semanas antes del programa vigente. Ese detalle va
+            # en el panel (analisis.nota_alternativa).
+            impacto_h = propuesta.passive_makespan_h - propuesta.baseline_makespan_h
+            recupera_h = min(impacto_h, propuesta.passive_makespan_h - alt.makespan_h)
+            if recupera_h >= impacto_h:
+                queda = f"recuperaría los {_texto_dias(_dias(impacto_h))} de atraso"
+            else:
+                queda = (f"recuperaría {_texto_dias(_dias(recupera_h))} de los {_texto_dias(_dias(impacto_h))} "
+                         f"de atraso")
+            if alt.makespan_h < propuesta.baseline_makespan_h:
+                queda += " (detalle en «Ver análisis del agente»)"
             if alt.cost_clp > 0:
                 costo = f", con un costo adicional de {_clp(alt.cost_clp)}"
             elif not self._hay_tarifas():
