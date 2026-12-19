@@ -153,7 +153,11 @@ def test_aprobar_evento_directo_al_motor_y_conciliar():
 def test_demo_ho_p6_con_doce_pisos():
     from time import perf_counter
     t0 = perf_counter()
-    sesion = nueva_sesion(pisos=12)
+    # Presupuesto medio: con 5 s quedan 5 dias residuales en 3/3 corridas; con este, 0 dias en 3/3
+    # (docs/motor/calibracion_constructiva.md, seccion 4).
+    sesion = nueva_sesion(pisos=12, time_budget_s=30,
+                          motor_cfg=dict(cp_time_s=10, hypothesis_cp_time_s=3, n_orders=8,
+                                         max_hypotheses=1, epsilon_steps_h=(48,)))
     ws = sesion.motor.ws
     tramos = ws.approved.by_id()
     pisos = sorted({a.floor for a in ws.project.activities if a.floor is not None})
