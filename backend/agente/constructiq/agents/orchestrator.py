@@ -26,6 +26,7 @@ from constructiq.agents.feedback import FeedbackConstraints
 from constructiq.agents.harness import RunState, RunTracker
 from constructiq.agents.llm import LLMError, LLMProvider, NullProvider
 from constructiq.agents.tools import NoArgs, ToolRegistry, ToolSpec, Workspace, build_registry
+from constructiq.domain.integrity import schedule_hash
 from constructiq.domain.models import (
     Alternative,
     ApprovalStatus,
@@ -359,6 +360,7 @@ class Orchestrator:
         C0 = r.schedule.makespan_h
         rec = recovery_metrics(C_ref, C_pas, C0)
         self._d("matematico", "recuperacion", **rec)
+        self._d("matematico", "reprogramacion_resultado", **self._resultado_reprogramacion(r, C_pas))
         alts: list[Alternative] = []
         daily = ctx.disrupted.budget.daily_avoidable_cost_clp
 
@@ -453,6 +455,12 @@ class Orchestrator:
                 if why:
                     a.approvable = False
                     a.risks.append("Fuera de las restricciones del jefe de obra: " + "; ".join(why))
+
+        # programas identicos (misma huella) no son decisiones distintas: se conserva el primero
+        # (A0, el pasivo, queda como referencia) y los repetidos no compiten ni se aprueban
+        repetidas = self.mark_same_schedule(alts)
+        if repetidas:
+            self._d("pareto", "programas_repetidos", repetidas=repetidas)
 
         # pareto (las alternativas de hipotesis se verificaron al evaluarlas)
         self._go(RunState.VERIFYING, "verificar_alternativas", "agent:verificador", result=f"{len(alts)} alternativa(s)")
@@ -655,7 +663,8 @@ class Orchestrator:
           de las restricciones del jefe de obra); dominancia en (plazo, perturbacion), porque su
           costo puede no ser real. Un "0 CLP" no cotizado ya no domina a una alternativa ejecutable.
         """
-        verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED]
+        verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED
+                    and getattr(a, "same_schedule_as", None) is None]
         ejec = [a for a in verified if a.approvable and a.economics.get("cost_known", True) is not False]
         expl = [a for a in verified if a not in ejec]
         for a in alts:
@@ -667,6 +676,42 @@ class Orchestrator:
         for k, a in enumerate(expl):
             a.dominated = k not in nd_x
         return [ejec[k].id for k in sorted(nd_e)], [expl[k].id for k in sorted(nd_x)]
+
+    @staticmethod
+    def mark_same_schedule(alts: list[Alternative]) -> dict[str, str]:
+        """Marca las alternativas cuyo programa es identico (misma huella) a uno anterior.
+
+        Dos alternativas con el mismo programa son la misma decision: la repetida queda no aprobable,
+        fuera de Pareto y con ``same_schedule_as`` apuntando a la original. Devuelve {repetida: original}.
+        """
+        primeras: dict[str, str] = {}
+        repetidas: dict[str, str] = {}
+        for a in alts:
+            h = schedule_hash(a.schedule)
+            if h not in primeras:
+                primeras[h] = a.id
+                continue
+            a.same_schedule_as = primeras[h]
+            a.approvable = False
+            a.risks.append(f"Mismo programa que {primeras[h]}: no es una decision distinta")
+            repetidas[a.id] = primeras[h]
+        return repetidas
+
+    @staticmethod
+    def _resultado_reprogramacion(r, passive_makespan_h: int) -> dict:
+        """Como se obtuvo A1: origen del programa, CP-SAT, tiempo disponible y si el plazo esta demostrado.
+
+        ``optimo_demostrado`` solo si la cota inferior valida iguala el plazo (brecha 0). Un estado
+        FEASIBLE es una solucion encontrada al agotar el tiempo: no prueba que no exista algo mejor.
+        """
+        cp = next((t for t in r.trace if t.get("tool") in ("run_cp_sat", "skip_cp_sat")), None)
+        s = r.schedule
+        return {"origen": s.method, "estado_cp_sat": r.cpsat_status,
+                "cp_sat_omitido": bool(cp and cp["tool"] == "skip_cp_sat"),
+                "limite_s": cp.get("limit_s") if cp else None, "usado_s": cp.get("time_s") if cp else None,
+                "cota_h": s.lower_bound_h, "brecha": s.gap,
+                "optimo_demostrado": s.gap is not None and s.gap <= 0,
+                "mejora_vs_pasivo_h": passive_makespan_h - s.makespan_h}
 
     @staticmethod
     def recommend(alts: list[Alternative], daily_cost: int | None) -> str | None:

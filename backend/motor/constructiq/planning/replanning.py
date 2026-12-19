@@ -120,7 +120,7 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
     # Todas las hipótesis y sus contrafactuales comparten el mismo reloj.
     left = float("inf") if deadline is None else deadline - time.perf_counter()
     if cfg.use_cpsat and left <= 0:
-        trace.append({"tool": "skip_cp_sat", "reason": "presupuesto_agotado"})
+        trace.append({"tool": "skip_cp_sat", "reason": "presupuesto_agotado", "limit_s": 0.0})
     if cfg.use_cpsat and left > 0:
         hint = best_h if best_h is not None and (max_makespan is None or best_h.makespan <= max_makespan) else None
         sc = SolveConfig(time_limit_s=min(time_s or cfg.cp_time_s, left), objectives=objectives or cfg.objectives,
@@ -130,7 +130,8 @@ def optimize_scenario(project: Project, reference: Schedule | None = None, cfg: 
         r = solve(cp, sc)
         cps = r.status.value
         trace.append({"tool": "run_cp_sat", "status": r.status.value, "makespan": r.makespan,
-                      "bound": r.lower_bound, "phases": r.phases, "time_s": round(r.elapsed_s, 2)})
+                      "bound": r.lower_bound, "phases": r.phases, "time_s": round(r.elapsed_s, 2),
+                      "limit_s": round(sc.time_limit_s, 3)})
         lb = max(lb, r.lower_bound or 0)
         if r.schedule is not None:
             s, rep = _finalize(project, r.schedule, reference, budget_limit)
