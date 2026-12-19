@@ -120,6 +120,8 @@ def test_reevaluacion_al_llegar_el_dato_pendiente():
                                         evidencia_bodega="B", evidencia_calidad="C"))
     r = puente.proponer({"AC-P2": ["SIM-despacho"]}, time_budget_s=10)
     assert r["estado"] == "PROPOSED"
+    # La reevaluación usa el mismo presupuesto de tiempo que la propuesta vigilada.
+    assert puente.vigilada["time_budget_s"] == 10
     # Con el corte de bodega, AC-P1 tenía entrega comprometida vencida sin llegada: la recomendación era provisional.
     assert puente.vigilada["esperados"]["AC-P1"] == "llegada"
     assert not r["comparacion"]["decision"]["definitiva"]

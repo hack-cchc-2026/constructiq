@@ -31,6 +31,10 @@ def gestionar(lote, proveedor, estado, hoy):
     if estado == EstadoLote.rechazado:
         return ("Solicitar reposición", proveedor.nombre,
                 "Confirmen el reemplazo del lote rechazado, su fecha de entrega y el nuevo ensayo.")
+    if estado == EstadoLote.liberado:
+        uso = reglas.fecha_disponible(lote, proveedor, hoy)
+        return ("Programar uso", "Bodega de obra",
+                f"El lote está liberado y se puede usar desde el {uso}. Confirmen el traslado a terreno para esa fecha.")
     if estado == EstadoLote.retenido:
         return ("Verificar certificado", "Control de calidad",
                 "Confirmen el estado del ensayo y la fecha de emisión del certificado. Mantener el lote retenido hasta su liberación.")
@@ -84,7 +88,9 @@ def informe(svc: ServicioAbastecimiento):
         estado = reglas.estado(lote, hoy)
         if estado == EstadoLote.liberado:
             liberados += 1
-            continue
+            # Liberado no basta: el acero liberado hoy se usa desde mañana y sigue en seguimiento.
+            if reglas.utilizable(lote, proveedor, hoy):
+                continue
         disponible = reglas.fecha_disponible(lote, proveedor, hoy)
         atraso = reglas.dias_atraso(lote, disponible)
         riesgo = reglas.en_riesgo(lote, proveedor, hoy)

@@ -61,6 +61,7 @@ class ServicioAbastecimiento:
                 "partidas": l.partidas, "estado": reglas.estado(l, self.hoy).value,
                 "fecha_necesaria": l.fecha_necesaria, "fecha_entrega": l.fecha_entrega,
                 "fecha_disponible_estimada": disp,
+                "fecha_disponible_confirmada": reglas.fecha_disponible_confirmada(l),
                 "en_riesgo": reglas.en_riesgo(l, prov, self.hoy),
             })
         return out

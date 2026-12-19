@@ -263,7 +263,7 @@ class Integracion:
         with self.registro.abrir() as plan:
             return list(plan.acciones.values())
 
-    def _vigilar(self, propuesta, comparacion, evidencias, cotizaciones):
+    def _vigilar(self, propuesta, comparacion, evidencias, cotizaciones, time_budget_s=30):
         """Lotes cuyo próximo dato puede cambiar la decisión de la propuesta vigente."""
         esperados = {l["lote"]: "novedad" for l in comparacion["lotes"]}
         for l in comparacion["lotes"]:
@@ -273,7 +273,8 @@ class Integracion:
             if a["accion"] == "Confirmar recepción":
                 esperados[a["lote"]] = "llegada"
         self.vigilada = dict(propuesta_id=propuesta.id, evidencias=evidencias, cotizaciones=cotizaciones,
-                             esperados=esperados, recomendada=self._recomendada(comparacion))
+                             esperados=esperados, recomendada=self._recomendada(comparacion),
+                             time_budget_s=time_budget_s)
 
     @staticmethod
     def _recomendada(comparacion):
@@ -399,7 +400,7 @@ class Integracion:
                                                  evidencias=evidencias, asignacion=asignacion,
                                                  ficha=comparacion)
                 if propuesta.status == ApprovalStatus.PROPOSED:
-                    self._vigilar(propuesta, comparacion, evidencias, cotizaciones)
+                    self._vigilar(propuesta, comparacion, evidencias, cotizaciones, time_budget_s)
             return dict(estado=propuesta.status.value, propuesta=propuesta, eventos=eventos,
                         pendientes=[], reservas_ciclo=asignacion, comparacion=comparacion,
                         restricciones_suministro=suministro)
