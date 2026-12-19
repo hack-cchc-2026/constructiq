@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050607">
+<title>ConstructIQ · Obra</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --fondo: #050607;
+    --panel: #0c0f11;
+    --borde: #1c2226;
+    --agente: #12171a;
+    --usuario: #24160d;
+    --texto: #eef1f3;
+    --tenue: #8b959c;
+    --naranja: #FF6B1A;
+    --naranja-hover: #ff8340;
+    --cian: #43C6DB;
+    --aviso: #E9C46A;
+    --error: #ff8a7a;
+    --radio: 18px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--fondo);
+    color: var(--texto);
+    font-family: "Mona Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 17px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .app {
+    display: flex; flex-direction: column;
+    height: 100dvh; max-width: 560px; margin: 0 auto;
+    border-left: 1px solid var(--borde); border-right: 1px solid var(--borde);
+  }
+
+  /* ---------- encabezado ---------- */
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+    background: var(--panel); border-bottom: 1px solid var(--borde);
+  }
+  .logo {
+    width: 40px; height: 40px; border-radius: 12px; flex: none;
+    display: grid; place-items: center;
+    background: var(--naranja); color: var(--fondo);
+    font-weight: 800; font-size: 15px; letter-spacing: -0.02em;
+  }
+  .titulo { flex: 1; min-width: 0; }
+  .titulo b { display: block; font-size: 17px; font-weight: 700; }
+  .titulo span { font-size: 13px; color: var(--tenue); }
+  .titulo span::before {
+    content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--cian); margin-right: 6px; vertical-align: 1px;
+  }
+  .reiniciar {
+    font: inherit; font-size: 13px; color: var(--tenue);
+    background: none; border: 1px solid var(--borde); border-radius: 999px;
+    padding: 8px 12px; min-height: 40px; cursor: pointer;
+  }
+  .reiniciar:hover { color: var(--texto); border-color: var(--tenue); }
+
+  /* ---------- conversación ---------- */
+  main {
+    flex: 1; overflow-y: auto; overscroll-behavior: contain;
+    padding: 16px 12px 8px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .fila { display: flex; }
+  .fila.usuario { justify-content: flex-end; }
+  .burbuja {
+    max-width: 88%; padding: 11px 14px 8px;
+    border-radius: var(--radio); background: var(--agente);
+    border: 1px solid var(--borde);
+    overflow-wrap: anywhere;
+  }
+  .fila.agente .burbuja { border-bottom-left-radius: 6px; }
+  .fila.usuario .burbuja {
+    background: var(--usuario); border-color: #4a2a14; border-bottom-right-radius: 6px;
+  }
+  .burbuja p { margin: 0 0 6px; }
+  .burbuja .pregunta { font-weight: 600; }
+  .burbuja .tenue { color: var(--tenue); font-size: 14px; }
+  .burbuja .hora { display: block; text-align: right; font-size: 11px; color: var(--tenue); margin-top: 2px; }
+  .dato { color: var(--cian); font-weight: 600; white-space: nowrap; }
+  .burbuja.error { border-color: #5a2a24; }
+  .burbuja.error p:first-child { color: var(--error); }
+  .burbuja.ok .marca { color: var(--cian); font-weight: 700; }
+
+  .escribiendo { display: flex; align-items: center; gap: 10px; color: var(--tenue); }
+  .puntos { display: inline-flex; gap: 4px; }
+  .puntos i { width: 7px; height: 7px; border-radius: 50%; background: var(--cian); opacity: .3; animation: latido 1.2s infinite; }
+  .puntos i:nth-child(2) { animation-delay: .2s; }
+  .puntos i:nth-child(3) { animation-delay: .4s; }
+  @keyframes latido { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  /* ---------- opciones: botones grandes ---------- */
+  .opciones { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 6px; }
+  .opcion {
+    font: inherit; color: var(--texto); text-align: left; cursor: pointer;
+    width: 100%; min-height: 72px; padding: 12px 14px;
+    background: transparent; border: 2px solid var(--naranja); border-radius: 14px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .opcion.recomendada { background: var(--naranja); color: var(--fondo); }
+  .opcion.recomendada .dato { color: var(--fondo); }
+  .opcion:hover:not(:disabled) { border-color: var(--naranja-hover); }
+  .opcion.recomendada:hover:not(:disabled) { background: var(--naranja-hover); }
+  .opcion:active:not(:disabled) { transform: scale(.985); }
+  .opcion .nombre { font-weight: 700; font-size: 17px; }
+  .opcion .cifras { font-size: 15px; }
+  .opcion .etiqueta {
+    align-self: flex-start; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    padding: 2px 8px; border-radius: 999px; background: var(--fondo); color: var(--naranja);
+  }
+  .opcion .aviso { font-size: 14px; color: var(--aviso); }
+  .opcion.recomendada .aviso { color: #3a2200; font-weight: 600; }
+  .opcion .estado:empty { display: none; }
+  .opcion .estado { font-size: 14px; font-weight: 700; }
+  .opcion:disabled { cursor: default; }
+  .opciones.cerrado .opcion:not(.elegida) { opacity: .35; }
+
+  /* ---------- sugerencias y entrada ---------- */
+  .sugerencias { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .sugerencia {
+    font: inherit; font-size: 15px; color: var(--texto); cursor: pointer; text-align: left;
+    background: var(--fondo); border: 1px solid var(--borde); border-radius: 12px;
+    padding: 10px 12px; min-height: 48px;
+  }
+  .sugerencia:hover { border-color: var(--naranja); }
+  footer {
+    display: flex; align-items: flex-end; gap: 10px;
+    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+    background: var(--panel); border-top: 1px solid var(--borde);
+  }
+  textarea {
+    flex: 1; min-width: 0; resize: none; font: inherit; font-size: 18px; color: var(--texto);
+    background: var(--fondo); border: 1px solid var(--borde); border-radius: 24px;
+    padding: 14px 18px; min-height: 56px; max-height: 140px; line-height: 1.35;
+  }
+  textarea::placeholder { color: var(--tenue); }
+  textarea:focus { outline: none; border-color: var(--cian); }
+  .enviar {
+    flex: none; width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--naranja); color: var(--fondo); display: grid; place-items: center;
+  }
+  .enviar:hover:not(:disabled) { background: var(--naranja-hover); }
+  .enviar:disabled { opacity: .4; cursor: default; }
+  .enviar svg { width: 26px; height: 26px; }
+  button:focus-visible { outline: 3px solid var(--cian); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .puntos i { animation: none; opacity: .8; }
+    .opcion:active:not(:disabled) { transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo" aria-hidden="true">CIQ</div>
+    <div class="titulo">
+      <b>ConstructIQ</b>
+      <span>Agente de obra · en línea</span>
+    </div>
+    <button class="reiniciar" id="reiniciar" type="button" title="Reiniciar la demo">↺ Reiniciar</button>
+  </header>
+  <main id="log" aria-live="polite"></main>
+  <footer>
+    <textarea id="texto" rows="1" placeholder="Escribe qué pasó en la obra…" aria-label="Mensaje"></textarea>
+    <button class="enviar" id="enviar" type="button" aria-label="Enviar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+  </footer>
+</div>
+<script>
+"use strict";
+const REMITENTE = new URLSearchParams(location.search).get("remitente") || "jefe_obra";
+const SUGERENCIAS = ["El hormigón del piso 6 viene atrasado 2 días", "No llegó el hormigón"];
+const MESES = "ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic";
+
+const log = document.getElementById("log");
+const entrada = document.getElementById("texto");
+const botonEnviar = document.getElementById("enviar");
+let ocupado = false;
+
+// ------------------------------------------------------------------ utilidades
+function nuevoId() {
+  const azar = window.crypto && crypto.randomUUID ? crypto.randomUUID()
+    : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  return "web-" + azar;
+}
+function escapar(t) {
+  return String(t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
+// Lotes, fechas, días y montos en cian: son los datos.
+function resaltar(t) {
+  return escapar(t)
+    .replace(/\b(?:AC|HO)-P\d+\b/g, m => `<span class="dato">${m}</span>`)
+    .replace(new RegExp(`\\b\\d{1,2} (?:${MESES})\\b`, "g"), m => `<span class="dato">${m}</span>`)
+    .replace(/\b\d+(?:[.,]\d+)? días?\b/g, m => `<span class="dato">${m}</span>`)
+    .replace(/\$[\d.]+/g, m => `<span class="dato">${m}</span>`)
+    .replace(/versión \d+/g, m => `<span class="dato">${m}</span>`);
+}
+function dias(d) {
+  const n = Number.isInteger(d) ? String(d) : String(d).replace(".", ",");
+  return `${n} ${d === 1 ? "día" : "días"}`;
+}
+function clp(monto) { return "$" + Number(monto).toLocaleString("es-CL"); }
+function hora() { return new Date().toLocaleTimeString("es-CL", {hour: "2-digit", minute: "2-digit"}); }
+function bajar() { log.scrollTop = log.scrollHeight; }
+
+function burbuja(quien, html, clase = "") {
+  const fila = document.createElement("div");
+  fila.className = `fila ${quien}`;
+  const b = document.createElement("div");
+  b.className = `burbuja ${clase}`.trim();
+  b.innerHTML = html + `<span class="hora">${hora()}</span>`;
+  fila.appendChild(b);
+  log.appendChild(fila);
+  bajar();
+  return b;
+}
+
+async function post(ruta, cuerpo) {
+  const opciones = {method: "POST"};
+  if (cuerpo !== undefined) {
+    opciones.headers = {"Content-Type": "application/json"};
+    opciones.body = JSON.stringify(cuerpo);
+  }
+  let r;
+  try {
+    r = await fetch(ruta, opciones);
+  } catch (e) {
+    const error = new Error("No hay conexión con el servidor.");
+    error.red = true;
+    throw error;
+  }
+  let datos = null;
+  try { datos = await r.json(); } catch (e) { /* respuesta sin JSON */ }
+  if (!r.ok) {
+    let detalle = datos && datos.detail;
+    if (Array.isArray(detalle)) detalle = detalle.map(x => x.msg).join(". ");
+    throw new Error(detalle || `Error ${r.status}`);
+  }
+  return datos;
+}
+
+function error(texto, reintentar) {
+  const b = burbuja("agente", `<p>${escapar(texto)}</p>`, "error");
+  if (reintentar) {
+    const boton = document.createElement("button");
+    boton.className = "sugerencia";
+    boton.type = "button";
+    boton.textContent = "Reintentar";
+    boton.onclick = () => { boton.disabled = true; reintentar(); };
+    b.insertBefore(boton, b.querySelector(".hora"));
+  }
+}
+
+// ------------------------------------------------------------------ conversación
+function bienvenida() {
+  const b = burbuja("agente",
+    "<p>Hola. Cuéntame qué pasó en la obra: el material, el piso y la nueva fecha si la sabes.</p>" +
+    '<p class="tenue">Ejemplos para la demo:</p>');
+  const caja = document.createElement("div");
+  caja.className = "sugerencias";
+  for (const s of SUGERENCIAS) {
+    const boton = document.createElement("button");
+    boton.className = "sugerencia";
+    boton.type = "button";
+    boton.textContent = s;
+    boton.onclick = () => enviar(s);
+    caja.appendChild(boton);
+  }
+  b.insertBefore(caja, b.querySelector(".hora"));
+}
+
+function escribiendo() {
+  const b = burbuja("agente",
+    '<div class="escribiendo"><span class="puntos"><i></i><i></i><i></i></span>' +
+    '<span>Analizando el impacto en la obra… <span class="seg"></span></span></div>');
+  const inicio = Date.now();
+  const seg = b.querySelector(".seg");
+  const reloj = setInterval(() => { seg.textContent = `${Math.floor((Date.now() - inicio) / 1000)} s`; }, 1000);
+  return () => { clearInterval(reloj); b.parentElement.remove(); };
+}
+
+function ocupar(si) {
+  ocupado = si;
+  botonEnviar.disabled = si || !entrada.value.trim();
+}
+
+async function enviar(texto, id = nuevoId(), reintento = false) {
+  texto = texto.trim();
+  if (!texto || ocupado) return;
+  if (!reintento) burbuja("usuario", `<p>${escapar(texto)}</p>`);
+  ocupar(true);
+  const listo = escribiendo();
+  try {
+    const r = await post("/terreno/mensaje", {mensaje_id: id, remitente: REMITENTE, texto});
+    listo();
+    respuesta(r);
+  } catch (e) {
+    listo();
+    // Un reintento reusa el mismo mensaje_id: el servidor no lo procesa dos veces.
+    error(e.message, e.red ? () => enviar(texto, id, true) : null);
+  } finally {
+    ocupar(false);
+    entrada.focus();
+  }
+}
+
+function respuesta(r) {
+  let html = "";
+  if (r.repetido) html += '<p class="tenue">Este mensaje ya se había procesado.</p>';
+  if (r.interpretado) html += `<p class="tenue">Entendí: «${escapar(r.interpretado)}»</p>`;
+  html += `<p>${resaltar(r.resumen)}</p>`;
+  for (const p of r.preguntas || []) html += `<p class="pregunta">${resaltar(p)}</p>`;
+  const b = burbuja("agente", html);
+  if (r.alternativas && r.alternativas.length) {
+    const grupo = document.createElement("div");
+    grupo.className = "opciones";
+    for (const o of r.alternativas) grupo.appendChild(opcion(r.propuesta_id, o, grupo));
+    const pie = document.createElement("p");
+    pie.className = "tenue";
+    pie.textContent = "Toca una opción para aprobarla.";
+    b.insertBefore(grupo, b.querySelector(".hora"));
+    b.insertBefore(pie, b.querySelector(".hora"));
+    bajar();
+  }
+}
+
+function opcion(propuestaId, o, grupo) {
+  const boton = document.createElement("button");
+  boton.type = "button";
+  boton.className = "opcion" + (o.recomendada ? " recomendada" : "");
+  const cambios = o.cambios != null ? ` · ${o.cambios} cambios` : "";
+  boton.innerHTML =
+    (o.recomendada ? '<span class="etiqueta">Recomendada</span>' : "") +
+    `<span class="nombre">${o.opcion}. ${escapar(o.nombre)}</span>` +
+    `<span class="cifras"><span class="dato">${dias(o.dias_atraso)}</span> de atraso · ` +
+    `<span class="dato">${clp(o.costo_clp)}</span>${cambios}</span>` +
+    (o.advertencias || []).map(a => `<span class="aviso">Ojo: ${escapar(a)}</span>`).join("") +
+    '<span class="estado"></span>';
+  boton.onclick = () => aprobar(propuestaId, o, grupo, boton);
+  return boton;
+}
+
+async function aprobar(propuestaId, o, grupo, boton) {
+  const botones = grupo.querySelectorAll("button");
+  const estado = boton.querySelector(".estado");
+  botones.forEach(x => { x.disabled = true; });
+  boton.classList.add("elegida");
+  estado.textContent = "Aprobando…";
+  try {
+    const r = await post("/terreno/aprobar",
+      {propuesta_id: propuestaId, alternativa_id: o.alternativa_id, remitente: REMITENTE});
+    estado.textContent = "✓ Aprobada";
+    grupo.classList.add("cerrado");
+    burbuja("agente", `<p><span class="marca">✓</span> ${resaltar(r.texto)}</p>`, "ok");
+  } catch (e) {
+    if (e.red) {
+      botones.forEach(x => { x.disabled = false; });
+      boton.classList.remove("elegida");
+      estado.textContent = "";
+      error("No hay conexión con el servidor. Toca de nuevo la opción.");
+    } else {
+      estado.textContent = "No se aprobó";
+      grupo.classList.add("cerrado");
+      error(e.message);
+    }
+  }
+}
+
+async function reiniciar() {
+  if (ocupado || !confirm("¿Reiniciar la demo? Se borran las novedades y propuestas de esta sesión.")) return;
+  ocupar(true);
+  try {
+    const r = await post("/terreno/demo/reiniciar");
+    log.innerHTML = "";
+    const [a, m, d] = r.hoy.split("-");
+    const mes = MESES.split("|")[Number(m) - 1];
+    burbuja("agente", `<p class="tenue">Demo reiniciada. Fecha de la obra: <span class="dato">${Number(d)} ${mes} ${a}</span></p>`);
+    bienvenida();
+  } catch (e) {
+    error(e.message);
+  } finally {
+    ocupar(false);
+  }
+}
+
+// ------------------------------------------------------------------ entrada
+entrada.addEventListener("input", () => {
+  entrada.style.height = "auto";
+  entrada.style.height = Math.min(entrada.scrollHeight, 140) + "px";
+  botonEnviar.disabled = ocupado || !entrada.value.trim();
+});
+entrada.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    botonEnviar.click();
+  }
+});
+botonEnviar.addEventListener("click", () => {
+  const t = entrada.value;
+  if (!t.trim() || ocupado) return;
+  entrada.value = "";
+  entrada.style.height = "auto";
+  enviar(t);
+});
+document.getElementById("reiniciar").addEventListener("click", reiniciar);
+botonEnviar.disabled = true;
+bienvenida();
+</script>
+</body>
+</html>

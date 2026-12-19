@@ -24,10 +24,12 @@ from constructiq.domain.models import ApprovalStatus, Proposal
 
 from .config import ConfigTerreno
 from .normalizador import EstadoNormalizacion, Resultado, fecha_corta, procesar
-from .reporte import Extractor, MensajeTerreno
+from .reporte import Categoria, Extractor, MensajeTerreno, extraer
 
 log = logging.getLogger(__name__)
 MAX_OPCIONES = 3
+# Rótulo con que se suma la respuesta del jefe de obra al mensaje que quedó con una pregunta.
+ROTULOS = {"piso": "Piso:", "material": "Material:", "fecha": "Nueva entrega:"}
 
 
 class NoAutorizado(PermissionError):
@@ -64,6 +66,8 @@ class RespuestaChat(_Base):
     propuesta_id: Optional[str] = None
     alternativas: list[Opcion] = Field(default_factory=list)
     texto: str = Field(description="Texto listo para mostrar en el chat")
+    interpretado: Optional[str] = Field(
+        None, description="Si el mensaje respondía una pregunta: el texto combinado que se analizó")
     repetido: bool = False
 
 
@@ -129,6 +133,8 @@ class SesionTerreno:
         self.mensajes: dict[str, tuple[MensajeTerreno, RespuestaChat]] = {}
         self.evidencias: dict[str, list[str]] = {}
         self.aprobaciones: dict[str, RespuestaAprobacion] = {}
+        # remitente -> (texto analizado, dato preguntado) del último mensaje que quedó con pregunta
+        self.pendientes: dict[str, tuple[str, Optional[str]]] = {}
 
     @property
     def svc(self):
@@ -156,16 +162,36 @@ class SesionTerreno:
             self.mensajes[mensaje.mensaje_id] = (mensaje, respuesta)
             return respuesta
 
+    def _combinar(self, mensaje: MensajeTerreno) -> Optional[str]:
+        """Si el mensaje responde la pregunta anterior, el texto combinado que se debe analizar.
+
+        Un mensaje que por sí solo es un reporte (categoría y material reconocidos) es un reporte nuevo.
+        """
+        pendiente = self.pendientes.pop(mensaje.remitente, None)
+        if pendiente is None:
+            return None
+        solo = extraer(mensaje, self.svc.hoy, self.extractor)
+        if solo.categoria != Categoria.DESCONOCIDA and solo.material is not None:
+            return None
+        texto, falta = pendiente
+        rotulo = ROTULOS.get(falta)
+        return f"{texto.rstrip(' .')}. {rotulo + ' ' if rotulo else ''}{mensaje.texto.strip()}"
+
     def _procesar(self, mensaje: MensajeTerreno) -> RespuestaChat:
         with self.svc.lock:
-            _, resultado = procesar(mensaje, self.svc, self.extractor)
+            combinado = self._combinar(mensaje)
+            analizado = mensaje.model_copy(update={"texto": combinado}) if combinado else mensaje
+            _, resultado = procesar(analizado, self.svc, self.extractor)
+            if resultado.estado == EstadoNormalizacion.falta_dato:
+                self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta)
             if resultado.estado != EstadoNormalizacion.listo:
-                return self._sin_novedad(mensaje, resultado)
+                return self._sin_novedad(mensaje, resultado).model_copy(update={"interpretado": combinado})
             self.svc.registrar(resultado.novedad)
             self.evidencias.setdefault(resultado.lote_id, [])
             self.evidencias[resultado.lote_id] += [e for e in resultado.evidencia
                                                    if e not in self.evidencias[resultado.lote_id]]
-        base = dict(mensaje_id=mensaje.mensaje_id, lote_id=resultado.lote_id, novedad_registrada=True)
+        base = dict(mensaje_id=mensaje.mensaje_id, lote_id=resultado.lote_id, novedad_registrada=True,
+                    interpretado=combinado)
         try:
             calculo = self.integracion.proponer(dict(self.evidencias), time_budget_s=self.time_budget_s)
         except Exception as error:  # la novedad ya quedó registrada: se informa y no se reintenta

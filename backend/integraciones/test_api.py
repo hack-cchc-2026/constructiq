@@ -152,11 +152,62 @@ def test_aprobar_evento_directo_al_motor_y_conciliar():
 
 @pytest.mark.slow
 def test_demo_ho_p6_con_doce_pisos():
+    """Con los tiempos de la demo (ConfigCalculo): bajo 10 s y la recomendada recupera todo el atraso."""
+    import time
     cliente = TestClient(crear_app_demo())
+    inicio = time.perf_counter()
     chat = enviar(cliente, "El hormigón del piso 6 viene atrasado 2 días").json()
+    print(f"propuesta HO-P6 en {time.perf_counter() - inicio:.1f} s")
     assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P6"
     o = chat["alternativas"][0]
     assert o["recomendada"] and o["dias_atraso"] == 0 and not o["advertencias"]
     a = cliente.post("/terreno/aprobar", json=dict(propuesta_id=chat["propuesta_id"],
                                                    alternativa_id=o["alternativa_id"], remitente="jefe_obra"))
     assert a.status_code == 200 and a.json()["version"] == 2
+
+
+# ---- Chat web y respuestas a preguntas ------------------------------------------------------
+def test_chat_web_se_sirve(cliente):
+    r = cliente.get("/terreno/chat")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    html = r.text
+    for esperado in ("Analizando el impacto en la obra", "/terreno/mensaje", "/terreno/aprobar",
+                     "/terreno/demo/reiniciar", "#FF6B1A", "#43C6DB", "#050607", "Mona Sans"):
+        assert esperado in html
+
+
+def test_respuesta_a_la_pregunta_completa_el_reporte(cliente):
+    pregunta = enviar(cliente, "El hormigón viene atrasado 2 días", mid="WA-1").json()
+    assert pregunta["estado"] == "falta_dato" and "piso" in pregunta["preguntas"][0]
+    chat = enviar(cliente, "2", mid="WA-2").json()
+    assert chat["interpretado"] == "El hormigón viene atrasado 2 días. Piso: 2"
+    assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P2"
+
+
+def test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior(cliente):
+    enviar(cliente, "No llegó el hormigón", mid="WA-1")
+    chat = enviar(cliente, "La planta avisa que el hormigón del piso 2 llega el 4 de abril", mid="WA-2").json()
+    assert chat["interpretado"] is None and chat["estado"] == "propuesta"
+
+
+def test_no_llego_sin_piso_y_respuesta(cliente):
+    enviar(cliente, "No llegó el hormigón", mid="WA-1")
+    chat = enviar(cliente, "el 2", mid="WA-2").json()
+    # HO-P2 está comprometido para el 2 abr y el reloj va en el 1 mar: no se inventa un atraso.
+    assert chat["interpretado"] == "No llegó el hormigón. Piso: el 2"
+    assert chat["estado"] == "falta_dato" and chat["lote_id"] == "HO-P2" and "2 abr" in chat["preguntas"][0]
+
+
+def test_config_de_tiempos(monkeypatch):
+    from .config import ConfigCalculo
+    assert ConfigCalculo.desde_entorno() == ConfigCalculo(time_budget_s=5, cp_time_s=6, hypothesis_cp_time_s=2)
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_TIEMPO_S", "3,5")
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "8")
+    config = ConfigCalculo.desde_entorno()
+    assert config.time_budget_s == 3.5 and config.motor_cfg() == dict(cp_time_s=8, hypothesis_cp_time_s=2)
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "rápido")
+    with pytest.raises(ValueError, match="CONSTRUCTIQ_TERRENO_CP_S"):
+        ConfigCalculo.desde_entorno()
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "0")
+    with pytest.raises(ValueError, match="mayor que cero"):
+        ConfigCalculo.desde_entorno()

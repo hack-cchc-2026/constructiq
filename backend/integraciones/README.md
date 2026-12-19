@@ -13,7 +13,8 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `normalizador.py` | De `ReporteTerreno` a una novedad. Devuelve `listo`, `falta_dato` con la pregunta, o `sin_cambios` |
 | `canal.py` | `SesionTerreno`: remitentes autorizados, un solo procesamiento por mensaje, propuesta y aprobación |
 | `api.py` | Router de FastAPI y app de demo con reinicio |
-| `config.py` | Remitentes autorizados |
+| `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
+| `config.py` | Remitentes autorizados y tiempos de cálculo |
 
 ## Demo
 
@@ -23,7 +24,9 @@ Desde la raíz, con el motor y el agente instalados (`requirements.txt`) y las d
 .venv\Scripts\python.exe -m uvicorn backend.integraciones.api:crear_app_demo --factory --port 8732
 ```
 
-La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y cada propuesta unos 25 s. `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes.
+Abrir http://127.0.0.1:8732/terreno/chat (desde el celular, con la IP del computador en la misma red y `--host 0.0.0.0`). Es un solo archivo HTML, sin frameworks ni build: burbujas, botones grandes para aprobar, ejemplos de la demo con un toque y un botón para reiniciar. La fuente Mona Sans se carga desde Google Fonts y, sin internet, se usa la del sistema.
+
+La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y cada propuesta unos 8 s (ver [Tiempos de cálculo](#tiempos-de-cálculo)). `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes.
 
 **Caso 1: imprevisto con propuesta.** El reloj de la sesión es el 1 de marzo de 2027 y HO-P6 está comprometido para el 6 de agosto.
 
@@ -60,6 +63,8 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 ¿De qué piso es? Las próximas entregas son: piso 1 (HO-P1, entrega 8 mar), piso 2 (HO-P2, entrega 2 abr), piso 3 (HO-P3, entrega 10 may).
 ```
 
+**Responder la pregunta.** Si el siguiente mensaje del mismo remitente no es un reporte por sí solo, se suma al anterior con un rótulo y se analiza el conjunto: «El hormigón viene atrasado 2 días» → «¿De qué piso?» → «6» se analiza como «El hormigón viene atrasado 2 días. Piso: 6» y sale la propuesta. La respuesta trae ese texto en `interpretado`, y el chat lo muestra como «Entendí: …». En el caso 2, «No llegó el hormigón» → «6» identifica HO-P6, pero como la entrega aún no vence, vuelve a preguntar (pendiente 1 para Alexis).
+
 **Escenario verificado de Alexis.** `test_normalizador.py` reproduce el escenario `alertas` (13 de febrero de 2027): el aviso de terreno sobre HO-P6 deja la entrega el 19 y los mismos 2 días de impacto que `simular("alertas")`.
 
 ## Reglas
@@ -73,6 +78,30 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 - **Remitentes.** Solo los autorizados reportan y aprueban; el resto recibe 403. La lista se define en `CONSTRUCTIQ_TERRENO_REMITENTES="+569…=Ana Pérez;jefe_obra=Jefe de obra"`, y sin esa variable vale `jefe_obra`.
 - **Propuestas vencidas.** Si llegó otra novedad desde que se calculó la propuesta, `Integracion.aprobar` la rechaza y el chat pide reenviar el reporte (409).
 - **Advertencias.** Cada alternativa se revisa contra la disponibilidad de los lotes en riesgo. Si programa una partida antes de que llegue su material, la opción lo dice en `advertencias` (ver pendientes).
+
+## Tiempos de cálculo
+
+`time_budget_s` solo corta las variantes de estabilidad y las hipótesis del orquestador. La reprogramación principal (A1) la limita `cp_time_s` del motor, que por defecto es 20 s. Por eso la demo ajusta los dos:
+
+| Variable | Qué controla | Demo |
+|---|---|---|
+| `CONSTRUCTIQ_TERRENO_TIEMPO_S` | `time_budget_s` de la propuesta | 5 |
+| `CONSTRUCTIQ_TERRENO_CP_S` | `cp_time_s`: tiempo de CP-SAT para A1 | 6 |
+| `CONSTRUCTIQ_TERRENO_HIPOTESIS_S` | `hypothesis_cp_time_s`: variantes e hipótesis | 2 |
+
+Medición con 12 pisos y «El hormigón del piso 6 viene atrasado 2 días». Se considera correcto si A1 recupera todo el atraso (0 días):
+
+| `time_budget_s` / `cp_time_s` / hipótesis | Tiempo | A1 con 0 días |
+|---|---|---|
+| 30 / 20 / 8 (motor por defecto) | 22 a 25 s | 2 de 2 |
+| 1 / 20 / 8 | 16 a 18 s | 2 de 2 |
+| 5 / 4 / 2 | 6 s | 5 de 5 |
+| 5 / 5 / 2 | 7 a 10 s | 2 de 3 (una vez quedó con 6 días) |
+| **5 / 6 / 2** | **8 s** | **9 de 9** |
+| 5 / 7 / 2 | 9 s | 6 de 6 |
+| 1 / 2 o 3 / 8 | 9 a 12 s | 0 de 4 (8 días; además activa las hipótesis) |
+
+CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista: bajo 6 s puede perder la solución óptima. En un computador más lento conviene subir `CONSTRUCTIQ_TERRENO_CP_S` a 7 u 8. `test_demo_ho_p6_con_doce_pisos` (slow) imprime el tiempo y exige que la recomendada tenga 0 días.
 
 ## Aprobación de eventos que no son de material
 

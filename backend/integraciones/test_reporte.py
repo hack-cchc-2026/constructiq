@@ -135,3 +135,14 @@ def test_extractor_cumple_el_protocolo():
 
     m = MensajeTerreno(mensaje_id="M-3", remitente="jefe_obra", texto="llegó el acero del piso 6")
     assert extraer(m, HOY, ExtractorFijo()).extractor == "fijo"
+
+
+@pytest.mark.parametrize("texto", ["El hormigón viene atrasado 2 días. Piso: 6",
+                                   "El hormigón viene atrasado 2 días. Piso: el sexto"])
+def test_respuesta_rotulada_a_la_pregunta_de_piso(texto):
+    r = reporte(texto)
+    assert r.piso == 6 and r.dias_atraso == 2 and r.material == TipoMaterial.hormigon
+
+
+def test_respuesta_rotulada_de_nueva_entrega():
+    assert reporte("El hormigón del piso 6 viene atrasado. Nueva entrega: el 16").nueva_fecha_entrega == date(2027, 2, 16)

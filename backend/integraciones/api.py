@@ -8,21 +8,25 @@ Para sumarlo a otra app con una Integracion existente:
 
 Demo local (caso base, programa verificado del motor, sesión que se puede reiniciar):
     python -m uvicorn backend.integraciones.api:crear_app_demo --factory --port 8732
+    GET  /terreno/chat             chat web para el celular
     POST /terreno/demo/reiniciar   deja la sesión limpia, sin novedades ni riesgos abiertos
+Los tiempos de cálculo se ajustan con CONSTRUCTIQ_TERRENO_TIEMPO_S, _CP_S e _HIPOTESIS_S (config.py).
 """
 from __future__ import annotations
 
 import copy
 from datetime import date
 from functools import lru_cache
+from pathlib import Path
 from typing import Callable, Optional
 
 from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
 from .canal import (Conflicto, NoAutorizado, RespuestaAprobacion, RespuestaChat, SesionTerreno,
                     SolicitudAprobacion)
-from .config import ConfigTerreno
+from .config import ConfigCalculo, ConfigTerreno
 from .reporte import MensajeTerreno
 
 
@@ -102,7 +106,11 @@ class Reinicio(BaseModel):
 
 
 def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None,
-                   baseline_s: float = 10, time_budget_s: float = 30) -> FastAPI:
+                   baseline_s: float = 10, time_budget_s: Optional[float] = None) -> FastAPI:
+    """Sin argumentos, los tiempos de cálculo salen de ``ConfigCalculo.desde_entorno()``."""
+    calculo = ConfigCalculo.desde_entorno()
+    motor_cfg = calculo.motor_cfg() if motor_cfg is None else motor_cfg
+    time_budget_s = calculo.time_budget_s if time_budget_s is None else time_budget_s
     opciones = dict(pisos=pisos, motor_cfg=motor_cfg, baseline_s=baseline_s, time_budget_s=time_budget_s)
     estado = {"sesion": nueva_sesion(**opciones)}
     app = FastAPI(title="ConstructIQ · Canal de terreno (demo)")
@@ -116,6 +124,10 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
             raise HTTPException(400, str(error)) from error
         svc = estado["sesion"].svc
         return dict(hoy=svc.hoy, lotes=svc.resumen_lotes())
+
+    @app.get("/terreno/chat", include_in_schema=False)
+    def chat():
+        return FileResponse(Path(__file__).with_name("chat.html"), headers={"Cache-Control": "no-store"})
 
     @app.get("/terreno/demo/lotes", tags=["terreno"])
     def lotes():
