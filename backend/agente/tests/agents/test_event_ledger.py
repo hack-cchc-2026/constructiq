@@ -110,3 +110,51 @@ def test_parse_feedback():
     assert fc.max_incremental_cost_clp == 0 and fc.unparsed == ["El sabado llueve"]
     with pytest.raises(ValueError):
         FeedbackConstraints(forbid_kinds=["teletransporte"])
+
+
+def delay(i, act, nb, t, lote="AC-X", grupo=None):
+    mg = {"activity_id": act, "not_before_h": nb, "supply_lot_id": lote}
+    if grupo:
+        mg["alternative_group"] = grupo
+    return DisruptionEvent(id=i, type=EventType.ACTIVITY_DELAY, effective_h=t, evidence=["parte"],
+                           confidence=0.9, magnitude=mg)
+
+
+def _actividad(svc):
+    s = svc.ws.approved
+    return min((a for a in s.activities if a.start_h >= 40), key=lambda a: a.start_h).activity_id
+
+
+def test_actualizacion_reemplazada_no_reaparece_tras_aprobar(svc):
+    """A (no antes de 140) y luego B, actualización del mismo lote (no antes de 100): rige B. Al aprobar,
+    A queda SUPERSEDED con su historial y no vuelve a los cálculos."""
+    act = _actividad(svc)
+    svc.submit_events([delay("A", act, 140, 0)], cut_h=0)
+    p = svc.submit_events([delay("B", act, 100, 10)], cut_h=0)
+    assert p.status == ApprovalStatus.PROPOSED and p.event_ids == ["B"]
+    assert svc.events["A"].state == "OPEN" and p.id in svc.events["A"].proposal_ids  # no NEEDS_EVIDENCE
+    svc.approve(p.id, p.recommended_id, "jefe_obra")
+    assert svc.events["B"].state == "APPLIED"
+    assert svc.events["A"].state == "SUPERSEDED" and svc.events["A"].superseded_by == ["B"]
+    assert [e.id for e in svc.open_events()] == []
+    # reenviar A no lo resucita
+    assert svc.submit_events([delay("A", act, 140, 0)], cut_h=0).status == ApprovalStatus.NO_ACTION_NEEDED
+
+
+def test_si_se_rechaza_la_propuesta_el_reemplazo_no_se_confirma(svc):
+    act = _actividad(svc)
+    svc.submit_events([delay("A", act, 140, 0)], cut_h=0)
+    p = svc.submit_events([delay("B", act, 100, 10)], cut_h=0)
+    svc.reject(p.id, "jefe_obra", "no")
+    assert svc.events["A"].state == "OPEN" and svc.events["B"].state == "OPEN"
+    assert {e.id for e in svc.open_events()} == {"A", "B"}  # se vuelven a conciliar en el próximo cálculo
+
+
+def test_reportes_incompatibles_con_grupo_alternativo_van_a_revision(svc):
+    """Mismo lote, mismo instante, 100 y 140 con alternative_group: contradicción, no proveedores."""
+    act = _actividad(svc)
+    p = svc.submit_events([delay("A", act, 100, 0, grupo="G"), delay("B", act, 140, 0, grupo="G")], cut_h=0)
+    assert p.status == ApprovalStatus.MANUAL_REVIEW
+    assert any(t.get("action") == "contradiccion" for t in p.trace)
+    assert not any(t.get("action") == "conciliacion_evento" and (t.get("detail") or {}).get("tipo")
+                   == "proveedores_alternativos" for t in p.trace)

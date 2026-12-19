@@ -46,6 +46,13 @@ def test_atraso_en_dias(texto, esperado):
     assert r.piso == 6 and r.dias_atraso == esperado
 
 
+def test_atraso_de_cero_dias_se_pregunta_y_no_cae():
+    """Antes «atrasado 0 días» levantaba ValidationError (dias_atraso > 0) y el chat respondía 500."""
+    r = reporte("el hormigón del piso 6 viene atrasado 0 días")
+    assert r.dias_atraso is None and r.piso == 6
+    assert any("no indica un atraso" in a for a in r.ambiguedades)
+
+
 def test_cantidad_vaga_no_se_convierte_en_numero():
     r = reporte("el hormigón del piso 6 viene con un par de días de atraso")
     assert r.categoria == Categoria.ATRASO_DESPACHO and r.dias_atraso is None

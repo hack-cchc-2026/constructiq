@@ -177,3 +177,7 @@ def test_a1_recibe_cp_time_segun_plazo_global():
     assert ConfigCalculo().a1_recibe_cp_time
     assert not ConfigCalculo(time_budget_s=5, cp_time_s=6, hypothesis_cp_time_s=2).a1_recibe_cp_time
     assert ConfigCalculo(time_budget_s=6 + MARGEN_PREVIO_A1_S, cp_time_s=6).a1_recibe_cp_time
+    # con LLM activo cuenta el plazo sin la reserva de redacción (10 − 2 = 8 < 8 + 1,5)
+    con_llm = ConfigCalculo(llm_activo=True)
+    assert con_llm.calculo_s == 8 and not con_llm.a1_recibe_cp_time
+    assert ConfigCalculo(time_budget_s=12, llm_activo=True).a1_recibe_cp_time

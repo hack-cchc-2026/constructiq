@@ -73,13 +73,14 @@
     padding: 16px 12px 8px;
     display: flex; flex-direction: column; gap: 10px;
   }
-  .fila { display: flex; }
+  .fila { display: flex; min-width: 0; }
   .fila.usuario { justify-content: flex-end; }
   .burbuja {
     max-width: 88%; padding: 11px 14px 8px;
     border-radius: var(--radio); background: var(--agente);
     border: 1px solid var(--borde);
     overflow-wrap: anywhere;
+    min-width: 0;
   }
   .fila.agente .burbuja { border-bottom-left-radius: 6px; }
   .fila.usuario .burbuja {
@@ -159,6 +160,78 @@
     .puntos i { animation: none; opacity: .8; }
     .opcion:active:not(:disabled) { transform: none; }
   }
+
+  /* ---------- ajustar, diagnóstico y panel del agente ---------- */
+  .acciones { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+  .secundario {
+    font: inherit; font-size: 15px; font-weight: 600; color: var(--texto); cursor: pointer;
+    background: transparent; border: 1px solid var(--borde); border-radius: 999px;
+    padding: 8px 14px; min-height: 44px;
+  }
+  .secundario:hover:not(:disabled) { border-color: var(--cian); }
+  .secundario:disabled { opacity: .4; cursor: default; }
+  .condiciones { font-size: 14px; color: var(--cian); }
+  .diagnostico {
+    margin: 10px 0 6px; padding: 10px 12px; border-radius: 12px;
+    border: 1px solid #3a3220; background: #17140c;
+  }
+  .diagnostico p { margin: 0 0 8px; font-size: 15px; }
+  .diagnostico .hipotesis { display: flex; flex-direction: column; gap: 6px; }
+  .diagnostico .sugerencia { width: 100%; }
+  .diagnostico .sugerencia small { display: block; color: var(--tenue); font-size: 13px; }
+  .reemplazada { font-size: 13px; color: var(--tenue); font-weight: 600; }
+  .modo {
+    display: none; align-items: center; gap: 8px; padding: 8px 12px 0;
+    background: var(--panel); font-size: 14px; color: var(--cian);
+  }
+  .modo.activo { display: flex; }
+  .modo button { font: inherit; font-size: 13px; color: var(--tenue); background: none; border: 1px solid var(--borde);
+    border-radius: 999px; padding: 4px 10px; min-height: 32px; cursor: pointer; }
+  .modo .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  details.analisis { margin: 8px 0 2px; border-top: 1px solid var(--borde); padding-top: 6px; }
+  details.analisis > summary, details.paso > summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 40px;
+  }
+  details.analisis > summary::-webkit-details-marker, details.paso > summary::-webkit-details-marker { display: none; }
+  details.analisis > summary { font-weight: 700; font-size: 15px; color: var(--cian); }
+  details.analisis > summary::before, details.paso > summary::before {
+    content: "▸"; color: var(--tenue); width: 12px; flex: none; transition: transform .15s;
+  }
+  details[open] > summary::before { transform: rotate(90deg); }
+  .cuerpo { font-size: 14px; }
+  details.paso { border-left: 1px solid var(--borde); margin-left: 5px; padding-left: 10px; }
+  details.paso > summary { font-weight: 600; }
+  details.paso > summary .der { margin-left: auto; color: var(--tenue); font-weight: 400; font-size: 13px; white-space: nowrap; }
+  .fila-paso { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; }
+  .fila-paso .punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cian); transform: translateY(-1px); }
+  .fila-paso .punto.transicion { background: transparent; border: 1.5px solid var(--tenue); }
+  .fila-paso .punto.error { background: var(--error); }
+  .fila-paso .der { margin-left: auto; color: var(--tenue); font-size: 13px; white-space: nowrap; }
+  .fila-paso small { display: block; color: var(--tenue); }
+  .nota { color: var(--tenue); font-size: 13px; margin: 4px 0 8px; }
+  .lista { margin: 4px 0 8px; padding-left: 18px; }
+  .lista li { margin: 2px 0; }
+  .chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid var(--borde); color: var(--tenue); margin-left: 4px; }
+  .chip.si { color: var(--fondo); background: var(--cian); border-color: var(--cian); }
+  .chip.rec { color: var(--fondo); background: var(--naranja); border-color: var(--naranja); }
+  .tabla-caja { overflow-x: auto; margin: 6px 0; }
+  table.tabla { border-collapse: collapse; font-size: 13px; min-width: 100%; }
+  table.tabla th, table.tabla td { padding: 6px 8px; border-bottom: 1px solid var(--borde); text-align: right; white-space: nowrap; }
+  table.tabla th:first-child, table.tabla td:first-child { text-align: left; }
+  table.tabla th { color: var(--tenue); font-weight: 600; }
+  .sin-dato { color: var(--tenue); font-style: italic; }
+  .grafico { position: relative; margin: 6px 0; }
+  .grafico svg { width: 100%; height: auto; display: block; }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--tenue); margin: 4px 0; }
+  .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .tooltip {
+    position: absolute; pointer-events: none; z-index: 2; min-width: 170px; max-width: 240px;
+    background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 8px 10px;
+    font-size: 13px; line-height: 1.35; box-shadow: 0 6px 18px rgba(0,0,0,.5);
+  }
+  .tooltip b { display: block; margin-bottom: 2px; }
 </style>
 </head>
 <body>
@@ -172,6 +245,10 @@
     <button class="reiniciar" id="reiniciar" type="button" title="Reiniciar la demo">↺ Reiniciar</button>
   </header>
   <main id="log" aria-live="polite"></main>
+  <div class="modo" id="modo" aria-live="polite">
+    <span>Ajustando la propuesta</span><span class="chips"></span>
+    <button class="cancelar" type="button" aria-label="Dejar de ajustar">✕</button>
+  </div>
   <footer>
     <textarea id="texto" rows="1" placeholder="Escribe qué pasó en la obra…" aria-label="Mensaje"></textarea>
     <button class="enviar" id="enviar" type="button" aria-label="Enviar">
@@ -282,10 +359,10 @@ function bienvenida() {
   b.insertBefore(caja, b.querySelector(".hora"));
 }
 
-function escribiendo() {
+function escribiendo(texto = "El agente está evaluando alternativas y verificando que se puedan ejecutar…") {
   const b = burbuja("agente",
     '<div class="escribiendo"><span class="puntos"><i></i><i></i><i></i></span>' +
-    '<span>El agente está evaluando alternativas y verificando que se puedan ejecutar… ' +
+    `<span>${escapar(texto)} ` +
     '<span class="seg">0 s</span></span></div>');
   const inicio = Date.now();
   const seg = b.querySelector(".seg");
@@ -298,20 +375,24 @@ function ocupar(si) {
   botonEnviar.disabled = si || !entrada.value.trim();
 }
 
-async function enviar(texto, id = nuevoId(), reintento = false) {
+async function enviar(texto, id = nuevoId(), reintento = false, propuestaId = ajuste) {
   texto = texto.trim();
   if (!texto || ocupado) return;
   if (!reintento) burbuja("usuario", `<p>${escapar(texto)}</p>`);
   ocupar(true);
   const listo = escribiendo();
   try {
-    const r = await post("/terreno/mensaje", {mensaje_id: id, remitente: REMITENTE, texto});
+    // En modo ajuste el texto es una condición sobre la propuesta; si no, un reporte de terreno.
+    const r = propuestaId
+      ? await post("/terreno/ajustar", {mensaje_id: id, propuesta_id: propuestaId, remitente: REMITENTE, texto})
+      : await post("/terreno/mensaje", {mensaje_id: id, remitente: REMITENTE, texto});
     listo();
+    if (propuestaId && r.estado !== "falta_dato") modoAjuste(null);
     respuesta(r);
   } catch (e) {
     listo();
     // Un reintento reusa el mismo mensaje_id: el servidor no lo procesa dos veces.
-    error(e.message, e.red ? () => enviar(texto, id, true) : null);
+    error(e.message, e.red ? () => enviar(texto, id, true, propuestaId) : null);
   } finally {
     ocupar(false);
     entrada.focus();
@@ -325,10 +406,13 @@ function respuesta(r) {
   html += `<p>${resaltar(r.resumen)}</p>`;
   if (r.estimacion_gg) html += `<p>${escapar(r.estimacion_gg.resumen)}</p>`;
   for (const p of r.preguntas || []) html += `<p class="pregunta">${resaltar(p)}</p>`;
-  for (const d of r.descartadas || []) html += `<p class="aviso">No se ofrece ${resaltar(d)}: usa material antes de su llegada.</p>`;
+  for (const d of r.descartadas || []) html += `<p class="aviso">No se ofrece ${resaltar(d)}.</p>`;
+  if (r.condiciones && r.condiciones.length) html += `<p class="condiciones">Tus condiciones: ${escapar(r.condiciones.join(" · "))}</p>`;
   const b = burbuja("agente", html);
+  if (r.reemplaza) cerrarPropuesta(r.reemplaza, "Reemplazada por el ajuste de más abajo.");
+  let grupo = null;
   if (r.alternativas && r.alternativas.length) {
-    const grupo = document.createElement("div");
+    grupo = document.createElement("div");
     grupo.className = "opciones";
     for (const o of r.alternativas) grupo.appendChild(opcion(r.propuesta_id, o, grupo));
     const pie = document.createElement("p");
@@ -336,8 +420,14 @@ function respuesta(r) {
     pie.textContent = "Toca una opción para aprobarla.";
     b.insertBefore(grupo, b.querySelector(".hora"));
     b.insertBefore(pie, b.querySelector(".hora"));
-    bajar();
   }
+  if (r.diagnostico) diagnostico(b, r);
+  if (r.propuesta_id && (r.estado === "propuesta" || r.estado === "sin_propuesta")) {
+    // Ajuste sin recálculo (misma propuesta, condiciones nuevas): la burbuja anterior queda cerrada.
+    if (propuestas.has(r.propuesta_id)) cerrarPropuesta(r.propuesta_id, "Actualizada más abajo con tus condiciones.");
+    acciones(b, r, grupo);
+  }
+  bajar();
 }
 
 function opcion(propuestaId, o, grupo) {
@@ -366,6 +456,9 @@ async function aprobar(propuestaId, o, grupo, boton) {
       {propuesta_id: propuestaId, alternativa_id: o.alternativa_id, remitente: REMITENTE});
     estado.textContent = "✓ Aprobada";
     grupo.classList.add("cerrado");
+    const p = propuestas.get(propuestaId);
+    if (p) p.acciones.querySelectorAll("button").forEach(x => { x.disabled = true; });
+    if (ajuste === propuestaId) modoAjuste(null);
     burbuja("agente", `<p><span class="marca">✓</span> ${resaltar(r.texto)}</p>` +
       `<a class="opcion descarga" href="/terreno/plan.xml?remitente=${encodeURIComponent(REMITENTE)}&version=${r.version}" download>` +
       `<span class="nombre">Descargar plan para MS Project</span><span class="cifras">XML · versión ${r.version}</span></a>`, "ok");
@@ -389,6 +482,8 @@ async function reiniciar() {
   try {
     const r = await post("/terreno/demo/reiniciar");
     log.innerHTML = "";
+    propuestas.clear();
+    modoAjuste(null);
     const [a, m, d] = r.hoy.split("-");
     const mes = MESES.split("|")[Number(m) - 1];
     burbuja("agente", `<p class="tenue">Demo reiniciada. Fecha de la obra: <span class="dato">${Number(d)} ${mes} ${a}</span></p>`);
@@ -398,6 +493,304 @@ async function reiniciar() {
   } finally {
     ocupar(false);
   }
+}
+
+// ------------------------------------------------------------------ ajustar, hipótesis y panel
+// propuesta_id -> {grupo, acciones}: para cerrar la propuesta que un ajuste reemplaza.
+const propuestas = new Map();
+let ajuste = null;  // propuesta_id que se está ajustando (el próximo mensaje va a /terreno/ajustar)
+const modo = document.getElementById("modo");
+const CHIPS_AJUSTE = ["No puedo gastar más de 800 mil", "Sin horas extra", "Sin cuadrilla adicional"];
+
+function sinDato(v, fmt = x => x) { return v === null || v === undefined ? '<span class="sin-dato">Sin dato</span>' : fmt(v); }
+function num(x, d = 1) { return Number(x).toLocaleString("es-CL", {maximumFractionDigits: d}); }
+
+function modoAjuste(propuestaId) {
+  ajuste = propuestaId;
+  modo.classList.toggle("activo", !!propuestaId);
+  entrada.placeholder = propuestaId ? "Escribe la condición: tope de costo, sin horas extra…" : "Escribe qué pasó en la obra…";
+  if (propuestaId) entrada.focus();
+}
+function iniciarModo() {
+  const chips = modo.querySelector(".chips");
+  for (const c of CHIPS_AJUSTE) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = c;
+    b.onclick = () => enviar(c);
+    chips.appendChild(b);
+  }
+  modo.querySelector(".cancelar").onclick = () => modoAjuste(null);
+}
+
+function cerrarPropuesta(pid, texto) {
+  const p = propuestas.get(pid);
+  if (!p) return;
+  if (p.grupo) {
+    p.grupo.querySelectorAll("button").forEach(x => { x.disabled = true; });
+    p.grupo.classList.add("cerrado");
+  }
+  p.acciones.querySelectorAll("button").forEach(x => { x.disabled = true; });
+  const aviso = document.createElement("p");
+  aviso.className = "reemplazada";
+  aviso.textContent = texto;
+  p.acciones.after(aviso);
+}
+
+function diagnostico(b, r) {
+  const d = r.diagnostico;
+  const caja = document.createElement("div");
+  caja.className = "diagnostico";
+  // Una línea en el chat; el detalle (motivo, alternativa no ofrecida, cadena crítica) va en el panel.
+  caja.innerHTML = `<p>${resaltar(d.linea)}</p>` +
+    '<p class="tenue">Probar una hipótesis (recalcula y pasa por tu aprobación):</p>';
+  const lista = document.createElement("div");
+  lista.className = "hipotesis";
+  for (const h of d.botones) {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "sugerencia";
+    boton.disabled = !h.habilitado;
+    boton.innerHTML = `${escapar(h.nombre[0].toUpperCase() + h.nombre.slice(1))}` + (h.nota ? `<small>${escapar(h.nota)}</small>` : "");
+    boton.onclick = () => hipotesis(r.propuesta_id, h);
+    lista.appendChild(boton);
+  }
+  caja.appendChild(lista);
+  b.insertBefore(caja, b.querySelector(".hora"));
+}
+
+async function hipotesis(propuestaId, h, id = nuevoId(), reintento = false) {
+  if (ocupado) return;
+  if (!reintento) burbuja("usuario", `<p>Probar: ${escapar(h.nombre)}</p>`);
+  ocupar(true);
+  // La corrida de un botón tiene más plazo que una propuesta, para que el investigador alcance a evaluarla.
+  const listo = escribiendo(`El agente está evaluando ${h.nombre}: recalcula y verifica cada variante…`);
+  try {
+    const r = await post("/terreno/hipotesis", {mensaje_id: id, propuesta_id: propuestaId, remitente: REMITENTE, tipo: h.tipo});
+    listo();
+    respuesta(r);
+  } catch (e) {
+    listo();
+    error(e.message, e.red ? () => hipotesis(propuestaId, h, id, true) : null);
+  } finally {
+    ocupar(false);
+  }
+}
+
+function acciones(b, r, grupo) {
+  const fila = document.createElement("div");
+  fila.className = "acciones";
+  const ajustar = document.createElement("button");
+  ajustar.type = "button";
+  ajustar.className = "secundario";
+  ajustar.textContent = "Ajustar";
+  ajustar.title = "Poner condiciones: tope de costo, sin horas extra, sin cuadrilla…";
+  ajustar.onclick = () => modoAjuste(r.propuesta_id);
+  fila.appendChild(ajustar);
+  b.insertBefore(fila, b.querySelector(".hora"));
+  const panel = document.createElement("details");
+  panel.className = "analisis";
+  panel.innerHTML = '<summary>Ver análisis del agente</summary><div class="cuerpo"><p class="nota">Cargando…</p></div>';
+  panel.addEventListener("toggle", () => { if (panel.open && !panel.dataset.cargado) cargarAnalisis(panel, r.propuesta_id); });
+  b.insertBefore(panel, b.querySelector(".hora"));
+  propuestas.set(r.propuesta_id, {grupo, acciones: fila});
+}
+
+async function cargarAnalisis(panel, pid) {
+  const cuerpo = panel.querySelector(".cuerpo");
+  try {
+    const r = await fetch(`/terreno/propuesta/${encodeURIComponent(pid)}/analisis?remitente=${encodeURIComponent(REMITENTE)}`);
+    const a = await r.json();
+    if (!r.ok) throw new Error(a.detail || `Error ${r.status}`);
+    panel.dataset.cargado = "1";
+    cuerpo.innerHTML = "";
+    pintarAnalisis(cuerpo, a);
+  } catch (e) {
+    cuerpo.innerHTML = `<p class="nota">No se pudo cargar el análisis: ${escapar(e.message)}</p>`;
+  }
+}
+
+function seccion(cuerpo, titulo, der, html, abierta = false) {
+  const d = document.createElement("details");
+  d.className = "paso";
+  if (abierta) d.open = true;
+  d.innerHTML = `<summary>${escapar(titulo)}<span class="der">${der || ""}</span></summary>`;
+  const c = document.createElement("div");
+  if (typeof html === "string") c.innerHTML = html; else c.appendChild(html);
+  d.appendChild(c);
+  cuerpo.appendChild(d);
+  return c;
+}
+
+function duracion(ms) {
+  if (ms === null || ms === undefined) return "";
+  return ms >= 1000 ? `${num(ms / 1000)} s` : `${num(ms)} ms`;
+}
+
+function pintarAnalisis(cuerpo, a) {
+  // 0. Diagnóstico completo (en el chat va solo una línea): solo si la mejor alternativa deja atraso.
+  if (a.diagnostico) {
+    const d = a.diagnostico;
+    seccion(cuerpo, "Diagnóstico", `quedan ${dias(d.atraso_residual_dias)}`, `<p>${resaltar(d.texto)}</p>`, true);
+  }
+  // 1. Actividad: herramientas y transiciones por hora; decisiones en su orden (sin hora en la traza).
+  const t = a.tiempos;
+  let html = '<p class="nota">Se muestra al terminar el cálculo: el motor todavía no informa el avance en vivo.</p>';
+  for (const p of a.pasos) {
+    const clase = p.tipo === "transicion" ? "transicion" : (p.estado && p.estado !== "ok" ? "error" : "");
+    const quien = p.agente ? ` · ${escapar(p.agente)}` : "";
+    const extra = [p.nombre, p.detalle].filter(Boolean).map(escapar).join(" · ");
+    html += `<div class="fila-paso"><span class="punto ${clase}"></span><div>${escapar(p.titulo)}<small>${extra}${quien}</small></div>` +
+      `<span class="der">${p.tipo === "herramienta" ? escapar(p.estado || "") + " " + duracion(p.duracion_ms) : ""}</span></div>`;
+  }
+  html += `<details class="paso"><summary>Decisiones de los agentes<span class="der">${a.decisiones.length}</span></summary>` +
+    '<p class="nota">Sin hora: el orquestador no la registra en las decisiones.</p><ul class="lista">' +
+    a.decisiones.map(d => `<li><b>${escapar(d.agente)}</b>: ${escapar(d.detalle)}</li>`).join("") + "</ul></details>";
+  const totales = t.total_s != null ? `${num(t.total_s)} s` : "";
+  seccion(cuerpo, "Actividad del agente", `${a.pasos.length} pasos ${totales ? "· " + totales : ""}`, html, true);
+
+  // 2. Restricciones y verificaciones
+  html = '<ul class="lista">' + a.restricciones.map(r =>
+    `<li>${escapar(r.detalle)} <span class="chip">${escapar(r.fuente)}</span></li>`).join("") + "</ul>";
+  html += '<ul class="lista">' + a.verificaciones.map(v =>
+    `<li>${escapar(v.programa)}: ${v.aprobado ? "verificado" : "rechazado"}` +
+    (v.violaciones.length ? ` (${v.violaciones.length} violaciones)` : "") +
+    (v.chequeos.length ? `<br><span class="tenue">${v.chequeos.map(escapar).join(", ")}</span>` : "") + "</li>").join("") + "</ul>";
+  seccion(cuerpo, "Restricciones y verificaciones", `${a.restricciones.length} · ${a.verificaciones.length}`, html);
+
+  // 3. Alternativas evaluadas y descartadas
+  html = '<ul class="lista">' + a.alternativas.map(x => {
+    const estado = x.recomendada && x.ofrecida ? '<span class="chip rec">recomendada</span>'
+      : x.ofrecida ? '<span class="chip si">ofrecida</span>' : "";
+    const costo = x.costo_clp === null ? "costo no cotizado" : clp(x.costo_clp);
+    const conf = x.requiere_confirmar.length ? `<br><span class="aviso">Requiere confirmar: ${x.requiere_confirmar.map(escapar).join(", ")}</span>` : "";
+    return `<li><b>${escapar(x.id)}</b> ${escapar(x.nombre)}${estado}<br>${dias(x.dias_atraso)} de atraso · ${costo}` +
+      (x.cambios != null ? ` · ${x.cambios} cambios` : "") +
+      (x.perturbacion != null ? ` · perturbación ${num(x.perturbacion, 0)} h` : "") +
+      (x.motivo ? `<br><span class="tenue">No se ofrece: ${escapar(x.motivo)}</span>` : "") +
+      (x.nota ? `<br><span class="tenue">${escapar(x.nota)}</span>` : "") + conf + "</li>";
+  }).join("") + "</ul>";
+  if (a.hipotesis.length) {
+    html += '<p class="nota">Hipótesis evaluadas por el investigador:</p><ul class="lista">' + a.hipotesis.map(h =>
+      `<li>${escapar(h.nombre)} (${escapar(h.id)}): ${h.mejora_dias > 0 ? `mejora ${dias(h.mejora_dias)}` : "no mejora el plazo"}` +
+      (h.falta.length ? `; falta ${h.falta.map(escapar).join(", ")}` : "") + "</li>").join("") + "</ul>";
+  }
+  seccion(cuerpo, "Alternativas evaluadas y descartadas", `${a.alternativas.length}`, html);
+
+  // 4. Pareto: plazo vs costo, tamaño por cambios.
+  seccion(cuerpo, "Plazo vs costo (frente de Pareto)", "", pareto(a.alternativas));
+
+  // 5. Costos y riesgos
+  html = `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Alternativa</th><th>Atraso</th><th>Sobrecosto</th>` +
+    `<th>Costo del atraso</th><th>Total incremental</th><th>Riesgo logístico</th><th>Partidas</th></tr></thead><tbody>` +
+    a.costos.map(c => `<tr><td>${escapar(c.id)}</td><td>${dias(c.atraso_residual_dias)}</td>` +
+      `<td>${sinDato(c.sobrecosto_clp, clp)}</td><td>${sinDato(c.costo_atraso_clp, clp)}</td><td>${sinDato(c.costo_total_clp, clp)}</td>` +
+      `<td title="${escapar(c.riesgo.detalle)}">${escapar(c.riesgo.nivel.replace("_", " "))}${c.riesgo.holgura_dias != null ? ` (${num(c.riesgo.holgura_dias)} d)` : ""}</td>` +
+      `<td>${sinDato(c.partidas_modificadas)}</td></tr>`).join("") + "</tbody></table></div>";
+  html += `<p class="nota">${escapar(a.criterio_riesgo)}</p>`;
+  if (a.dependencias.length) html += '<p class="nota">Dependencias de proveedores:</p><ul class="lista">' + a.dependencias.map(d =>
+    `<li>${escapar(d.lote)} (${escapar(d.material)}, ${escapar(d.proveedor)}): disponible ${sinDato(d.disponible, escapar)}, ` +
+    `${d.partidas_pendientes} partidas, holgura ${sinDato(d.holgura_dias, x => num(x) + " d")}</li>`).join("") + "</ul>";
+  html += '<p class="nota">Supuestos:</p><ul class="lista">' + a.supuestos.map(s => `<li>${escapar(s)}</li>`).join("") + "</ul>";
+  html += '<p class="nota">Evidencia pendiente:</p>' + (a.evidencia_pendiente.length
+    ? '<ul class="lista">' + a.evidencia_pendiente.map(s => `<li>${escapar(s)}</li>`).join("") + "</ul>" : '<p class="tenue">Ninguna.</p>');
+  seccion(cuerpo, "Costos y riesgos", a.costo_diario_clp ? `${clp(a.costo_diario_clp)}/día` : "", html);
+
+  // 6. Fundamentos matemáticos y solver
+  const f = a.fundamentos;
+  html = `<p>${escapar(f.modelo)}</p><p><b>Objetivo.</b> ${escapar(f.objetivo)}</p><ul class="lista">` +
+    f.restricciones.map(r => `<li>${escapar(r)}</li>`).join("") + `</ul><p class="nota">Fuente: ${escapar(f.fuente)}</p>`;
+  html += `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Alternativa</th><th>Método</th><th>Estado</th><th>Tiempo</th>` +
+    `<th>Brecha</th><th>Cota inferior</th></tr></thead><tbody>` + a.alternativas.map(x => `<tr><td>${escapar(x.id)}</td>` +
+      `<td>${sinDato(x.solver.metodo, escapar)}</td><td>${sinDato(x.solver.estado, escapar)}</td>` +
+      `<td>${sinDato(x.solver.tiempo_s, v => num(v, 2) + " s")}</td><td>${sinDato(x.solver.brecha, v => num(v * 100) + " %")}</td>` +
+      `<td>${sinDato(x.solver.cota_inferior_h, v => num(v / 24) + " d")}</td></tr>`).join("") + "</tbody></table></div>";
+  html += `<p class="nota">Corrida: ${sinDato(t.estado_corrida, escapar)} · solver ${sinDato(t.solver_s, v => num(v, 2) + " s")} · ` +
+    `total ${sinDato(t.total_s, v => num(v, 2) + " s")} · ${sinDato(t.herramientas)} herramientas, ${sinDato(t.fallidas)} fallidas</p>`;
+  seccion(cuerpo, "Fundamentos matemáticos y solver", "", html);
+
+  if (a.gantt) seccion(cuerpo, "Antes y después por piso", "", gantt(a.gantt));
+
+  html = '<ul class="lista">' + a.pendientes_motor.map(s => `<li>${escapar(s)}</li>`).join("") + "</ul>" +
+    `<p class="nota">Uso de cuadrillas y grúa: ${a.utilizacion ? "" : "Sin dato"}</p>`;
+  seccion(cuerpo, "Lo que el motor todavía no entrega", "", html);
+}
+
+// Plazo (días de atraso) vs costo adicional; tamaño = cambios; color = frente. Puntos iguales se agrupan.
+const COLOR_FRENTE = {ejecutable: "#2a9fb3", exploratorio: "#c0922a", fuera: "none"};
+function pareto(alts) {
+  const caja = document.createElement("div");
+  caja.className = "grafico";
+  const W = 340, H = 210, m = {l: 58, r: 14, t: 14, b: 38};
+  const grupos = new Map();
+  for (const x of alts) {
+    const clave = `${x.dias_atraso}|${x.costo_clp}`;
+    if (!grupos.has(clave)) grupos.set(clave, []);
+    grupos.get(clave).push(x);
+  }
+  const conCosto = alts.filter(x => x.costo_clp !== null);
+  const maxX = Math.max(1, ...alts.map(x => x.dias_atraso)) * 1.1;
+  const maxY = Math.max(1, ...conCosto.map(x => x.costo_clp)) * 1.15;
+  const maxC = Math.max(1, ...alts.map(x => x.cambios || 0));
+  const sx = v => m.l + (v / maxX) * (W - m.l - m.r);
+  const sy = v => v === null ? m.t + 18 : H - m.b - 14 - (v / maxY) * (H - m.t - m.b - 40);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Plazo versus costo de las alternativas">`;
+  for (let k = 0; k <= 4; k++) {
+    const v = maxY / 1.15 * k / 4, y = sy(v);
+    svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="#1c2226"/>` +
+      `<text x="${m.l - 6}" y="${y + 4}" fill="#8b959c" font-size="10" text-anchor="end">${conCosto.length && maxY > 1.2 ? clp(Math.round(v)) : k === 0 ? "$0" : ""}</text>`;
+  }
+  const pasoX = maxX > 12 ? Math.ceil(maxX / 6) : 1;
+  for (let v = 0; v <= maxX; v += pasoX) {
+    svg += `<text x="${sx(v)}" y="${H - m.b + 14}" fill="#8b959c" font-size="10" text-anchor="middle">${v}</text>`;
+  }
+  svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="#2c353b"/>` +
+    `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" fill="#8b959c" font-size="11" text-anchor="middle">Atraso del término (días)</text>` +
+    `<text x="12" y="${(H - m.b + m.t) / 2}" fill="#8b959c" font-size="11" text-anchor="middle" transform="rotate(-90 12 ${(H - m.b + m.t) / 2})">Costo adicional</text>`;
+  if (alts.some(x => x.costo_clp === null)) svg += `<text x="${W - m.r}" y="${m.t - 2}" fill="#8b959c" font-size="10" text-anchor="end">sin cotizar ↓</text>`;
+  const puntos = [];
+  for (const g of grupos.values()) {
+    const x = g[0], cx = sx(x.dias_atraso), cy = sy(x.costo_clp);
+    const r = 5 + 6 * Math.sqrt(Math.max(...g.map(a => a.cambios || 0)) / maxC);
+    const frente = g.some(a => a.frente === "ejecutable") ? "ejecutable" : g.some(a => a.frente === "exploratorio") ? "exploratorio" : "fuera";
+    const rec = g.some(a => a.recomendada);
+    const relleno = COLOR_FRENTE[frente];
+    svg += `<circle cx="${cx}" cy="${cy}" r="${r + 2}" fill="#12171a"/>` +
+      (rec ? `<circle cx="${cx}" cy="${cy}" r="${r + 3.5}" fill="none" stroke="#FF6B1A" stroke-width="2"/>` : "") +
+      `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${relleno}" stroke="${relleno === "none" ? "#8b959c" : relleno}" stroke-width="2"/>` +
+      `<text x="${cx}" y="${cy - r - 6}" fill="#eef1f3" font-size="10" text-anchor="middle">${g.map(a => a.id).join(" · ")}</text>`;
+    puntos.push({cx, cy, r, g});
+  }
+  svg += "</svg>";
+  caja.innerHTML = '<div class="leyenda"><span><i style="background:#2a9fb3"></i>Frente ejecutable</span>' +
+    '<span><i style="background:#c0922a"></i>Exploratorio</span><span><i style="border:2px solid #8b959c"></i>Fuera del frente</span>' +
+    '<span><i style="border:2px solid #FF6B1A"></i>Recomendada</span><span>Tamaño: n.º de cambios</span></div>' + svg;
+  const tip = document.createElement("div");
+  tip.className = "tooltip";
+  tip.hidden = true;
+  caja.appendChild(tip);
+  const lienzo = caja.querySelector("svg");
+  const ns = "http://www.w3.org/2000/svg";
+  for (const p of puntos) {
+    const zona = document.createElementNS(ns, "circle");
+    zona.setAttribute("cx", p.cx); zona.setAttribute("cy", p.cy); zona.setAttribute("r", p.r + 8);
+    zona.setAttribute("fill", "transparent");
+    zona.style.cursor = "pointer";
+    const mostrar = () => {
+      tip.innerHTML = p.g.map(a => `<b>${escapar(a.id)} · ${escapar(a.nombre)}</b>${dias(a.dias_atraso)} de atraso · ` +
+        `${a.costo_clp === null ? "costo no cotizado" : clp(a.costo_clp)}<br>${sinDato(a.cambios)} cambios · perturbación ${sinDato(a.perturbacion, v => num(v, 0))}` +
+        `<br><span class="tenue">${a.frente === "fuera" ? "fuera del frente" : "frente " + a.frente}${a.motivo ? " · " + escapar(a.motivo) : ""}</span>`).join("<br>");
+      const ancho = lienzo.getBoundingClientRect().width / W;
+      tip.hidden = false;
+      tip.style.left = Math.min(p.cx * ancho + 10, caja.clientWidth - tip.offsetWidth) + "px";
+      tip.style.top = (p.cy * ancho + 30) + "px";
+    };
+    zona.addEventListener("pointerenter", mostrar);
+    zona.addEventListener("click", mostrar);
+    zona.addEventListener("pointerleave", () => { tip.hidden = true; });
+    lienzo.appendChild(zona);
+  }
+  return caja;
 }
 
 // ------------------------------------------------------------------ entrada
@@ -421,6 +814,7 @@ botonEnviar.addEventListener("click", () => {
 });
 document.getElementById("reiniciar").addEventListener("click", reiniciar);
 botonEnviar.disabled = true;
+iniciarModo();
 bienvenida();
 </script>
 </body>

@@ -48,6 +48,9 @@ class EngineConfig(BaseModel):
     # Con LLM activo y presupuesto de tiempo: segundos reservados al comunicador al final de la
     # corrida (el solver y la investigacion usan el resto; a lo menos la mitad del presupuesto).
     llm_reserve_s: float = 2.0
+    # Programa pasivo: "serial" (no monotono, el de siempre) o "por_recurso" (conserva el orden
+    # vigente en cada recurso compartido; monotono). Ver docs/motor/monotonia_pasivo.md.
+    passive_order: str = "serial"
     # tiempo determinista de CP-SAT por solve (reproducible); None = limite solo por reloj
     cp_deterministic_time: float | None = None
     # Presupuesto de CP-SAT: tope para completar la pista (None: 10 % del limite, max 1 s; 0 apaga),
@@ -62,6 +65,9 @@ class EngineConfig(BaseModel):
     fast_recovery_share: float = 0.6  # fraccion maxima del tiempo de CP-SAT para esa busqueda
     fast_hint: str = "parcial"  # "parcial" (base aprobada en lo no afectado), "base" o "ninguna"
     fast_recovery_stop: bool = False  # con recuperacion completa, omitir la busqueda general
+    # con recuperacion completa verificada, diferir las variantes de menor perturbacion (S1, S2) al
+    # analisis ampliado: la respuesta interactiva las omite y lo deja registrado en la traza
+    defer_variants: bool = False
 
 
 @dataclass
@@ -320,7 +326,8 @@ def schedule_to_placements(cp: CompiledProblem, schedule: Schedule):
     return HeuristicResult(pl, extra, mk, cost, "SEED", 0, True)
 
 
-def passive_impact(project: Project, reference: Schedule) -> tuple[Schedule | None, VerificationReport | None]:
+def passive_impact(project: Project, reference: Schedule,
+                   order: str = "serial") -> tuple[Schedule | None, VerificationReport | None]:
     """Programa pasivo. Si el programa vigente sigue factible con la contingencia, ES el pasivo
     (cero cambios); si no, se desplaza manteniendo el orden de inicio."""
     keep = reference.model_copy(update={"project_version": project.version, "method": "pasivo:programa_vigente",
@@ -329,14 +336,14 @@ def passive_impact(project: Project, reference: Schedule) -> tuple[Schedule | No
     if rep0.passed:
         return s0, rep0
     cp = compile_project(project)
-    res = passive_schedule(cp, reference)
+    res = passive_schedule(cp, reference, order)
     if not res.feasible:
         return None, None
     s = to_schedule(cp, res, "pasivo:mantener_orden")
     return _finalize(project, s, reference, budget_limit=10**15)
 
 
-def passive_makespan(project: Project, reference: Schedule) -> int | None:
+def passive_makespan(project: Project, reference: Schedule, order: str = "serial") -> int | None:
     """Termino del pasivo (desplazamiento a la derecha) sin verificar ni armar el Schedule.
 
     Para curvas de sensibilidad que evaluan muchos escenarios: si el programa vigente sigue
@@ -344,7 +351,7 @@ def passive_makespan(project: Project, reference: Schedule) -> int | None:
     o aprobar se usa passive_impact, que pasa por el verificador independiente.
     """
     cp = compile_project(project)
-    res = passive_schedule(cp, reference)
+    res = passive_schedule(cp, reference, order)
     return res.makespan if res.feasible else None
 
 

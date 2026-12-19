@@ -317,9 +317,14 @@ class SerialScheduler:
         return extra
 
     def run(self, order_fn, rule: str = "", seed: int = 0, monotone_order: list[int] | None = None,
-            min_start_c: dict[int, int] | None = None) -> HeuristicResult:
+            min_start_c: dict[int, int] | None = None,
+            order_groups: list[list[int]] | None = None) -> HeuristicResult:
         """``min_start_c``: inicio minimo (hora calendario) por actividad; el pasivo lo usa para no
-        adelantar nada respecto del programa vigente."""
+        adelantar nada respecto del programa vigente.
+
+        ``order_groups``: listas de actividades en el orden de inicio que se debe conservar (el pasivo
+        pasa una por recurso o material compartido). Una actividad no inicia antes que las que la
+        preceden en su grupo y ya estan programadas: nadie adelanta a otra en un recurso compartido."""
         t0 = time.perf_counter()
         cp = self.cp
         horizon = max(1024, cp.cut_w + 2 * sum(max(m.duration for m in a.modes) for a in cp.acts if a.labor))
@@ -349,6 +354,12 @@ class SerialScheduler:
             t = coupling_target.get(i)
             return t is None or t in scheduled
 
+        previas: dict[int, list[int]] = {}
+        for g in order_groups or []:
+            for k, i in enumerate(g):
+                if k:
+                    previas.setdefault(i, []).extend(g[:k])
+
         pending = [i for i in range(n) if i not in scheduled]
         while pending:
             if monotone_order is not None:
@@ -370,6 +381,10 @@ class SerialScheduler:
                     if min_start_c is not None and i in min_start_c:
                         ms = min_start_c[i]
                         lb = max(lb, min_ws_for_calendar_start(self.cal, ms) if a.labor else ms)
+                    if i in previas:
+                        ms = max((pl[j].cs for j in previas[i] if j in pl), default=None)
+                        if ms is not None:
+                            lb = max(lb, min_ws_for_calendar_start(self.cal, ms) if a.labor else ms)
                     if a.labor:
                         ws = self._earliest_labor(a, m, lb, profiles, reservoirs)
                         we = ws + m.duration
@@ -469,16 +484,31 @@ def best_of(results: list[HeuristicResult]) -> HeuristicResult | None:
     return min(feas, key=lambda r: (r.makespan, r.cost, r.rule, r.seed))
 
 
-def passive_schedule(cp: CompiledProblem, reference: Schedule) -> HeuristicResult:
+PASSIVE_ORDERS = ("serial", "por_recurso")
+
+
+def passive_schedule(cp: CompiledProblem, reference: Schedule, order: str = "serial") -> HeuristicResult:
     """Programa pasivo: desplazamiento a la derecha del programa vigente.
 
     Ninguna actividad inicia antes que en el vigente y se conserva su modo. Se programan con
     prioridad por el inicio vigente; una actividad atrasada empuja solo a sus sucesoras y a quienes
     comparten recurso o material con ella, no a toda la obra. (Antes se exigian inicios no
     decrecientes en todo el proyecto: un dia de atraso de un lote desplazaba cientos de horas.)
+
+    ``order``:
+    - ``"serial"`` (por defecto): esquema serial con prioridad por el inicio vigente. Una actividad
+      puede adelantar en un recurso compartido a otra atrasada, asi que NO es monotono: un atraso
+      mayor puede dar un termino menor (HO-P6 12 pisos: 5 dias +168 h, 7 dias 0 h; ver
+      docs/motor/monotonia_pasivo.md).
+    - ``"por_recurso"``: ademas conserva el orden vigente de inicio en cada recurso y material
+      compartido (``_orden_por_recurso``). Es monotono en las restricciones de inicio, pero acopla
+      actividades por recursos de uso parcial como la grua.
     """
+    if order not in PASSIVE_ORDERS:
+        raise ValueError(f"orden pasivo desconocido: {order}")
     ref = reference.by_id()
     topo_pos = {i: k for k, i in enumerate(cp.topological_order())}
+    politica = order
     order = sorted(range(len(cp.acts)),
                    key=lambda i: (ref[cp.acts[i].id].start_h if cp.acts[i].id in ref else 10**12, topo_pos[i]))
     ref_modes = {}
@@ -508,7 +538,34 @@ def passive_schedule(cp: CompiledProblem, reference: Schedule) -> HeuristicResul
 
     def fn(cand, pl, s):
         return min(cand, key=pos.__getitem__)
-    return sch.run(fn, "PASSIVE", 0, min_start_c=min_start)
+    grupos = _orden_por_recurso(cp, ref_modes, order) if politica == "por_recurso" else None
+    return sch.run(fn, "PASSIVE", 0, min_start_c=min_start, order_groups=grupos)
+
+
+def _orden_por_recurso(cp: CompiledProblem, ref_modes: dict[int, int], order: list[int]) -> list[list[int]]:
+    """Orden vigente de inicio en cada recurso y material compartido, para el pasivo.
+
+    Mantener el orden vigente significa que una actividad atrasada no es adelantada por otra que en
+    el programa vigente iniciaba despues y usa su mismo recurso o material: eso ya es reprogramar.
+    Con este orden el termino pasivo no puede bajar cuando una restriccion de inicio sube.
+    """
+    por_r: dict[int, list[int]] = {}
+    por_m: dict[int, list[int]] = {}
+    for i in order:
+        a = cp.acts[i]
+        k = ref_modes.get(i)
+        if k is None:
+            continue
+        m = next((x for x in a.modes if x.k == k), None)
+        if m is None:
+            continue
+        for u in m.usages:
+            if u.qty > 0:
+                por_r.setdefault(u.r, []).append(i)
+        for mi, q in m.mats:
+            if q > 0:
+                por_m.setdefault(mi, []).append(i)
+    return [g for g in (*por_r.values(), *por_m.values()) if len(g) > 1]
 
 
 def to_schedule(cp: CompiledProblem, res: HeuristicResult, method: str) -> Schedule:

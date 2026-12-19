@@ -1,0 +1,975 @@
+{
+"huella_base": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+"orden": "por_recurso",
+"piso": 3,
+"material": "hormigón",
+"filas": [
+{
+"dias": 1,
+"texto": "El hormigón del piso 3 viene atrasado 1 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-11",
+"disponible_efectiva": "2027-05-11",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1696,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1696,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1696,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1696,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1696,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 2,
+"texto": "El hormigón del piso 3 viene atrasado 2 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-12",
+"disponible_efectiva": "2027-05-12",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1720,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1720,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1720,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1720,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1720,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 3,
+"texto": "El hormigón del piso 3 viene atrasado 3 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-13",
+"disponible_efectiva": "2027-05-13",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1744,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1744,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1744,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1744,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1744,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 4,
+"texto": "El hormigón del piso 3 viene atrasado 4 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-14",
+"disponible_efectiva": "2027-05-14",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1768,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1768,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1768,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1768,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1768,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 5,
+"texto": "El hormigón del piso 3 viene atrasado 5 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-15",
+"disponible_efectiva": "2027-05-15",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1792,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1792,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1792,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1792,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1792,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 6,
+"texto": "El hormigón del piso 3 viene atrasado 6 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-16",
+"disponible_efectiva": "2027-05-16",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1816,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1816,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1816,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1816,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1816,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 7,
+"texto": "El hormigón del piso 3 viene atrasado 7 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-17",
+"disponible_efectiva": "2027-05-17",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1840,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1840,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1840,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1840,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1840,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 8,
+"texto": "El hormigón del piso 3 viene atrasado 8 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-18",
+"disponible_efectiva": "2027-05-18",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1864,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1864,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1864,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1864,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1864,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 9,
+"texto": "El hormigón del piso 3 viene atrasado 9 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-19",
+"disponible_efectiva": "2027-05-19",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1888,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1888,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1888,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1888,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1888,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 10,
+"texto": "El hormigón del piso 3 viene atrasado 10 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-20",
+"disponible_efectiva": "2027-05-20",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1912,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1912,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1912,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1912,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1912,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 11,
+"texto": "El hormigón del piso 3 viene atrasado 11 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-21",
+"disponible_efectiva": "2027-05-21",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1936,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1936,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1936,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1936,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1936,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 12,
+"texto": "El hormigón del piso 3 viene atrasado 12 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-22",
+"disponible_efectiva": "2027-05-22",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1960,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1960,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1960,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1960,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1960,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 13,
+"texto": "El hormigón del piso 3 viene atrasado 13 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-23",
+"disponible_efectiva": "2027-05-23",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 1984,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 1984,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 1984,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 1984,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 1984,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 14,
+"texto": "El hormigón del piso 3 viene atrasado 14 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-24",
+"disponible_efectiva": "2027-05-24",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 2008,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 2008,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 2008,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 2008,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 2008,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 15,
+"texto": "El hormigón del piso 3 viene atrasado 15 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-25",
+"disponible_efectiva": "2027-05-25",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 2032,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 2032,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 2032,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 2032,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 2032,
+"corte_h": 0
+}
+],
+"C_pasivo": 10016,
+"C_ref": 9344,
+"impacto_h": 672,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 16,
+"texto": "El hormigón del piso 3 viene atrasado 16 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-26",
+"disponible_efectiva": "2027-05-26",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 2056,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 2056,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 2056,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 2056,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 2056,
+"corte_h": 0
+}
+],
+"C_pasivo": 10016,
+"C_ref": 9344,
+"impacto_h": 672,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 17,
+"texto": "El hormigón del piso 3 viene atrasado 17 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-27",
+"disponible_efectiva": "2027-05-27",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 2080,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 2080,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 2080,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 2080,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 2080,
+"corte_h": 0
+}
+],
+"C_pasivo": 10016,
+"C_ref": 9344,
+"impacto_h": 672,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 18,
+"texto": "El hormigón del piso 3 viene atrasado 18 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-28",
+"disponible_efectiva": "2027-05-28",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 2104,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 2104,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 2104,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 2104,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 2104,
+"corte_h": 0
+}
+],
+"C_pasivo": 10016,
+"C_ref": 9344,
+"impacto_h": 672,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 19,
+"texto": "El hormigón del piso 3 viene atrasado 19 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-29",
+"disponible_efectiva": "2027-05-29",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 2128,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 2128,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 2128,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 2128,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 2128,
+"corte_h": 0
+}
+],
+"C_pasivo": 10016,
+"C_ref": 9344,
+"impacto_h": 672,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 20,
+"texto": "El hormigón del piso 3 viene atrasado 20 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-30",
+"disponible_efectiva": "2027-05-30",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 2152,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 2152,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 2152,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 2152,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 2152,
+"corte_h": 0
+}
+],
+"C_pasivo": 10016,
+"C_ref": 9344,
+"impacto_h": 672,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+},
+{
+"dias": 21,
+"texto": "El hormigón del piso 3 viene atrasado 21 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P3",
+"hoy": "2027-03-01",
+"entrega_original": "2027-05-10",
+"disponible_original": "2027-05-10",
+"entrega_modificada": "2027-05-31",
+"disponible_efectiva": "2027-05-31",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P03-MUR1-hormigon_muros",
+"not_before_h": 2176,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR2-hormigon_muros",
+"not_before_h": 2176,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR3-hormigon_muros",
+"not_before_h": 2176,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR4-hormigon_muros",
+"not_before_h": 2176,
+"corte_h": 0
+},
+{
+"activity_id": "P03-MUR5-hormigon_muros",
+"not_before_h": 2176,
+"corte_h": 0
+}
+],
+"C_pasivo": 10016,
+"C_ref": 9344,
+"impacto_h": 672,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 318
+}
+],
+"hallazgos": []
+}
