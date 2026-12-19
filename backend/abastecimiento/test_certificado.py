@@ -11,6 +11,8 @@ from .logistica import informe
 from .modelos import (AtrasoDespacho, CertificadoEmitido, EnsayoRechazado,
                       EstadoLote, Llegada, ReposicionConfirmada)
 
+USO = timedelta(days=reglas.DIAS_HASTA_USO_CERTIFICADO)  # el acero se usa el día siguiente a liberarse
+
 
 def test_certificado_anticipado_con_atraso_conserva_alerta_y_espera_recepcion():
     svc = servicio_base()
@@ -28,7 +30,7 @@ def test_certificado_anticipado_con_atraso_conserva_alerta_y_espera_recepcion():
         assert all(e["estado_alerta"] != "resuelta" for e in respuesta.json())
         f = fila()
         assert f["fecha_certificado"] == hoy.isoformat()
-        assert f["en_riesgo"] and f["fecha_disponible_estimada"] == lote.fecha_entrega.isoformat()
+        assert f["en_riesgo"] and f["fecha_disponible_estimada"] == (lote.fecha_entrega + USO).isoformat()
         assert f["fecha_liberacion"] is None and f["estado"] != "liberado"
         svc.avanzar_hasta(lote.fecha_entrega)
         assert fila()["fecha_disponible_estimada"] is None
@@ -38,7 +40,8 @@ def test_certificado_anticipado_con_atraso_conserva_alerta_y_espera_recepcion():
         svc.registrar(Llegada(lote_id=lote.id, fecha=llegada))
         f = fila()
         assert f["estado"] == "liberado" and not f["en_riesgo"]
-        assert f["fecha_disponible_estimada"] == f["fecha_liberacion"] == llegada.isoformat()
+        assert f["fecha_liberacion"] == llegada.isoformat()
+        assert f["fecha_disponible_estimada"] == (llegada + USO).isoformat()
         assert f["fecha_certificado"] == hoy.isoformat()
 
 
@@ -52,12 +55,13 @@ def test_liberacion_requiere_ambos_hitos(primero, dias):
     if primero is Llegada:
         assert reglas.estado(lote, svc.hoy) == EstadoLote.retenido
     else:
-        assert reglas.fecha_disponible(lote, proveedor, svc.hoy) == lote.fecha_entrega
+        assert reglas.fecha_disponible(lote, proveedor, svc.hoy) == lote.fecha_entrega + USO
     segundo = Llegada if primero is CertificadoEmitido else CertificadoEmitido
     fecha = svc.hoy + timedelta(days=dias)
     svc.registrar(segundo(lote_id=lote.id, fecha=fecha))
     assert reglas.estado(lote, svc.hoy) == EstadoLote.liberado
-    assert reglas.fecha_liberacion(lote) == reglas.fecha_disponible(lote, proveedor, svc.hoy) == fecha
+    assert reglas.fecha_liberacion(lote) == fecha
+    assert reglas.fecha_disponible(lote, proveedor, svc.hoy) == fecha + USO
 
 
 def test_rechazo_invalida_certificado_y_reposicion_requiere_otro():

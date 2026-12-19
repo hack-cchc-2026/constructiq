@@ -10,7 +10,7 @@ def preparar():
     cliente = TestClient(crear_app(simular("alertas")))
     plan = cliente.get(RUTA).json()
     assert plan["indicadores"]["sin_fecha"] == 1
-    assert plan["indicadores"]["atraso_max_dias"] == 2
+    assert plan["indicadores"]["atraso_max_dias"] == 3  # acero: se usa el día siguiente a liberarse
     datos = {k: plan["sugeridas"][0][k] for k in ("lote", "evento", "accion")}
     datos.update(responsable="Alexis", limite=plan["hoy"])
     assert cliente.post(RUTA, json=datos).status_code == 201

@@ -73,8 +73,8 @@ def test_orden_por_impacto_y_no_por_severidad():
     puente = _puente(pisos=12)
     svc = puente.abastecimiento
     critico, holgado = _lotes_por_holgura(puente)
-    svc.registrar(AtrasoDespacho(lote_id=critico, fecha=svc.hoy, dias=2))   # 1 día de atraso: baja
-    svc.registrar(AtrasoDespacho(lote_id=holgado, fecha=svc.hoy, dias=4))   # 3 días de atraso: media
+    svc.registrar(AtrasoDespacho(lote_id=critico, fecha=svc.hoy, dias=1))   # 1 día de atraso: baja
+    svc.registrar(AtrasoDespacho(lote_id=holgado, fecha=svc.hoy, dias=3))   # 3 días de atraso: media
     tareas = [t for t in informe(svc)["tareas"] if t["prioridad"] != "preventiva"]
     filas = {t["lote"]: t for t in tareas}
     assert (filas[critico]["prioridad"], filas[critico]["atraso"]) == ("baja", 1)
