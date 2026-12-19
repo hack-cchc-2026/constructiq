@@ -253,7 +253,7 @@ def test_solo_remitentes_autorizados_descargan(cliente):
 
 
 def test_descarga_despues_de_aprobar_con_cambios_y_motivo(sesion, cliente):
-    texto = "El hormigón del piso 2 viene atrasado 2 días"
+    texto = "El hormigón del piso 2 viene atrasado 20 días"  # atraso con impacto: siempre hay propuesta
     chat = cliente.post("/terreno/mensaje", json=dict(mensaje_id="WA-0001", remitente="jefe_obra",
                                                       texto=texto)).json()
     assert chat["estado"] == "propuesta"
