@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "constructiq-agente"
+version = "0.1.0"
+description = "ConstructIQ - orquestador multiagente, herramientas con permisos, LLM opcional y servicio de aprobacion"
+requires-python = ">=3.11"
+# requiere constructiq-motor (instalar backend/motor antes; ver requirements.txt en la raiz)
+dependencies = [
+  "pydantic>=2.6",
+]
+
+[project.optional-dependencies]
+llm = ["httpx>=0.27"]
+dev = ["pytest>=8", "hypothesis>=6.100"]
+
+[tool.setuptools.packages.find]
+include = ["constructiq*"]
+namespaces = true

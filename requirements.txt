@@ -1,0 +1,3 @@
+# Instala el motor y la capa de agente en modo editable (desde la raiz del repo)
+-e ./backend/motor[dev]
+-e ./backend/agente[llm,dev]

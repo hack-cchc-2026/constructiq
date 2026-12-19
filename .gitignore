@@ -18,3 +18,11 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+
+# Motor (pruebas y salidas locales)
+.pytest_cache/
+*.egg-info/
+.hypothesis/
+*.sqlite
+*.db
+out/
