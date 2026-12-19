@@ -1,4 +1,6 @@
 """La misma estimación vigente en el chat, la ficha y Gerencia V2."""
+import re
+
 import pytest
 
 pytest.importorskip("constructiq.storage.service")
@@ -45,7 +47,9 @@ def test_chat_ficha_gerencia_y_plan_comparten_sesion(caso):
     gerencia = accion(cliente, pid)
     assert gerencia["estimacion_gg"] == gg
     assert "CLP históricos" in gg["resumen"]
-    assert "CLP históricos" not in gerencia["detalle"] and gerencia["detalle"] == chat["resumen"]
+    # El panel muestra «Nombre (HO-P2)» y el chat solo el nombre (nombres.presentar / presentar_chat).
+    detalle = re.sub(r" \((?:HO|HL|AC)-P\d+\)", "", gerencia["detalle"])
+    assert "CLP históricos" not in gerencia["detalle"] and detalle == chat["resumen"]
     assert "r.estimacion_gg.resumen" in cliente.get("/terreno/chat").text
     assert "a.estimacion_gg.resumen" in cliente.get("/terreno/gerencia").text
     rec = next(a for a in ficha["alternativas"] if a["recomendada"])

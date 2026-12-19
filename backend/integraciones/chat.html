@@ -92,6 +92,8 @@
   .burbuja .tenue { color: var(--tenue); font-size: 14px; }
   .burbuja .hora { display: block; text-align: right; font-size: 11px; color: var(--tenue); margin-top: 2px; }
   .dato { color: var(--cian); font-weight: 600; white-space: nowrap; }
+  .dato[title] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+  small.cod { color: var(--tenue); font-size: 11px; font-weight: 400; white-space: nowrap; cursor: help; }
   .burbuja.error { border-color: #5a2a24; }
   .burbuja.error p:first-child { color: var(--error); }
   .burbuja.ok .marca { color: var(--cian); font-weight: 700; }
@@ -299,13 +301,24 @@ function escapar(t) {
   return String(t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 }
 // Lotes, fechas, días y montos en cian: son los datos.
-function resaltar(t) {
-  return escapar(t)
-    .replace(/\b(?:AC|HO)-P\d+\b/g, m => `<span class="dato">${m}</span>`)
+// Nombres amigables: el texto del chat trae solo el nombre y `codigos` (nombre → código interno) lo deja
+// a la vista al pasar el mouse. En el panel, «Nombre (CÓDIGO)» muestra el código en chico.
+const CODIGO = "(?:(?:HO|HL|AC)-P\\d+|P\\d{2}-(?:MUR|LOS)\\d+-[a-z_]+|[a-z]+_(?:muros|losa)_piso_\\d+)";
+function resaltar(t, codigos = {}) {
+  let html = escapar(t)
+    .replace(new RegExp(` \\((${CODIGO})\\)`, "g"), (m, c) => ` <small class="cod" title="Código interno">${c}</small>`);
+  for (const [nombre, c] of Object.entries(codigos).sort((a, b) => b[0].length - a[0].length)) {
+    html = html.split(escapar(nombre)).join(`<span class="dato" title="Código interno: ${escapar(c)}">${escapar(nombre)}</span>`);
+  }
+  return html
     .replace(new RegExp(`\\b\\d{1,2} (?:${MESES})\\b`, "g"), m => `<span class="dato">${m}</span>`)
     .replace(/\b\d+(?:[.,]\d+)? días?\b/g, m => `<span class="dato">${m}</span>`)
     .replace(/\$[\d.]+/g, m => `<span class="dato">${m}</span>`)
     .replace(/versión \d+/g, m => `<span class="dato">${m}</span>`);
+}
+// Texto del panel: escapado y con el código interno en chico, «Nombre (CÓDIGO)».
+function rotular(t) {
+  return escapar(t).replace(new RegExp(` \\((${CODIGO})\\)`, "g"), (m, c) => ` <small class="cod" title="Código interno">${c}</small>`);
 }
 function dias(d) {
   const n = Number.isInteger(d) ? String(d) : String(d).replace(".", ",");
@@ -432,10 +445,10 @@ function respuesta(r) {
   let html = "";
   if (r.repetido) html += '<p class="tenue">Este mensaje ya se había procesado.</p>';
   if (r.interpretado) html += `<p class="tenue">Entendí: «${escapar(r.interpretado)}»</p>`;
-  html += `<p>${resaltar(r.resumen)}</p>`;
+  html += `<p>${resaltar(r.resumen, r.codigos)}</p>`;
   if (r.estimacion_gg) html += `<p>${escapar(r.estimacion_gg.resumen)}</p>`;
-  for (const p of r.preguntas || []) html += `<p class="pregunta">${resaltar(p)}</p>`;
-  for (const d of r.descartadas || []) html += `<p class="aviso">No se ofrece ${resaltar(d)}.</p>`;
+  for (const p of r.preguntas || []) html += `<p class="pregunta">${resaltar(p, r.codigos)}</p>`;
+  for (const d of r.descartadas || []) html += `<p class="aviso">No se ofrece ${resaltar(d, r.codigos)}.</p>`;
   if (r.condiciones && r.condiciones.length) html += `<p class="condiciones">Tus condiciones: ${escapar(r.condiciones.join(" · "))}</p>`;
   const b = burbuja("agente", html);
   if (r.reemplaza) cerrarPropuesta(r.reemplaza, "Reemplazada por el ajuste de más abajo.");
@@ -670,19 +683,19 @@ function pintarAnalisis(cuerpo, a) {
   for (const p of a.pasos) {
     const clase = p.tipo === "transicion" ? "transicion" : (p.estado && p.estado !== "ok" ? "error" : "");
     const quien = p.agente ? ` · ${escapar(p.agente)}` : "";
-    const extra = [p.nombre, p.detalle].filter(Boolean).map(escapar).join(" · ");
+    const extra = [p.nombre, p.detalle].filter(Boolean).map(rotular).join(" · ");
     html += `<div class="fila-paso"><span class="punto ${clase}"></span><div>${escapar(p.titulo)}<small>${extra}${quien}</small></div>` +
       `<span class="der">${p.tipo === "herramienta" ? escapar(p.estado || "") + " " + duracion(p.duracion_ms) : ""}</span></div>`;
   }
   html += `<details class="paso"><summary>Decisiones de los agentes<span class="der">${a.decisiones.length}</span></summary>` +
     '<p class="nota">Sin hora: el orquestador no la registra en las decisiones.</p><ul class="lista">' +
-    a.decisiones.map(d => `<li><b>${escapar(d.agente)}</b>: ${escapar(d.detalle)}</li>`).join("") + "</ul></details>";
+    a.decisiones.map(d => `<li><b>${escapar(d.agente)}</b>: ${rotular(d.detalle)}</li>`).join("") + "</ul></details>";
   const totales = t.total_s != null ? `${num(t.total_s)} s` : "";
   seccion(cuerpo, "Actividad del agente", `${a.pasos.length} pasos ${totales ? "· " + totales : ""}`, html, true);
 
   // 2. Restricciones y verificaciones
   html = '<ul class="lista">' + a.restricciones.map(r =>
-    `<li>${escapar(r.detalle)} <span class="chip">${escapar(r.fuente)}</span></li>`).join("") + "</ul>";
+    `<li>${rotular(r.detalle)} <span class="chip">${escapar(r.fuente)}</span></li>`).join("") + "</ul>";
   html += '<ul class="lista">' + a.verificaciones.map(v =>
     `<li>${escapar(v.programa)}: ${v.aprobado ? "verificado" : "rechazado"}` +
     (v.violaciones.length ? ` (${v.violaciones.length} violaciones)` : "") +
@@ -695,15 +708,15 @@ function pintarAnalisis(cuerpo, a) {
       : x.ofrecida ? '<span class="chip si">ofrecida</span>' : "";
     const costo = x.costo_clp === null ? "costo no cotizado" : clp(x.costo_clp);
     const conf = x.requiere_confirmar.length ? `<br><span class="aviso">Requiere confirmar: ${x.requiere_confirmar.map(escapar).join(", ")}</span>` : "";
-    return `<li><b>${escapar(x.id)}</b> ${escapar(x.nombre)}${estado}<br>${dias(x.dias_atraso)} de atraso · ${costo}` +
+    return `<li><b>${escapar(x.id)}</b> ${rotular(x.nombre)}${estado}<br>${dias(x.dias_atraso)} de atraso · ${costo}` +
       (x.cambios != null ? ` · ${x.cambios} cambios` : "") +
       (x.perturbacion != null ? ` · perturbación ${num(x.perturbacion, 0)} h` : "") +
-      (x.motivo ? `<br><span class="tenue">No se ofrece: ${escapar(x.motivo)}</span>` : "") +
-      (x.nota ? `<br><span class="tenue">${escapar(x.nota)}</span>` : "") + conf + "</li>";
+      (x.motivo ? `<br><span class="tenue">No se ofrece: ${rotular(x.motivo)}</span>` : "") +
+      (x.nota ? `<br><span class="tenue">${rotular(x.nota)}</span>` : "") + conf + "</li>";
   }).join("") + "</ul>";
   if (a.hipotesis.length) {
     html += '<p class="nota">Hipótesis evaluadas por el investigador:</p><ul class="lista">' + a.hipotesis.map(h =>
-      `<li>${escapar(h.nombre)} (${escapar(h.id)}): ${h.mejora_dias > 0 ? `mejora ${dias(h.mejora_dias)}` : "no mejora el plazo"}` +
+      `<li>${rotular(h.nombre)} (${escapar(h.id)}): ${h.mejora_dias > 0 ? `mejora ${dias(h.mejora_dias)}` : "no mejora el plazo"}` +
       (h.falta.length ? `; falta ${h.falta.map(escapar).join(", ")}` : "") + "</li>").join("") + "</ul>";
   }
   seccion(cuerpo, "Alternativas evaluadas y descartadas", `${a.alternativas.length}`, html);
@@ -720,11 +733,11 @@ function pintarAnalisis(cuerpo, a) {
       `<td>${sinDato(c.partidas_modificadas)}</td></tr>`).join("") + "</tbody></table></div>";
   html += `<p class="nota">${escapar(a.criterio_riesgo)}</p>`;
   if (a.dependencias.length) html += '<p class="nota">Dependencias de proveedores:</p><ul class="lista">' + a.dependencias.map(d =>
-    `<li>${escapar(d.lote)} (${escapar(d.material)}, ${escapar(d.proveedor)}): disponible ${sinDato(d.disponible, escapar)}, ` +
+    `<li>${rotular(d.lote_nombre ? `${d.lote_nombre} (${d.lote})` : d.lote)} (${escapar(d.material)}, ${escapar(d.proveedor)}): disponible ${sinDato(d.disponible, escapar)}, ` +
     `${d.partidas_pendientes} partidas, holgura ${sinDato(d.holgura_dias, x => num(x) + " d")}</li>`).join("") + "</ul>";
-  html += '<p class="nota">Supuestos:</p><ul class="lista">' + a.supuestos.map(s => `<li>${escapar(s)}</li>`).join("") + "</ul>";
+  html += '<p class="nota">Supuestos:</p><ul class="lista">' + a.supuestos.map(s => `<li>${rotular(s)}</li>`).join("") + "</ul>";
   html += '<p class="nota">Evidencia pendiente:</p>' + (a.evidencia_pendiente.length
-    ? '<ul class="lista">' + a.evidencia_pendiente.map(s => `<li>${escapar(s)}</li>`).join("") + "</ul>" : '<p class="tenue">Ninguna.</p>');
+    ? '<ul class="lista">' + a.evidencia_pendiente.map(s => `<li>${rotular(s)}</li>`).join("") + "</ul>" : '<p class="tenue">Ninguna.</p>');
   seccion(cuerpo, "Costos y riesgos", a.costo_diario_clp ? `${clp(a.costo_diario_clp)}/día` : "", html);
 
   // 6. Fundamentos matemáticos y solver

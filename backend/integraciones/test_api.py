@@ -7,6 +7,7 @@ Las fechas de los lotes salen de la línea base de CP-SAT, que no es determinist
 tiempo (con el CPU cargado cambia el programa). Por eso las pruebas leen las fechas de la sesión
 en vez de suponerlas.
 """
+import json
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -19,6 +20,7 @@ from constructiq.domain.models import DisruptionEvent, EventType
 from .api import crear_app_demo, crear_router, nueva_sesion
 from .canal import NOMBRE_MANTENER, SesionTerreno, SolicitudAprobacion
 from .config import ConfigCalculo, ConfigTerreno
+from .nombres import nombre
 from .normalizador import fecha_corta
 from .reporte import MensajeTerreno
 
@@ -127,7 +129,8 @@ def test_planta_avisa_nueva_fecha(cliente):
 def test_sin_piso_pregunta_en_vez_de_inventar(cliente):
     chat = enviar(cliente, "No llegó el hormigón").json()
     assert chat["estado"] == "falta_dato" and not chat["novedad_registrada"]
-    assert "HO-P1" in chat["preguntas"][0] and "HO-P2" in chat["preguntas"][0]
+    assert "Hormigón de muros, piso 1" in chat["preguntas"][0] and "Hormigón de muros, piso 2" in chat["preguntas"][0]
+    assert "HO-P1" not in chat["preguntas"][0]
     assert chat["propuesta_id"] is None and chat["alternativas"] == []
 
 
@@ -378,3 +381,25 @@ def test_config_de_tiempos(monkeypatch):
     monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "0")
     with pytest.raises(ValueError, match="mayor que cero"):
         ConfigCalculo.desde_entorno()
+
+
+def test_chat_con_nombres_amigables_y_ids_con_codigos(cliente):
+    """La capa HTTP traduce los textos; los ids y el glosario conservan los códigos."""
+    chat = enviar(cliente, FRASE_PROPUESTA).json()
+    assert chat["lote_id"] == "HO-P2" and chat["lote_nombre"] == "Hormigón de muros, piso 2"
+    # Nombre completo o, si el texto con nombres completos pasa de 600 caracteres (depende del
+    # diagnóstico del cálculo), el abreviado; nunca el código.
+    assert ("Hormigón de muros, piso 2" in chat["texto"] or "Hormigón muros P2" in chat["texto"])
+    assert "HO-P2" not in chat["texto"]
+    assert chat["codigos"]["Hormigón de muros, piso 2"] == "HO-P2"
+    assert "pasivo" not in chat["texto"] and len(chat["texto"]) <= 600
+    assert all(o["alternativa_id"].startswith(("A", "S", "H")) for o in chat["alternativas"])
+    panel = cliente.get(f"/terreno/propuesta/{chat['propuesta_id']}/analisis", params={"remitente": "jefe_obra"}).json()
+    assert any(r["tipo"] == "suministro" and r["detalle"].startswith("Hormigón de muros, piso 2 (HO-P2)")
+               for r in panel["restricciones"])
+    assert all(d["lote_nombre"] == nombre(d["lote"]) for d in panel["dependencias"])
+    assert "orden vigente (pasivo)" not in json.dumps(panel, ensure_ascii=False)
+    aprobada = cliente.post("/terreno/aprobar", json=dict(
+        propuesta_id=chat["propuesta_id"], alternativa_id=opcion_a_aprobar(chat)["alternativa_id"],
+        remitente="jefe_obra")).json()
+    assert "Aprobado por" in aprobada["texto"] and "pasivo" not in aprobada["texto"]
