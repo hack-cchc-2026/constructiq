@@ -5,6 +5,9 @@
 - Los mensajes se procesan de a uno (candado), así un reintento concurrente no duplica la novedad.
 - Las novedades de material se registran en abastecimiento y la propuesta la calcula
   ``Integracion.proponer``, con el mensaje como evidencia del lote.
+- Equipos y clima (grúa detenida, lluvia, viento): el normalizador arma un ``DisruptionEvent``
+  validado con ``validate_event`` y la propuesta la calcula el motor (``submit_events``), sin
+  registrar nada en abastecimiento.
 - Veto logístico: una sola regla, ``Integracion.veto_logistico``. La usan el chat (qué se ofrece y
   por qué se descarta), ``Integracion.aprobar`` y el guardián que ``Integracion`` registra en el
   motor (``ReplanningService.approve`` lo ejecuta antes de aplicar cualquier alternativa).
@@ -19,6 +22,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from threading import Lock
 from typing import Literal, Optional
 
@@ -31,12 +35,13 @@ from constructiq.domain.models import ApprovalStatus, Proposal
 
 from .config import ConfigTerreno
 from .normalizador import EstadoNormalizacion, Resultado, procesar
-from .reporte import Categoria, Extractor, MensajeTerreno, extraer
+from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, extraer, normalizar
 
 log = logging.getLogger(__name__)
 MAX_OPCIONES = 3
 # Rótulo con que se suma la respuesta del jefe de obra al mensaje que quedó con una pregunta.
-ROTULOS = {"piso": "Piso:", "material": "Material:", "fecha": "Nueva entrega:"}
+ROTULOS = {"piso": "Piso:", "material": "Material:", "fecha": "Nueva entrega:", "inicio": "Desde:",
+           "fin": "Hasta:"}
 
 
 class NoAutorizado(PermissionError):
@@ -233,31 +238,39 @@ class SesionTerreno:
     def _combinar(self, mensaje: MensajeTerreno) -> Optional[str]:
         """Si el mensaje responde la pregunta anterior, el texto combinado que se debe analizar.
 
-        Un mensaje que por sí solo es un reporte (categoría y material reconocidos) es un reporte nuevo.
+        Un mensaje que por sí solo es un reporte (categoría y material reconocidos, o un imprevisto de
+        equipos o clima) es un reporte nuevo.
         """
         pendiente = self.pendientes.pop(mensaje.remitente, None)
         if pendiente is None:
             return None
         solo = extraer(mensaje, self.svc.hoy, self.extractor)
-        if solo.categoria != Categoria.DESCONOCIDA and solo.material is not None:
+        if solo.categoria != Categoria.DESCONOCIDA and (solo.material is not None
+                                                        or solo.categoria in CATEGORIAS_EVENTO):
             return None
         texto, falta = pendiente
         rotulo = ROTULOS.get(falta)
+        if falta in ("inicio", "fin") and re.match(r"(hasta|desde|por|durante)\b", normalizar(mensaje.texto)):
+            rotulo = None  # «hasta el viernes» ya dice qué responde
         return f"{texto.rstrip(' .')}. {rotulo + ' ' if rotulo else ''}{mensaje.texto.strip()}"
 
     def _procesar(self, mensaje: MensajeTerreno) -> RespuestaChat:
         with self.svc.lock:
             combinado = self._combinar(mensaje)
             analizado = mensaje.model_copy(update={"texto": combinado}) if combinado else mensaje
-            _, resultado = procesar(analizado, self.svc, self.extractor)
+            _, resultado = procesar(analizado, self.svc, self.extractor,
+                                    self.motor.ws.project, self.motor.ws.approved)
             if resultado.estado == EstadoNormalizacion.falta_dato:
                 self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta)
             if resultado.estado != EstadoNormalizacion.listo:
                 return self._sin_novedad(mensaje, resultado).model_copy(update={"interpretado": combinado})
-            self.svc.registrar(resultado.novedad)
-            self.evidencias.setdefault(resultado.lote_id, [])
-            self.evidencias[resultado.lote_id] += [e for e in resultado.evidencia
-                                                   if e not in self.evidencias[resultado.lote_id]]
+            if resultado.evento is None:
+                self.svc.registrar(resultado.novedad)
+                self.evidencias.setdefault(resultado.lote_id, [])
+                self.evidencias[resultado.lote_id] += [e for e in resultado.evidencia
+                                                       if e not in self.evidencias[resultado.lote_id]]
+        if resultado.evento is not None:  # el motor calcula fuera del candado de abastecimiento
+            return self._evento(mensaje, resultado, combinado)
         base = dict(mensaje_id=mensaje.mensaje_id, lote_id=resultado.lote_id, novedad_registrada=True,
                     interpretado=combinado)
         try:
@@ -267,6 +280,19 @@ class SesionTerreno:
             resumen = f"{resultado.resumen} Quedó registrado, pero no se pudo calcular una propuesta: {error}"
             return RespuestaChat(estado="sin_propuesta", resumen=resumen, texto=resumen, **base)
         return self._con_calculo(resultado, calculo, base)
+
+    def _evento(self, mensaje: MensajeTerreno, r: Resultado, combinado: Optional[str]) -> RespuestaChat:
+        """Grúa o clima: el evento va directo al motor, que suma los eventos abiertos anteriores."""
+        base = dict(mensaje_id=mensaje.mensaje_id, interpretado=combinado)
+        try:
+            propuesta = self.motor.submit_events([r.evento], cut_h=r.evento.effective_h,
+                                                 time_budget_s=self.time_budget_s)
+        except Exception as error:
+            log.exception("No se pudo calcular la propuesta de %s", mensaje.mensaje_id)
+            resumen = f"{r.resumen} No se pudo calcular una propuesta: {error}"
+            return RespuestaChat(estado="sin_propuesta", resumen=resumen, texto=resumen, **base)
+        calculo = dict(estado=propuesta.status.value, propuesta=propuesta, comparacion=None)
+        return self._con_calculo(r, calculo, base)
 
     def _vetos(self, propuesta: Proposal) -> dict[str, list[dict]]:
         """Alternativas vetadas por abastecimiento: id -> filas con ``motivo``.
@@ -303,10 +329,13 @@ class SesionTerreno:
         # Además, la ficha descarta lo que no es ejecutable por otras causas (p.ej. falta cotización).
         veto = self.integracion.veto_logistico(propuesta)
         vetos = veto["alternativas"]
-        validas = {a["id"] for a in calculo["comparacion"]["alternativas"] if a["ejecucion"] == "ejecutable"}
         nombres = {a.id: a.label for a in propuesta.alternatives}
-        no_ejecutables = [a.id for a in propuesta.alternatives
-                          if a.approvable and a.id not in validas and a.id not in vetos]
+        if calculo["comparacion"] is None:  # evento directo al motor: no hay ficha de abastecimiento
+            no_ejecutables = []
+        else:
+            validas = {a["id"] for a in calculo["comparacion"]["alternativas"] if a["ejecucion"] == "ejecutable"}
+            no_ejecutables = [a.id for a in propuesta.alternatives
+                              if a.approvable and a.id not in validas and a.id not in vetos]
         alternativas = opciones(propuesta, {**vetos, **{aid: [] for aid in no_ejecutables}})
         descartadas = [f"{nombres[aid]}: {f[0]['motivo']}"
                        + (f" (y {len(f) - 1} partidas más)" if len(f) > 1 else "")

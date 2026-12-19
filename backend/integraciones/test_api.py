@@ -7,7 +7,7 @@ Las fechas de los lotes salen de la línea base de CP-SAT, que no es determinist
 tiempo (con el CPU cargado cambia el programa). Por eso las pruebas leen las fechas de la sesión
 en vez de suponerlas.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -193,6 +193,48 @@ def test_aprobar_evento_directo_al_motor_y_conciliar():
     assert sesion.integracion.version == 2  # abastecimiento conciliado con el programa nuevo
 
 
+def test_flujo_completo_de_un_evento_de_grua():
+    """Aviso de grúa por el chat: pregunta lo que falta, el motor propone y la aprobación concilia."""
+    sesion: SesionTerreno = nueva_sesion(**RAPIDO)
+    app = FastAPI()
+    app.include_router(crear_router(lambda: sesion))
+    cliente = TestClient(app)
+    novedades = len(sesion.svc.novedades)
+
+    pregunta = enviar(cliente, "Se cayó la grúa", mid="WA-1").json()
+    assert pregunta["estado"] == "falta_dato" and not pregunta["novedad_registrada"]
+    assert pregunta["preguntas"] == ["¿Hasta cuándo estará detenida la grúa? Por ejemplo: «hasta mañana» "
+                                     "o «por 2 días»."]
+
+    # 10 días de grúa detenida al partir la obra siempre mueven el programa.
+    chat = enviar(cliente, "por 10 días", mid="WA-2").json()
+    assert chat["interpretado"] == "Se cayó la grúa. por 10 días"
+    assert chat["estado"] == "propuesta", chat
+    assert chat["resumen"].startswith("Grúa detenida desde hoy; vuelve a operar el ")
+    assert not chat["novedad_registrada"] and chat["lote_id"] is None
+    assert len(sesion.svc.novedades) == novedades  # nada se registra en abastecimiento
+    propuesta = sesion.motor.proposals[chat["propuesta_id"]]
+    assert "EV-WA-2" in propuesta.event_ids
+    evento = next(e for e in sesion.motor.open_events() if e.id == "EV-WA-2")
+    assert evento.type == EventType.RESOURCE_UNAVAILABLE and evento.magnitude["resource_id"] == "grua"
+    proyecto = sesion.motor.ws.project
+    vuelve = datetime.combine(sesion.svc.hoy + timedelta(days=10), datetime.min.time(), tzinfo=proyecto.start.tzinfo)
+    assert evento.magnitude["end_h"] == (vuelve - proyecto.start).total_seconds() / 3600  # 00:00 del día 10
+    assert propuesta.id not in sesion.integracion.revisiones_propuestas  # no salió de Integracion.proponer
+
+    # Un reintento del mismo mensaje no vuelve a calcular.
+    assert enviar(cliente, "por 10 días", mid="WA-2").json()["repetido"]
+
+    opcion = chat["alternativas"][0]
+    a = cliente.post("/terreno/aprobar", json=dict(propuesta_id=chat["propuesta_id"],
+                                                   alternativa_id=opcion["alternativa_id"], remitente="jefe_obra"))
+    assert a.status_code == 200, a.text
+    assert a.json()["version"] == sesion.motor.ws.project.version == 2
+    assert sesion.integracion.version == 2  # abastecimiento conciliado con el programa nuevo
+    grua = next(r for r in sesion.motor.ws.project.resources if r.id == "grua")
+    assert any(u.event_id == "EV-WA-2" for u in grua.unavailability)
+
+
 def test_aprobacion_directa_respeta_el_veto_de_abastecimiento():
     """El veto de abastecimiento también rige para eventos directos al motor (guardián registrado)."""
     from backend.abastecimiento.modelos import AtrasoDespacho
@@ -276,7 +318,8 @@ def test_chat_web_se_sirve(cliente):
     r = cliente.get("/terreno/chat")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
     html = r.text
-    for esperado in ("El agente está evaluando alternativas y verificando que se puedan ejecutar", "/terreno/mensaje", "/terreno/aprobar",
+    for esperado in ("El agente está evaluando alternativas y verificando que se puedan ejecutar",
+                     "La grúa no funciona por 5 días", "/terreno/mensaje", "/terreno/aprobar",
                      "/terreno/demo/reiniciar", "#FF6B1A", "#43C6DB", "#050607", "Mona Sans"):
         assert esperado in html
 

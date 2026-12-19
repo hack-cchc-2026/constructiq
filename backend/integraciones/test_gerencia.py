@@ -258,9 +258,10 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
     for d in r["desviaciones"]:
         esperada = chat["resumen"] if d["piso"] == 2 else "Reprogramación por HO-P2 (piso 2)."
         assert any(esperada in c and "versión 2" in c for c in d["causas"]), d
-    # 2. Visor: los mismos pisos, atrasados; el piso 2 sigue resaltado como el afectado.
+    # 2. Visor: los mismos pisos, atrasados; el piso 2 sigue resaltado como el afectado. El atraso del
+    # visor lleva signo: un piso que la reprogramación adelanta queda negativo (no es una desviación).
     for p in r["visor"]["pisos"]:
-        assert p["atraso_dias"] == atrasados.get(p["piso"], 0)
+        assert p["atraso_dias"] == dias(ahora[p["piso"]][1] - antes[p["piso"]][1])
         if p["piso"] in atrasados:
             assert p["estado"] == "atrasado"
     assert r["visor"]["pisos"][1]["afectado"]

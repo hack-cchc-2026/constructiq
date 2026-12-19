@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from backend.abastecimiento.modelos import TipoMaterial
-from .reporte import (Categoria, Elemento, EstadoCertificado, ExtractorReglas, MensajeTerreno,
+from .reporte import (Categoria, Elemento, EstadoCertificado, ExtractorReglas, Fenomeno, MensajeTerreno,
                       ReporteTerreno, extraer)
 
 HOY = date(2027, 2, 13)  # sábado; día de la simulación "alertas" de abastecimiento
@@ -146,3 +146,43 @@ def test_respuesta_rotulada_a_la_pregunta_de_piso(texto):
 
 def test_respuesta_rotulada_de_nueva_entrega():
     assert reporte("El hormigón del piso 6 viene atrasado. Nueva entrega: el 16").nueva_fecha_entrega == date(2027, 2, 16)
+
+
+# ---- Equipos y clima ------------------------------------------------------------------------
+LUNES = date(2027, 3, 1)  # primer día de la obra
+
+
+@pytest.mark.parametrize("texto, categoria, recurso, fenomeno, inicio, fin, duracion", [
+    ("La grúa está parada hasta mañana", Categoria.EQUIPO_DETENIDO, "grua", None, LUNES, date(2027, 3, 2), None),
+    ("Se cayó la grúa", Categoria.EQUIPO_DETENIDO, "grua", None, LUNES, None, None),
+    ("La grúa no funciona por 2 días", Categoria.EQUIPO_DETENIDO, "grua", None, LUNES, None, 2),
+    ("Llueve", Categoria.CLIMA, None, Fenomeno.lluvia, LUNES, None, None),
+    ("Hay mucho viento, no se puede usar la grúa", Categoria.CLIMA, "grua", Fenomeno.viento, LUNES, None, None),
+    # Un pronóstico para un día es la ventana de ese día.
+    ("Mañana se pronostica lluvia", Categoria.CLIMA, None, Fenomeno.lluvia, date(2027, 3, 2), date(2027, 3, 3), None),
+])
+def test_frases_de_equipos_y_clima(texto, categoria, recurso, fenomeno, inicio, fin, duracion):
+    r = reporte(texto, LUNES)
+    assert r.categoria == categoria
+    assert (r.recurso, r.fenomeno, r.inicio, r.fin, r.duracion_dias) == (recurso, fenomeno, inicio, fin, duracion)
+    assert r.material is None and r.piso is None and r.dias_atraso is None
+    for campo in ("recurso", "fenomeno", "inicio", "fin", "duracion_dias"):
+        assert (getattr(r, campo) is not None) == (campo in r.fragmentos)  # todo dato con su trozo del texto
+
+
+def test_lo_que_no_se_dice_de_la_grua_queda_vacio():
+    r = reporte("Se cayó la grúa", LUNES)
+    assert r.fin is None and r.duracion_dias is None  # no dice hasta cuándo: se pregunta
+    assert reporte("La grúa está mala", LUNES).categoria == Categoria.EQUIPO_DETENIDO
+    assert reporte("La grúa está trabajando bien", LUNES).categoria == Categoria.DESCONOCIDA  # no es detención
+
+
+def test_respuesta_rotulada_de_hasta_cuando():
+    r = reporte("Se cayó la grúa. Hasta: el jueves", LUNES)
+    assert (r.inicio, r.fin) == (LUNES, date(2027, 3, 4)) and r.fragmentos["fin"] == "hasta: el jueves"
+    assert reporte("Llueve. Hasta: por 2 días", LUNES).duracion_dias == 2
+
+
+def test_el_material_tiene_prioridad_sobre_el_clima():
+    r = reporte("Llueve y el hormigón del piso 6 viene atrasado 2 días", LUNES)
+    assert r.categoria == Categoria.ATRASO_DESPACHO and r.fenomeno is None
