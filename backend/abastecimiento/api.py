@@ -48,6 +48,16 @@ def _demo():
     return None
 
 
+def exigir(actor, identidad, rol=None):
+    """Sin dependencia de identidad rige el modo demo; con ella, actor y rol son obligatorios."""
+    if identidad is None:
+        return
+    if not isinstance(actor, Actor):
+        raise HTTPException(401, "Falta una identidad válida")
+    if rol and actor.rol != rol:
+        raise HTTPException(403, "Rol sin permiso para esta operación")
+
+
 def crear_router(svc: ServicioAbastecimiento, *, archivo=None, identidad=None) -> APIRouter:
     r = APIRouter(prefix="/abastecimiento", tags=["abastecimiento"])
 
@@ -98,12 +108,7 @@ def crear_router(svc: ServicioAbastecimiento, *, archivo=None, identidad=None) -
     autenticar = identidad if identidad is not None else _demo
 
     def verificar(actor, rol=None):
-        if identidad is None:
-            return
-        if not isinstance(actor, Actor):
-            raise HTTPException(401, "Falta una identidad válida")
-        if rol and actor.rol != rol:
-            raise HTTPException(403, "Rol sin permiso para esta operación")
+        exigir(actor, identidad, rol)
 
 
     @r.get("/acciones")

@@ -64,8 +64,44 @@ def crear_demo():
     return montar_panel(crear_app(svc), svc, workspace)
 
 
-def crear_integrada(reevaluar=True):
-    """Entrada para ejecutar los dos módulos con el caso base del equipo."""
+def montar_aprobacion(app, integracion, identidad=None):
+    """Aprobación del jefe de obra. Con identidad, el responsable es el actor autenticado."""
+    from typing import Optional
+    from fastapi import Depends, HTTPException
+    from pydantic import BaseModel, Field
+    from .api import _demo, exigir
+
+    class Aprobacion(BaseModel):
+        propuesta_id: str
+        alternativa_id: str
+        responsable: Optional[str] = Field(None, max_length=100)
+
+    @app.post('/abastecimiento/aprobar')
+    def aprobar(solicitud: Aprobacion, actor=Depends(identidad if identidad is not None else _demo)):
+        exigir(actor, identidad, "jefe_obra")
+        if identidad is None:
+            responsable = (solicitud.responsable or "").strip()
+            if not responsable:
+                raise HTTPException(422, "Indicar responsable: la API corre sin identidad (modo demo)")
+        else:
+            responsable = actor.nombre
+        try:
+            from constructiq.domain.exceptions import StaleProposalError
+        except ModuleNotFoundError:
+            StaleProposalError = ValueError
+        try:
+            return integracion.aprobar(solicitud.propuesta_id, solicitud.alternativa_id, responsable)
+        except (ValueError, KeyError, StaleProposalError) as error:
+            raise HTTPException(409, str(error)) from error
+
+    return app
+
+
+def crear_integrada(reevaluar=True, identidad=None):
+    """Entrada para ejecutar los dos módulos con el caso base del equipo.
+
+    `identidad` es la dependencia de FastAPI del proveedor de identidad del equipo y devuelve
+    `Actor`. Sin ella la API queda en modo demo y la aprobación pide `responsable` en el cuerpo."""
     from fastapi import HTTPException
     from pydantic import BaseModel
     from constructiq.adapters.caso_base_adapter import build_from_caso_base
@@ -80,26 +116,14 @@ def crear_integrada(reevaluar=True):
     svc = desde_programa(motor.ws, caso)
     from .presupuesto import Cotizacion, Escenario
     integracion = Integracion(motor, svc, caso, reevaluar=reevaluar)
-    app = montar_panel(crear_app(svc, archivo=getenv("CONSTRUCTIQ_INTEGRADA_DB")), svc, motor.ws)
+    app = montar_panel(crear_app(svc, archivo=getenv("CONSTRUCTIQ_INTEGRADA_DB"), identidad=identidad),
+                       svc, motor.ws)
     integracion.registro = app.state.registro
+    montar_aprobacion(app, integracion, identidad)
 
     class Solicitud(BaseModel):
         evidencias: dict[str, list[str]]
         cotizaciones: dict[str, Cotizacion] = {}
-
-    class Aprobacion(BaseModel):
-        propuesta_id: str
-        alternativa_id: str
-        responsable: str
-
-    @app.post('/abastecimiento/aprobar')
-    def aprobar(solicitud: Aprobacion):
-        from constructiq.domain.exceptions import StaleProposalError
-        try:
-            return integracion.aprobar(solicitud.propuesta_id, solicitud.alternativa_id,
-                                       solicitud.responsable)
-        except (ValueError, KeyError, StaleProposalError) as error:
-            raise HTTPException(409, str(error)) from error
 
     @app.get('/abastecimiento/ciclos')
     def ciclos():
