@@ -58,10 +58,13 @@ def test_full_flow_supply_and_crane(svc):
 
 def test_duplicate_event_is_idempotent(svc):
     e = _lot_event(svc)
-    svc.submit_events([e], cut_h=0)
-    prop = svc.submit_events([e], cut_h=0)
-    assert prop.status == ApprovalStatus.NEEDS_EVIDENCE
-    assert any(t.get("action") == "evento_duplicado_ignorado" for t in prop.trace)
+    first = svc.submit_events([e], cut_h=0)
+    again = svc.submit_events([e], cut_h=0)  # reintento: misma propuesta, sin recalcular
+    assert again.id == first.id and first.status == ApprovalStatus.PROPOSED
+    assert any(h["action"] == "reenvio_idempotente" for h in svc.history)
+    svc.approve(first.id, first.recommended_id, "jefe_obra")
+    after = svc.submit_events([e], cut_h=0)  # ya aplicado: no se aplica dos veces
+    assert after.status == ApprovalStatus.NO_ACTION_NEEDED and svc.ws.project.version == 2
 
 
 def test_event_without_evidence_needs_confirmation(svc):

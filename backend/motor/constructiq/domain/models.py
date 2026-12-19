@@ -496,6 +496,7 @@ class ApprovalStatus(str, Enum):
     EXPIRED = "EXPIRED"
     INFEASIBLE = "INFEASIBLE"
     MANUAL_REVIEW = "MANUAL_REVIEW"
+    NO_ACTION_NEEDED = "NO_ACTION_NEEDED"  # el evento no requiere intervencion (o ya estaba aplicado)
 
 
 class Alternative(_Base):

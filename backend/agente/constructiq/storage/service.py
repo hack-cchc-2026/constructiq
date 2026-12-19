@@ -1,7 +1,12 @@
 """Servicio de replanificacion: versiones, eventos, propuestas, aprobacion humana.
 
 - Cada evento opera sobre el ultimo programa APROBADO.
-- Idempotencia: un evento con id ya procesado se ignora.
+- Registro de eventos: un evento queda APLICADO solo cuando se aprueba una propuesta que lo
+  incluye. Los eventos de propuestas reemplazadas, rechazadas, vencidas o fallidas siguen
+  ABIERTOS y se arrastran a la siguiente replanificacion (el hecho sigue ocurriendo).
+- Idempotencia: un evento aplicado con el mismo contenido se ignora; uno con el mismo id y
+  contenido distinto es una correccion (se reemplaza si aun no se aplico; si ya se aplico va a
+  revision manual). Un error durante el calculo no marca el evento: se puede reintentar.
 - Una propuesta solo es aprobable si su version de origen sigue vigente (si no: EXPIRED).
 - Una nueva propuesta deja SUPERSEDED a las propuestas pendientes anteriores.
 - Aprobaciones concurrentes: un candado garantiza que solo una gana.
@@ -14,12 +19,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
 from collections.abc import Callable
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 from constructiq.agents.logistics_port import SimulatedLogisticsAdapter
 from constructiq.agents.orchestrator import Orchestrator
@@ -28,13 +36,33 @@ from constructiq.domain.exceptions import StaleProposalError
 from constructiq.domain.models import ApprovalStatus, DisruptionEvent, Project, Proposal, Schedule
 from constructiq.planning.replanning import EngineConfig, optimize_scenario
 
+EventState = Literal["RECEIVED", "OPEN", "NEEDS_EVIDENCE", "APPLIED"]
+OPEN_STATES = ("RECEIVED", "OPEN", "NEEDS_EVIDENCE")
+
+
+class EventRecord(BaseModel):
+    id: str
+    fingerprint: str
+    event: DisruptionEvent
+    state: EventState = "RECEIVED"
+    proposal_ids: list[str] = Field(default_factory=list)
+    received_order: int = 0
+    updated: str = ""
+
+
+def fingerprint(ev: DisruptionEvent) -> str:
+    """Huella del contenido del evento (sin la hora de recepcion)."""
+    payload = ev.model_dump(mode="json", exclude={"received_at"})
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
+
 
 class ReplanningService:
     def __init__(self, project: Project, cfg: EngineConfig | None = None, db_path: str | None = None, llm=None):
         self.cfg = cfg or EngineConfig()
         self.ws = Workspace(project=project)
         self.proposals: dict[str, Proposal] = {}
-        self.processed_events: set[str] = set()
+        self.events: dict[str, EventRecord] = {}
+        self._proposal_projects: dict[str, dict] = {}
         self.history: list[dict] = []
         self.lock = threading.Lock()
         self.llm = llm
@@ -48,7 +76,38 @@ class ReplanningService:
                 CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, project_id TEXT, payload TEXT, received TEXT);
                 CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY, project_id TEXT, status TEXT, payload TEXT);
                 CREATE TABLE IF NOT EXISTS decisions(proposal_id TEXT, alternative_id TEXT, status TEXT, user TEXT,
-                    at TEXT);""")
+                    at TEXT);
+                CREATE TABLE IF NOT EXISTS event_ledger(id TEXT, project_id TEXT, state TEXT, payload TEXT,
+                    PRIMARY KEY(project_id, id));""")
+
+    @property
+    def processed_events(self) -> set[str]:
+        """Compatibilidad: eventos ya aplicados al programa vigente."""
+        return {i for i, r in self.events.items() if r.state == "APPLIED"}
+
+    @classmethod
+    def resume(cls, db_path: str, project_id: str, cfg: EngineConfig | None = None, llm=None) -> ReplanningService:
+        """Reanuda tras un reinicio: ultima version aprobada y registro de eventos. Las propuestas
+        pendientes quedan EXPIRED (sus escenarios no se persisten); sus eventos siguen abiertos."""
+        db = sqlite3.connect(db_path)
+        row = db.execute("SELECT project, schedule FROM versions WHERE project_id=? ORDER BY version DESC LIMIT 1",
+                         (project_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"no hay versiones guardadas del proyecto {project_id}")
+        svc = cls(Project.model_validate_json(row[0]), cfg, db_path=db_path, llm=llm)
+        svc.ws.approved = Schedule.model_validate_json(row[1])
+        for (payload,) in db.execute("SELECT payload FROM event_ledger WHERE project_id=?", (project_id,)):
+            rec = EventRecord.model_validate_json(payload)
+            svc.events[rec.id] = rec
+        for pid, payload in db.execute("SELECT id, payload FROM proposals WHERE project_id=? AND status=?",
+                                       (project_id, ApprovalStatus.PROPOSED.value)):
+            prop = Proposal.model_validate_json(payload)
+            prop.status = ApprovalStatus.EXPIRED
+            svc.proposals[pid] = prop
+            svc._save_proposal(prop)
+        db.close()
+        svc.history.append({"version": svc.ws.project.version, "action": "resume"})
+        return svc
 
     # -------------------------------------------------------------- estado externo
     def register_state_source(self, name: str, version_fn: Callable[[], Any]) -> None:
@@ -81,6 +140,13 @@ class ReplanningService:
                              self.ws.project.model_dump_json(), self.ws.approved.model_dump_json()))
             self.db.commit()
 
+    def _save_event(self, rec: EventRecord):
+        rec.updated = _now()
+        if self.db:
+            self.db.execute("INSERT OR REPLACE INTO event_ledger VALUES (?,?,?,?)",
+                            (rec.id, self.ws.project.id, rec.state, rec.model_dump_json()))
+            self.db.commit()
+
     def _save_proposal(self, p: Proposal):
         if self.db:
             self.db.execute("INSERT OR REPLACE INTO proposals VALUES (?,?,?,?)",
@@ -99,17 +165,81 @@ class ReplanningService:
         self._save_version()
         return r.schedule
 
+    def _register(self, events: list[DisruptionEvent]) -> tuple[list[str], list[str], int]:
+        """Incorpora eventos al registro.
+        Devuelve (duplicados_aplicados, correcciones_bloqueadas, n_novedades)."""
+        dup, blocked, news = [], [], 0
+        for e in events:
+            fp = fingerprint(e)
+            rec = self.events.get(e.id)
+            if rec is None:
+                rec = EventRecord(id=e.id, fingerprint=fp, event=e, received_order=len(self.events))
+                self.events[e.id] = rec
+                news += 1
+            elif rec.fingerprint == fp:
+                if rec.state == "APPLIED":
+                    dup.append(e.id)
+                continue
+            elif rec.state == "APPLIED":
+                blocked.append(e.id)
+                self.history.append({"version": self.ws.project.version, "action": "correccion_bloqueada",
+                                     "event": e.id, "reason": "el evento ya se aplico en una version aprobada"})
+                continue
+            else:
+                self.history.append({"version": self.ws.project.version, "action": "evento_corregido",
+                                     "event": e.id, "old": rec.fingerprint, "new": fp})
+                rec.event, rec.fingerprint, rec.state = e, fp, "RECEIVED"
+                news += 1
+            self._save_event(rec)
+        return dup, blocked, news
+
+    def open_events(self) -> list[DisruptionEvent]:
+        return [r.event for r in sorted(self.events.values(), key=lambda r: r.received_order)
+                if r.state in OPEN_STATES]
+
     def submit_events(self, events: list[DisruptionEvent], cut_h: int | None = None,
-                      time_budget_s: float | None = None) -> Proposal:
+                      time_budget_s: float | None = None, constraints=None) -> Proposal:
+        """Replanifica con los eventos nuevos MAS los eventos abiertos anteriores.
+        ``constraints``: restricciones del jefe de obra (FeedbackConstraints)."""
         if self.db:
             for e in events:
                 self.db.execute("INSERT OR IGNORE INTO events VALUES (?,?,?,?)",
                                 (e.id, self.ws.project.id, e.model_dump_json(), _now()))
             self.db.commit()
+        if self.ws.approved is None:
+            raise ValueError("no existe programa aprobado sobre el cual replanificar")
+        with self.lock:
+            dup, blocked, news = self._register(events)
+            batch = self.open_events()
+            if events and news == 0 and not blocked:
+                # reenvio sin informacion nueva (p.ej. reintento de red): respuesta idempotente
+                active = next((p for p in self.proposals.values() if p.status == ApprovalStatus.PROPOSED
+                               and set(e.id for e in events) <= set(p.event_ids)), None)
+                if active is not None:
+                    self.history.append({"version": self.ws.project.version, "action": "reenvio_idempotente",
+                                         "events": [e.id for e in events], "proposal": active.id})
+                    return active
+                if dup and len(dup) == len(events):
+                    batch = []
+        if not batch:
+            status = ApprovalStatus.MANUAL_REVIEW if blocked else ApprovalStatus.NO_ACTION_NEEDED
+            msg = (f"Correccion de eventos ya aplicados ({', '.join(blocked)}): requiere revision manual."
+                   if blocked else f"Eventos ya aplicados al programa vigente ({', '.join(dup)}): sin cambios.")
+            prop = self._plain_proposal(status, [*blocked, *dup], msg)
+            with self.lock:
+                self.proposals[prop.id] = prop
+            self._save_proposal(prop)
+            return prop
         version_at_start = self.ws.project.version
         snap_at_start = self._snapshot()
         orch = Orchestrator(self.ws, self.cfg, llm=self.llm, processed_event_ids=self.processed_events)
-        prop = orch.handle(events, cut_h=cut_h, time_budget_s=time_budget_s)
+        try:
+            prop = orch.handle(batch, cut_h=cut_h, time_budget_s=time_budget_s, constraints=constraints)
+        except Exception as exc:
+            # el evento no queda marcado: se puede reintentar
+            self.history.append({"version": version_at_start, "action": "fallo_calculo",
+                                 "events": [e.id for e in batch], "error": repr(exc)[:300]})
+            raise
         prop.state_snapshot = snap_at_start
         with self.lock:
             if self.ws.project.version != version_at_start:
@@ -122,12 +252,33 @@ class ReplanningService:
                     other.status = ApprovalStatus.SUPERSEDED
                     self._save_proposal(other)
             self.proposals[prop.id] = prop
-            self._scenario_projects = dict(self.ws.scenario_projects)
-            prop_projects = {a.id: self.ws.scenario_projects.get(a.id) for a in prop.alternatives}
-            self._proposal_projects = getattr(self, "_proposal_projects", {})
-            self._proposal_projects[prop.id] = prop_projects
+            self._proposal_projects[prop.id] = {a.id: self.ws.scenario_projects.get(a.id) for a in prop.alternatives}
+            used = set(prop.event_ids) if prop.status not in (ApprovalStatus.NEEDS_EVIDENCE,
+                                                                ApprovalStatus.MANUAL_REVIEW) else set()
+            for e in batch:
+                rec = self.events[e.id]
+                if rec.state == "APPLIED":
+                    continue
+                rec.state = "OPEN" if e.id in used else "NEEDS_EVIDENCE"
+                if e.id in used:
+                    rec.proposal_ids.append(prop.id)
+                self._save_event(rec)
         self._save_proposal(prop)
         return prop
+
+    def replan(self, cut_h: int | None = None, constraints=None, time_budget_s: float | None = None) -> Proposal:
+        """Recalcula con los eventos abiertos (p.ej. tras un rechazo con nuevas restricciones)."""
+        return self.submit_events([], cut_h=cut_h, time_budget_s=time_budget_s, constraints=constraints)
+
+    def _plain_proposal(self, status: ApprovalStatus, event_ids: list[str], summary: str) -> Proposal:
+        import uuid
+
+        a = self.ws.approved
+        return Proposal(id=f"PR-{uuid.uuid4().hex[:8]}", project_id=self.ws.project.id,
+                        source_version=self.ws.project.version, event_ids=event_ids,
+                        baseline_makespan_h=a.makespan_h, passive_makespan_h=a.makespan_h, original_schedule=a,
+                        alternatives=[], status=status, expires_at_version=self.ws.project.version,
+                        summary=summary)
 
     def approve(self, proposal_id: str, alternative_id: str, user: str) -> Schedule:
         with self.lock:
@@ -161,6 +312,12 @@ class ReplanningService:
             self._refresh_logistics()
             prop.status = ApprovalStatus.APPROVED
             prop.decided_by = user
+            for eid in prop.event_ids:
+                rec = self.events.get(eid)
+                if rec is None:  # evento calculado por otro servicio (p.ej. el puente de abastecimiento)
+                    continue
+                rec.state = "APPLIED"
+                self._save_event(rec)
             self.history.append({"version": new_version, "action": "approve", "proposal": proposal_id,
                                  "alternative": alternative_id, "user": user, "makespan_h": alt.makespan_h})
             if self.db:
@@ -189,7 +346,10 @@ class ReplanningService:
         if callable(hook):
             hook(self.ws.project, self.ws.approved)
 
-    def reject(self, proposal_id: str, user: str, reason: str = "") -> Proposal:
+    def reject(self, proposal_id: str, user: str, reason: str = "", category: str = "OTHER") -> Proposal:
+        """Rechazo humano. Los eventos siguen abiertos; ``category`` en REJECTION_CATEGORIES."""
+        if category not in REJECTION_CATEGORIES:
+            raise ValueError(f"categoria de rechazo desconocida: {category}")
         with self.lock:
             prop = self.proposals[proposal_id]
             if prop.status != ApprovalStatus.PROPOSED:
@@ -197,9 +357,14 @@ class ReplanningService:
             prop.status = ApprovalStatus.REJECTED
             prop.decided_by = user
             self.history.append({"version": self.ws.project.version, "action": "reject", "proposal": proposal_id,
-                                 "user": user, "reason": reason})
+                                 "user": user, "reason": reason, "category": category,
+                                 "recommended": prop.recommended_id})
             self._save_proposal(prop)
             return prop
+
+
+REJECTION_CATEGORIES = ("COST", "RESOURCE", "SAFETY", "CONTRACT", "DATA", "STABILITY", "PREFERENCE",
+                        "OTHER")
 
 
 def _now() -> str:

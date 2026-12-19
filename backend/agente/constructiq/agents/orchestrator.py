@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
+from constructiq.agents.feedback import FeedbackConstraints
 from constructiq.agents.llm import LLMError, LLMProvider, NullProvider
 from constructiq.agents.tools import NoArgs, ToolRegistry, ToolSpec, Workspace, build_registry
 from constructiq.domain.models import (
@@ -84,6 +85,7 @@ class _Ctx:
         self.events: list[DisruptionEvent] = []
         self.cut_h = 0
         self.overdue: list[str] = []
+        self.constraints = None
 
 
 class HypArgs(BaseModel):
@@ -153,9 +155,13 @@ class Orchestrator:
 
     # ------------------------------------------------------------------ flujo principal
     def handle(self, events: list[DisruptionEvent], cut_h: int | None = None,
-               time_budget_s: float | None = None) -> Proposal:
+               time_budget_s: float | None = None, constraints: FeedbackConstraints | None = None) -> Proposal:
         t_start = time.perf_counter()
         ws, cfg, ctx = self.ws, self.cfg, self.ctx
+        ctx.constraints = constraints
+        if constraints is not None:
+            self._d("comunicador", "restricciones_jefe_obra", detalle=constraints.describe(),
+                    no_interpretado=constraints.unparsed)
         if ws.approved is None:
             raise ValueError("no existe programa aprobado sobre el cual replanificar")
         base_version = ws.project.version
@@ -215,6 +221,13 @@ class Orchestrator:
         self._d("matematico", "corte_y_eventos", cut_h=ctx.cut_h, events=[e.id for e in ctx.events])
         ws.schedules["approved"] = ws.approved
         pas = self._tool("matematico", "calculate_passive_impact")
+        passive = ws.schedules.get("passive")
+        if pas["verified"] and passive is not None and passive.n_changes == 0 \
+                and passive.makespan_h <= ws.approved.makespan_h:
+            self._d("matematico", "sin_intervencion", reason="el programa vigente sigue factible sin cambios")
+            return self._empty_proposal(ApprovalStatus.NO_ACTION_NEEDED, base_version, [e.id for e in ctx.events],
+                                        "El evento no afecta el programa vigente: sigue factible y verificado "
+                                        "sin cambios. No requiere intervencion.")
         opt = self._tool("matematico", "run_cp_sat")
         r = ctx.last_opt
         if r.schedule is None:
@@ -314,6 +327,19 @@ class Orchestrator:
         else:
             self._d("investigador", "omitido", reason="sin atraso residual relevante")
 
+        # restricciones del jefe de obra: las alternativas que las violan no son aprobables
+        fc = ctx.constraints
+        if fc is not None:
+            for a in alts:
+                why = []
+                if fc.max_incremental_cost_clp is not None and a.cost_clp > fc.max_incremental_cost_clp:
+                    why.append(f"costo {a.cost_clp:,} > tope {fc.max_incremental_cost_clp:,} CLP")
+                if fc.max_makespan_h is not None and a.makespan_h > fc.max_makespan_h:
+                    why.append(f"termino {a.makespan_h} h > {fc.max_makespan_h} h")
+                if why:
+                    a.approvable = False
+                    a.risks.append("Fuera de las restricciones del jefe de obra: " + "; ".join(why))
+
         # pareto
         verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED]
         pts = [(a.makespan_h, a.cost_clp, a.disruption or 0) for a in verified]
@@ -387,13 +413,26 @@ class Orchestrator:
         return out
 
     def select_hypotheses(self, summ: dict, project) -> list[Hypothesis]:
+        hyps = self._select_hypotheses(summ, project)
+        fc = getattr(self.ctx, "constraints", None)
+        if fc is not None and fc.forbid_kinds:
+            dropped = [h.id for h in hyps if h.kind in fc.forbid_kinds]
+            if dropped:
+                self._d("investigador", "hipotesis_excluidas_por_jefe_obra", ids=dropped)
+            hyps = [h for h in hyps if h.kind not in fc.forbid_kinds]
+        return hyps
+
+    def _select_hypotheses(self, summ: dict, project) -> list[Hypothesis]:
         """Seleccion de hipotesis. Con LLM: el agente investigador consulta herramientas de lectura
         y elige/ordena SOLO entre candidatas derivadas de los datos (no inventa parametros).
         Sin LLM, o ante cualquier fallo o respuesta invalida: orden determinista."""
-        default = self.propose_hypotheses(summ, project)
+        fc = getattr(self.ctx, "constraints", None)
+        forbid = set(fc.forbid_kinds) if fc is not None else set()
+        allc = [h for h in self.propose_hypotheses(summ, project, limit=None) if h.kind not in forbid]
+        default = allc[: self.cfg.max_hypotheses]
         if isinstance(self.llm, NullProvider):
             return default
-        cands = self.propose_hypotheses(summ, project, limit=None)
+        cands = allc
         by_id = {h.id: h for h in cands}
         catalog = [{"id": h.id, "tipo": h.kind, "descripcion": h.label, "fundamento": h.rationale,
                     "evidencia_requerida": h.evidence_required, "evidencia_faltante": h.missing_evidence}
