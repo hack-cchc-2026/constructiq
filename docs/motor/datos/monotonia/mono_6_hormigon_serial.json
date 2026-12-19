@@ -1,0 +1,1306 @@
+{
+"huella_base": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+"orden": "serial",
+"piso": 6,
+"material": "hormigón",
+"filas": [
+{
+"dias": 1,
+"texto": "El hormigón del piso 6 viene atrasado 1 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-07",
+"disponible_efectiva": "2027-08-07",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 3808,
+"corte_h": 0
+}
+],
+"C_pasivo": 9344,
+"C_ref": 9344,
+"impacto_h": 0,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 2
+},
+{
+"dias": 2,
+"texto": "El hormigón del piso 6 viene atrasado 2 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-08",
+"disponible_efectiva": "2027-08-08",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 3832,
+"corte_h": 0
+}
+],
+"C_pasivo": 9344,
+"C_ref": 9344,
+"impacto_h": 0,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 2
+},
+{
+"dias": 3,
+"texto": "El hormigón del piso 6 viene atrasado 3 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-09",
+"disponible_efectiva": "2027-08-09",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 3856,
+"corte_h": 0
+}
+],
+"C_pasivo": 9344,
+"C_ref": 9344,
+"impacto_h": 0,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 2
+},
+{
+"dias": 4,
+"texto": "El hormigón del piso 6 viene atrasado 4 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-10",
+"disponible_efectiva": "2027-08-10",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 3880,
+"corte_h": 0
+}
+],
+"C_pasivo": 9344,
+"C_ref": 9344,
+"impacto_h": 0,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 15
+},
+{
+"dias": 5,
+"texto": "El hormigón del piso 6 viene atrasado 5 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-11",
+"disponible_efectiva": "2027-08-11",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 3904,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 222
+},
+{
+"dias": 6,
+"texto": "El hormigón del piso 6 viene atrasado 6 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-12",
+"disponible_efectiva": "2027-08-12",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 3928,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 222
+},
+{
+"dias": 7,
+"texto": "El hormigón del piso 6 viene atrasado 7 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-13",
+"disponible_efectiva": "2027-08-13",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 3952,
+"corte_h": 0
+}
+],
+"C_pasivo": 9344,
+"C_ref": 9344,
+"impacto_h": 0,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 16
+},
+{
+"dias": 8,
+"texto": "El hormigón del piso 6 viene atrasado 8 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-14",
+"disponible_efectiva": "2027-08-14",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 3976,
+"corte_h": 0
+}
+],
+"C_pasivo": 9344,
+"C_ref": 9344,
+"impacto_h": 0,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 15
+},
+{
+"dias": 9,
+"texto": "El hormigón del piso 6 viene atrasado 9 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-15",
+"disponible_efectiva": "2027-08-15",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4000,
+"corte_h": 0
+}
+],
+"C_pasivo": 9344,
+"C_ref": 9344,
+"impacto_h": 0,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 15
+},
+{
+"dias": 10,
+"texto": "El hormigón del piso 6 viene atrasado 10 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-16",
+"disponible_efectiva": "2027-08-16",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4024,
+"corte_h": 0
+}
+],
+"C_pasivo": 9344,
+"C_ref": 9344,
+"impacto_h": 0,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 15
+},
+{
+"dias": 11,
+"texto": "El hormigón del piso 6 viene atrasado 11 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-17",
+"disponible_efectiva": "2027-08-17",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4048,
+"corte_h": 0
+}
+],
+"C_pasivo": 9344,
+"C_ref": 9344,
+"impacto_h": 0,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 17
+},
+{
+"dias": 12,
+"texto": "El hormigón del piso 6 viene atrasado 12 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-18",
+"disponible_efectiva": "2027-08-18",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4072,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 219
+},
+{
+"dias": 13,
+"texto": "El hormigón del piso 6 viene atrasado 13 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-19",
+"disponible_efectiva": "2027-08-19",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4096,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 216
+},
+{
+"dias": 14,
+"texto": "El hormigón del piso 6 viene atrasado 14 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-20",
+"disponible_efectiva": "2027-08-20",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4120,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 217
+},
+{
+"dias": 15,
+"texto": "El hormigón del piso 6 viene atrasado 15 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-21",
+"disponible_efectiva": "2027-08-21",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4144,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4144,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4144,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4144,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4144,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 217
+},
+{
+"dias": 16,
+"texto": "El hormigón del piso 6 viene atrasado 16 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-22",
+"disponible_efectiva": "2027-08-22",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4168,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4168,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4168,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4168,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4168,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 217
+},
+{
+"dias": 17,
+"texto": "El hormigón del piso 6 viene atrasado 17 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-23",
+"disponible_efectiva": "2027-08-23",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4192,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4192,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4192,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4192,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4192,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 217
+},
+{
+"dias": 18,
+"texto": "El hormigón del piso 6 viene atrasado 18 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-24",
+"disponible_efectiva": "2027-08-24",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4216,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4216,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4216,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4216,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4216,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 217
+},
+{
+"dias": 19,
+"texto": "El hormigón del piso 6 viene atrasado 19 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-25",
+"disponible_efectiva": "2027-08-25",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4240,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4240,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4240,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4240,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4240,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 212
+},
+{
+"dias": 20,
+"texto": "El hormigón del piso 6 viene atrasado 20 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-26",
+"disponible_efectiva": "2027-08-26",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4264,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4264,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4264,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4264,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4264,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 214
+},
+{
+"dias": 21,
+"texto": "El hormigón del piso 6 viene atrasado 21 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-08-06",
+"disponible_original": "2027-08-06",
+"entrega_modificada": "2027-08-27",
+"disponible_efectiva": "2027-08-27",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-hormigon_muros",
+"not_before_h": 4288,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-hormigon_muros",
+"not_before_h": 4288,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-hormigon_muros",
+"not_before_h": 4288,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-hormigon_muros",
+"not_before_h": 4288,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-hormigon_muros",
+"not_before_h": 4288,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 216
+}
+],
+"hallazgos": [
+{
+"d1": 5,
+"d2": 7,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 215,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-curado",
+"P05-LOS3-enfierradura_losa",
+"P05-LOS3-hormigon_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR1-moldaje_muros"
+],
+"causa": "algoritmo (esquema serial)"
+},
+{
+"d1": 5,
+"d2": 8,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 215,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-curado",
+"P05-LOS3-enfierradura_losa",
+"P05-LOS3-hormigon_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR1-moldaje_muros"
+],
+"causa": "algoritmo (esquema serial)"
+},
+{
+"d1": 5,
+"d2": 9,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 215,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-curado",
+"P05-LOS3-enfierradura_losa",
+"P05-LOS3-hormigon_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR1-moldaje_muros"
+],
+"causa": "algoritmo (esquema serial)"
+},
+{
+"d1": 5,
+"d2": 10,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 215,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-curado",
+"P05-LOS3-enfierradura_losa",
+"P05-LOS3-hormigon_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR1-moldaje_muros"
+],
+"causa": "algoritmo (esquema serial)"
+},
+{
+"d1": 5,
+"d2": 11,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 211,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-enfierradura_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR2-enfierradura_muros",
+"P06-MUR5-descimbre_muros",
+"P06-MUR5-enfierradura_muros"
+],
+"causa": "algoritmo (esquema serial)"
+},
+{
+"d1": 6,
+"d2": 7,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 214,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-curado",
+"P05-LOS3-hormigon_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR1-moldaje_muros",
+"P06-MUR2-enfierradura_muros"
+],
+"causa": "algoritmo (esquema serial)"
+},
+{
+"d1": 6,
+"d2": 8,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 215,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-curado",
+"P05-LOS3-enfierradura_losa",
+"P05-LOS3-hormigon_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR1-moldaje_muros"
+],
+"causa": "algoritmo (esquema serial)"
+},
+{
+"d1": 6,
+"d2": 9,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 215,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-curado",
+"P05-LOS3-enfierradura_losa",
+"P05-LOS3-hormigon_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR1-moldaje_muros"
+],
+"causa": "algoritmo (esquema serial)"
+},
+{
+"d1": 6,
+"d2": 10,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 215,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-curado",
+"P05-LOS3-enfierradura_losa",
+"P05-LOS3-hormigon_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR1-moldaje_muros"
+],
+"causa": "algoritmo (esquema serial)"
+},
+{
+"d1": 6,
+"d2": 11,
+"C1": 9512,
+"C2": 9344,
+"release_domina": true,
+"release_menores": [],
+"n_release_menores": 0,
+"n_adelantadas": 211,
+"adelantadas": [
+"P05-LOS1-curado",
+"P05-LOS1-hormigon_losa",
+"P05-LOS3-enfierradura_losa",
+"P06-LOS1-curado",
+"P06-LOS1-enfierradura_losa",
+"P06-LOS1-hormigon_losa",
+"P06-LOS1-moldaje_losa",
+"P06-LOS2-curado",
+"P06-LOS2-enfierradura_losa",
+"P06-LOS2-hormigon_losa",
+"P06-LOS3-curado",
+"P06-LOS3-enfierradura_losa",
+"P06-LOS3-hormigon_losa",
+"P06-LOS3-moldaje_losa",
+"P06-MUR1-descimbre_muros",
+"P06-MUR1-enfierradura_muros",
+"P06-MUR1-hormigon_muros",
+"P06-MUR2-enfierradura_muros",
+"P06-MUR5-descimbre_muros",
+"P06-MUR5-enfierradura_muros"
+],
+"causa": "algoritmo (esquema serial)"
+}
+]
+}

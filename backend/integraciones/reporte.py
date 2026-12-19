@@ -290,7 +290,11 @@ class ExtractorReglas:
                        + _NUM + r"\s+dias?\b", t)
              or re.search(r"\b" + _NUM + r"\s+dias?\s+(?:de\s+)?(?:atraso|demora|retraso|tarde)\b", t))
         if m:
-            datos["dias_atraso"], frag["dias_atraso"] = _valor(m.group(1)), m.group(0)
+            dias = _valor(m.group(1))
+            if dias:
+                datos["dias_atraso"], frag["dias_atraso"] = dias, m.group(0)
+            else:  # «atrasado 0 días» no es un atraso: se pregunta, no se inventa uno ni se cae
+                amb.append(f"«{m.group(0)}» no indica un atraso; ¿cuántos días se atrasa o ya llegó?")
 
         for ancla in re.finditer(ANCLA_ENTREGA, t):
             ventana = t[ancla.start():ancla.end() + 40]

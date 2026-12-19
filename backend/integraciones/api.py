@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
 from .canal import (Conflicto, NoAutorizado, RespuestaAprobacion, RespuestaChat, SesionTerreno,
-                    SolicitudAprobacion)
+                    SolicitudAmpliado, SolicitudAprobacion)
 from .config import ConfigCalculo, ConfigTerreno
 from .gerencia import crear_router_gerencia
 from .msproject import crear_router_msproject
@@ -40,6 +40,16 @@ def crear_router(sesion: Callable[[], SesionTerreno]) -> APIRouter:
     def mensaje(m: MensajeTerreno):
         try:
             return sesion().recibir(m)
+        except NoAutorizado as error:
+            raise HTTPException(403, str(error)) from error
+        except Conflicto as error:
+            raise HTTPException(409, str(error)) from error
+
+    @r.post("/analisis_ampliado", response_model=RespuestaChat)
+    def analisis_ampliado(s: SolicitudAmpliado):
+        """Modo exhaustivo a pedido: devuelve una propuesta nueva vinculada (mejora_de); no reemplaza."""
+        try:
+            return sesion().analisis_ampliado(s)
         except NoAutorizado as error:
             raise HTTPException(403, str(error)) from error
         except Conflicto as error:

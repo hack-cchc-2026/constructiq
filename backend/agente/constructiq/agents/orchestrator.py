@@ -48,6 +48,7 @@ from constructiq.agents.tool_loop import parse_json_answer, run_tool_loop
 from constructiq.planning.events import (
     apply_event,
     detect_contradictions,
+    reconcile_activity_delays,
     freeze_progress,
     overdue_lots,
     validate_event,
@@ -178,7 +179,7 @@ class Orchestrator:
         ws, ctx, cfg = self.ws, self.ctx, self.cfg
 
         def passive(_ws, _a):
-            s, rep = passive_impact(ctx.disrupted, ws.approved)
+            s, rep = passive_impact(ctx.disrupted, ws.approved, self.cfg.passive_order)
             if s is not None:
                 ws.schedules["passive"] = s
                 ws.scenario_projects["passive"] = ctx.disrupted
@@ -312,6 +313,9 @@ class Orchestrator:
                 self._d("monitoreo", "evento_duplicado_ignorado", event_id=ev.id)
                 continue
             fresh.append(ev)
+        fresh, conciliacion = reconcile_activity_delays(fresh)
+        for c in conciliacion:
+            self._d("monitoreo", "conciliacion_evento", **c)
         contradictions = detect_contradictions(fresh)
         for c in contradictions:
             self._d("monitoreo", "contradiccion", detail=c)
@@ -445,7 +449,13 @@ class Orchestrator:
         alts.append(mk_alt("A1", "Reprogramación verificada", r.schedule, ctx.disrupted,
                            r.schedule.cost_clp, "Reordena actividades futuras respetando restricciones duras."))
         # variantes de estabilidad (epsilon sobre plazo, minimizando perturbacion)
-        for k, eps in enumerate(cfg.epsilon_steps_h):
+        diferir = (cfg.defer_variants and C0 <= C_ref
+                   and r.schedule.verification_status == VerificationStatus.PASSED)
+        if diferir:
+            self._d("pareto", "variantes_diferidas", n=len(cfg.epsilon_steps_h),
+                    reason="la reprogramacion verificada recupera el termino vigente; las variantes de "
+                           "menor perturbacion quedan para el analisis ampliado")
+        for k, eps in enumerate(() if diferir else cfg.epsilon_steps_h):
             if self._time_left(t_start, time_budget_s) <= 0:
                 break
             rr = self._solve(ctx.disrupted, ws.approved, cfg, label=f"estable_{eps}",

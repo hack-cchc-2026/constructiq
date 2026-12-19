@@ -1,0 +1,97 @@
+"""Política adaptativa (interactivo → análisis ampliado) y propuesta ampliada sin sustitución silenciosa."""
+import pytest
+
+from constructiq.domain.models import ApprovalStatus
+
+from .api import nueva_sesion
+from .canal import Conflicto, SolicitudAmpliado, SolicitudAprobacion, politica_adaptativa
+from .reporte import MensajeTerreno
+from .test_ho_p6 import SEIS_PISOS, _alt, _prog, _propuesta
+
+
+def _rr(estado):
+    return {"type": "decision", "action": "reprogramacion_resultado",
+            "detail": {"recuperacion_rapida": {"estado": estado}}}
+
+
+def test_politica_no_sugiere_si_recupera_todo_o_no_hay_impacto():
+    a1 = _alt("A1", _prog(0), mk=90)
+    assert politica_adaptativa(_propuesta([a1], "A1", [_rr("FEASIBLE")]))["sugerir"] is False
+    assert politica_adaptativa(_propuesta([a1], "A1", pasivo=90))["sugerir"] is False
+
+
+def test_politica_sugiere_con_atraso_residual_o_sin_alternativa():
+    a1 = _alt("A1", _prog(0), mk=110)
+    p = politica_adaptativa(_propuesta([a1], "A1", [_rr("UNKNOWN")]))
+    assert p["sugerir"] and "20 h de atraso residual" in p["motivos"][0]
+    assert "no está demostrado que no exista" in p["motivos"][1]
+    p = politica_adaptativa(_propuesta([a1], "A1", [_rr("INFEASIBLE")]))
+    assert "con esas condiciones no existe" in p["motivos"][1]
+    assert politica_adaptativa(_propuesta([], None))["motivos"] == ["no hay una alternativa aprobable"]
+
+
+@pytest.fixture()
+def sesion_con_propuesta():
+    sesion = nueva_sesion(**SEIS_PISOS, time_budget_s=5)
+    r = sesion.recibir(MensajeTerreno(mensaje_id="HO-P6-amp", remitente="jefe_obra",
+                                      texto="El hormigón del piso 6 viene atrasado 20 días"))
+    assert r.estado == "propuesta" and r.modo_calculo == "interactivo"
+    return sesion, r
+
+
+def test_ampliado_es_otra_propuesta_y_no_reemplaza_a_la_interactiva(sesion_con_propuesta, monkeypatch):
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_TIEMPO_S", "5")  # el ampliado usa al menos 15 s
+    sesion, r = sesion_con_propuesta
+    amp = sesion.analisis_ampliado(SolicitudAmpliado(propuesta_id=r.propuesta_id, remitente="jefe_obra"))
+    assert amp.modo_calculo == "exhaustivo" and amp.mejora_de == r.propuesta_id
+    assert amp.propuesta_id != r.propuesta_id and not amp.analisis_ampliado_sugerido
+    original, nueva = sesion.motor.proposals[r.propuesta_id], sesion.motor.proposals[amp.propuesta_id]
+    assert original.status == ApprovalStatus.PROPOSED and nueva.status == ApprovalStatus.PROPOSED
+    assert original.content_hash != nueva.content_hash
+    assert "no la reemplaza" in amp.texto
+    # aprobar una deja vencida a la otra (por versión): nunca dos programas aprobados a la vez
+    sesion.aprobar(SolicitudAprobacion(propuesta_id=amp.propuesta_id, alternativa_id=amp.alternativas[0].alternativa_id,
+                                       remitente="jefe_obra"))
+    with pytest.raises(Conflicto):
+        sesion.aprobar(SolicitudAprobacion(propuesta_id=r.propuesta_id, alternativa_id=r.alternativas[0].alternativa_id,
+                                           remitente="jefe_obra"))
+    assert sesion.motor.ws.project.version == 2
+
+
+def test_ampliado_de_una_propuesta_desconocida_o_vencida_se_rechaza(sesion_con_propuesta):
+    sesion, r = sesion_con_propuesta
+    with pytest.raises(Conflicto, match="desconocida"):
+        sesion.analisis_ampliado(SolicitudAmpliado(propuesta_id="P-no", remitente="jefe_obra"))
+    sesion.aprobar(SolicitudAprobacion(propuesta_id=r.propuesta_id, alternativa_id=r.alternativas[0].alternativa_id,
+                                       remitente="jefe_obra"))
+    with pytest.raises(Conflicto):
+        sesion.analisis_ampliado(SolicitudAmpliado(propuesta_id=r.propuesta_id, remitente="jefe_obra"))
+
+
+def _variantes(sesion, defer):
+    sesion.motor.cfg = sesion.motor.cfg.model_copy(update=dict(
+        defer_variants=defer, cp_time_s=8, fast_recovery=True, fast_hint="base", fast_recovery_share=0.25,
+        fast_recovery_stop=True))
+    r = sesion.recibir(MensajeTerreno(mensaje_id=f"HO-P6-dif-{defer}", remitente="jefe_obra",
+                                      texto="El hormigón del piso 6 viene atrasado 5 días"))
+    p = sesion.motor.proposals[r.propuesta_id]
+    diferidas = [t for t in p.trace if t.get("type") == "decision" and t.get("action") == "variantes_diferidas"]
+    return r, p, diferidas
+
+
+def test_variantes_diferidas_solo_con_recuperacion_completa_y_quedan_registradas():
+    sesion = nueva_sesion(**SEIS_PISOS, time_budget_s=10)
+    r, p, diferidas = _variantes(sesion, True)
+    a1 = next(a for a in p.alternatives if a.id == "A1")
+    if a1.makespan_h <= p.baseline_makespan_h:  # A1 recupera el término vigente: se difieren
+        assert diferidas and not [a for a in p.alternatives if a.id.startswith("S")]
+        assert r.analisis_ampliado_sugerido
+        assert any("variantes de menor perturbación" in m for m in r.motivos_ampliado)
+    else:  # sin recuperación completa no se difiere nada
+        assert not diferidas
+
+
+def test_sin_diferir_no_hay_decision_de_diferimiento():
+    sesion = nueva_sesion(**SEIS_PISOS, time_budget_s=10)
+    _, _, diferidas = _variantes(sesion, False)
+    assert not diferidas

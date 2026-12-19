@@ -97,6 +97,16 @@ class RespuestaChat(_Base):
     repetido: bool = False
     nota_calculo: Optional[str] = Field(
         None, description="Qué tan buena es la reprogramación: sin mejora en el tiempo dado, o sin óptimo demostrado")
+    modo_calculo: Literal["interactivo", "exhaustivo"] = "interactivo"
+    analisis_ampliado_sugerido: bool = Field(False, description="La política adaptativa sugiere el análisis ampliado")
+    motivos_ampliado: list[str] = Field(default_factory=list)
+    mejora_de: Optional[str] = Field(
+        None, description="Análisis ampliado: propuesta interactiva de la que deriva. No la reemplaza: ambas siguen aprobables")
+
+
+class SolicitudAmpliado(_Base):
+    propuesta_id: str
+    remitente: str
 
 
 class SolicitudAprobacion(_Base):
@@ -190,6 +200,34 @@ def nota_calculo(propuesta: Proposal) -> Optional[str]:
     return f"La reprogramación es el mejor programa encontrado {tiempo}; no está demostrado que sea el plazo mínimo."
 
 
+def politica_adaptativa(propuesta: Proposal) -> dict:
+    """¿Conviene un análisis ampliado tras la respuesta interactiva? Sin umbrales de un caso.
+
+    Lo sugiere si: no hay alternativa aprobable, la recomendada deja atraso residual respecto del
+    programa vigente, o la búsqueda rápida no encontró recuperación completa (UNKNOWN o INFEASIBLE).
+    Si el pasivo no atrasa el término no hay nada que recuperar. Solo sugiere: el análisis lo pide
+    el jefe de obra y su resultado es una propuesta nueva.
+    """
+    motivos: list[str] = []
+    if propuesta.passive_makespan_h - propuesta.baseline_makespan_h > 0:
+        rec = next((a for a in propuesta.alternatives if a.id == propuesta.recommended_id), None)
+        residual = None if rec is None else rec.makespan_h - propuesta.baseline_makespan_h
+        if rec is None:
+            motivos.append("no hay una alternativa aprobable")
+        elif residual > 0:
+            motivos.append(f"la recomendada deja {residual} h de atraso residual")
+        d = next((t.get("detail") or {} for t in propuesta.trace
+                  if t.get("type") == "decision" and t.get("action") == "reprogramacion_resultado"), {})
+        rr = d.get("recuperacion_rapida") or {}
+        if rr.get("estado") in ("UNKNOWN", "INFEASIBLE") and (residual is None or residual > 0):
+            motivos.append("la búsqueda rápida no encontró una recuperación completa a costo cero"
+                           + (" (con esas condiciones no existe)" if rr.get("estado") == "INFEASIBLE" else
+                              " en su tiempo; no está demostrado que no exista"))
+    if any(t.get("type") == "decision" and t.get("action") == "variantes_diferidas" for t in propuesta.trace):
+        motivos.append("las variantes de menor perturbación se difirieron: el análisis ampliado las calcula")
+    return dict(sugerir=bool(motivos), motivos=motivos)
+
+
 class SesionTerreno:
     def __init__(self, integracion: Integracion, config: Optional[ConfigTerreno] = None,
                  extractor: Optional[Extractor] = None, time_budget_s: float = 30):
@@ -200,6 +238,7 @@ class SesionTerreno:
         self.lock = Lock()
         self.mensajes: dict[str, tuple[MensajeTerreno, RespuestaChat]] = {}
         self.evidencias: dict[str, list[str]] = {}
+        self._resultados: dict[str, Resultado] = {}  # propuesta -> reporte normalizado (análisis ampliado)
         self.aprobaciones: dict[str, RespuestaAprobacion] = {}
         # remitente -> (texto analizado, dato preguntado) del último mensaje que quedó con pregunta
         self.pendientes: dict[str, tuple[str, Optional[str]]] = {}
@@ -282,7 +321,8 @@ class SesionTerreno:
         return RespuestaChat(estado=r.estado.value, mensaje_id=mensaje.mensaje_id, resumen=r.resumen,
                              preguntas=r.preguntas, lote_id=r.lote_id, texto=texto)
 
-    def _con_calculo(self, r: Resultado, calculo: dict, base: dict) -> RespuestaChat:
+    def _con_calculo(self, r: Resultado, calculo: dict, base: dict, modo: str = "interactivo",
+                     mejora_de: Optional[str] = None) -> RespuestaChat:
         estado = calculo["estado"]
         if estado == "requiere_confirmacion":
             preguntas = [f"{p['lote_id']}: {p['motivo']}." for p in calculo["pendientes"]]
@@ -344,10 +384,43 @@ class SesionTerreno:
         nota = nota_calculo(propuesta)
         if nota:
             lineas.append(nota)
+        politica = politica_adaptativa(propuesta)
+        sugerir = politica["sugerir"] and modo == "interactivo"
+        if sugerir:
+            # breve para el chat: los motivos completos van en motivos_ampliado
+            lineas.append("Puedes pedir un análisis ampliado (más tiempo de cálculo); no reemplaza esta propuesta.")
+        if mejora_de:
+            lineas.append(f"Análisis ampliado de la propuesta {mejora_de}: no la reemplaza; aprueba la que prefieras.")
         lineas.append("Toca una opción para aprobarla.")
+        self._resultados[propuesta.id] = r
         return RespuestaChat(estado="propuesta", resumen=resumen, propuesta_id=propuesta.id,
                              alternativas=alternativas, descartadas=descartadas, nota_calculo=nota,
+                             modo_calculo=modo, analisis_ampliado_sugerido=sugerir,
+                             motivos_ampliado=politica["motivos"], mejora_de=mejora_de,
                              texto="\n".join(lineas), **base)
+
+    # ------------------------------------------------------------------ análisis ampliado
+    def analisis_ampliado(self, solicitud: SolicitudAmpliado) -> RespuestaChat:
+        """Modo exhaustivo a pedido: más tiempo de búsqueda general, hipótesis y Pareto.
+
+        Devuelve una propuesta NUEVA (id, versión base y huella propias) con ``mejora_de``. La
+        interactiva sigue PROPOSED y aprobable; aprobar cualquiera deja vencida a la otra por versión.
+        Nada se sustituye en segundo plano.
+        """
+        from .config import ConfigCalculo
+        self._autorizar(solicitud.remitente)
+        with self.lock:
+            original = self.motor.proposals.get(solicitud.propuesta_id)
+            r = self._resultados.get(solicitud.propuesta_id)
+            if original is None or r is None:
+                raise Conflicto(f"Propuesta desconocida en este chat: {solicitud.propuesta_id}")
+            if original.status != ApprovalStatus.PROPOSED:
+                raise Conflicto(f"La propuesta {original.id} está {original.status.value}: envía de nuevo el reporte")
+            tb, cfg = ConfigCalculo.desde_entorno().exhaustivo()
+            base = dict(mensaje_id=f"ampliado-{original.id}", lote_id=r.lote_id, novedad_registrada=False)
+            calculo = self.integracion.proponer(dict(self.evidencias), time_budget_s=tb,
+                                                cfg=self.motor.cfg.model_copy(update=cfg), reemplazar=False)
+            return self._con_calculo(r, calculo, base, modo="exhaustivo", mejora_de=original.id)
 
     # ------------------------------------------------------------------ aprobación
     def aprobar(self, solicitud: SolicitudAprobacion) -> RespuestaAprobacion:

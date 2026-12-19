@@ -1,0 +1,975 @@
+{
+"huella_base": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+"orden": "serial",
+"piso": 9,
+"material": "hormigón",
+"filas": [
+{
+"dias": 1,
+"texto": "El hormigón del piso 9 viene atrasado 1 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-19",
+"disponible_efectiva": "2027-11-19",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6304,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6304,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6304,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6304,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6304,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 127
+},
+{
+"dias": 2,
+"texto": "El hormigón del piso 9 viene atrasado 2 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-20",
+"disponible_efectiva": "2027-11-20",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6328,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6328,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6328,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6328,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6328,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 124
+},
+{
+"dias": 3,
+"texto": "El hormigón del piso 9 viene atrasado 3 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-21",
+"disponible_efectiva": "2027-11-21",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6352,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6352,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6352,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6352,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6352,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 124
+},
+{
+"dias": 4,
+"texto": "El hormigón del piso 9 viene atrasado 4 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-22",
+"disponible_efectiva": "2027-11-22",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6376,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6376,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6376,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6376,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6376,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 124
+},
+{
+"dias": 5,
+"texto": "El hormigón del piso 9 viene atrasado 5 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-23",
+"disponible_efectiva": "2027-11-23",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6400,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6400,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6400,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6400,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6400,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 122
+},
+{
+"dias": 6,
+"texto": "El hormigón del piso 9 viene atrasado 6 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-24",
+"disponible_efectiva": "2027-11-24",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6424,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6424,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6424,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6424,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6424,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 121
+},
+{
+"dias": 7,
+"texto": "El hormigón del piso 9 viene atrasado 7 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-25",
+"disponible_efectiva": "2027-11-25",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6448,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6448,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6448,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6448,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6448,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 121
+},
+{
+"dias": 8,
+"texto": "El hormigón del piso 9 viene atrasado 8 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-26",
+"disponible_efectiva": "2027-11-26",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6472,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6472,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6472,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6472,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6472,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 121
+},
+{
+"dias": 9,
+"texto": "El hormigón del piso 9 viene atrasado 9 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-27",
+"disponible_efectiva": "2027-11-27",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6496,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6496,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6496,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6496,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6496,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 120
+},
+{
+"dias": 10,
+"texto": "El hormigón del piso 9 viene atrasado 10 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-28",
+"disponible_efectiva": "2027-11-28",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6520,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6520,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6520,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6520,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6520,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 120
+},
+{
+"dias": 11,
+"texto": "El hormigón del piso 9 viene atrasado 11 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-29",
+"disponible_efectiva": "2027-11-29",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6544,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6544,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6544,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6544,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6544,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 120
+},
+{
+"dias": 12,
+"texto": "El hormigón del piso 9 viene atrasado 12 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-11-30",
+"disponible_efectiva": "2027-11-30",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6568,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6568,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6568,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6568,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6568,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 120
+},
+{
+"dias": 13,
+"texto": "El hormigón del piso 9 viene atrasado 13 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-12-01",
+"disponible_efectiva": "2027-12-01",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6592,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6592,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6592,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6592,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6592,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 119
+},
+{
+"dias": 14,
+"texto": "El hormigón del piso 9 viene atrasado 14 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-12-02",
+"disponible_efectiva": "2027-12-02",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6616,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6616,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6616,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6616,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6616,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 119
+},
+{
+"dias": 15,
+"texto": "El hormigón del piso 9 viene atrasado 15 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-12-03",
+"disponible_efectiva": "2027-12-03",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6640,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6640,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6640,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6640,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6640,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 118
+},
+{
+"dias": 16,
+"texto": "El hormigón del piso 9 viene atrasado 16 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-12-04",
+"disponible_efectiva": "2027-12-04",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6664,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6664,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6664,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6664,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6664,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 118
+},
+{
+"dias": 17,
+"texto": "El hormigón del piso 9 viene atrasado 17 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-12-05",
+"disponible_efectiva": "2027-12-05",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6688,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6688,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6688,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6688,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6688,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 118
+},
+{
+"dias": 18,
+"texto": "El hormigón del piso 9 viene atrasado 18 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-12-06",
+"disponible_efectiva": "2027-12-06",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6712,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6712,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6712,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6712,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6712,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 118
+},
+{
+"dias": 19,
+"texto": "El hormigón del piso 9 viene atrasado 19 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-12-07",
+"disponible_efectiva": "2027-12-07",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6736,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6736,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6736,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6736,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6736,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 118
+},
+{
+"dias": 20,
+"texto": "El hormigón del piso 9 viene atrasado 20 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-12-08",
+"disponible_efectiva": "2027-12-08",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6760,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6760,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6760,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6760,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6760,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 118
+},
+{
+"dias": 21,
+"texto": "El hormigón del piso 9 viene atrasado 21 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "HO-P9",
+"hoy": "2027-03-01",
+"entrega_original": "2027-11-18",
+"disponible_original": "2027-11-18",
+"entrega_modificada": "2027-12-09",
+"disponible_efectiva": "2027-12-09",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P09-MUR1-hormigon_muros",
+"not_before_h": 6784,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR2-hormigon_muros",
+"not_before_h": 6784,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR3-hormigon_muros",
+"not_before_h": 6784,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR4-hormigon_muros",
+"not_before_h": 6784,
+"corte_h": 0
+},
+{
+"activity_id": "P09-MUR5-hormigon_muros",
+"not_before_h": 6784,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 118
+}
+],
+"hallazgos": []
+}

@@ -415,10 +415,13 @@ class Integracion:
         info["estado"] = r["estado"]
 
     def proponer(self, evidencias, time_budget_s=30, cotizaciones=None, motivo=None, *, constraints=None,
-                 _anterior=None):
+                 _anterior=None, cfg=None, reemplazar=True):
         """`constraints` (FeedbackConstraints): condiciones del jefe de obra («Ajustar»). Van al
         orquestador, que deja no aprobables las alternativas que no las cumplen; se conservan en la
         reevaluación automática."""
+        # cfg: configuración del motor para este cálculo (None = la del motor). reemplazar=False
+        # registra la propuesta sin dejar SUPERSEDED a las vigentes (análisis ampliado pedido por el
+        # jefe de obra: ambas quedan aprobables y aprobar una deja vencida a la otra por versión).
         with self.calculo:
             svc = self.abastecimiento
             with svc.lock:
@@ -460,7 +463,7 @@ class Integracion:
                     if actividad.id in suministro:
                         actividad.release_h = max(actividad.release_h or 0,
                                                   suministro[actividad.id]["not_before_h"])
-                escenario = ReplanningService(proyecto, self.motor.cfg, llm=self.motor.llm)
+                escenario = ReplanningService(proyecto, cfg or self.motor.cfg, llm=self.motor.llm)
                 escenario.ws.approved = programa
                 # El adaptador de lectura puede consultar el servicio durante el cálculo.
                 conectar(escenario.ws, svc)
@@ -474,7 +477,7 @@ class Integracion:
                         propuesta.status = ApprovalStatus.SUPERSEDED
                         self.motor._mark(propuesta, RunState.SUPERSEDED, "revision_cambio_durante_calculo")
                 self.motor.register_external_proposal(propuesta, escenario.proposal_projects(propuesta.id),
-                                                      supersede_previous=True)
+                                                      supersede_previous=reemplazar)
                 self.revisiones_propuestas[propuesta.id] = revision
                 comparacion = ficha(propuesta, foto, proyecto, svc, asignacion)
                 if motivo:
