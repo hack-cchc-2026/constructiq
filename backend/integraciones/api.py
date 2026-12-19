@@ -2,7 +2,7 @@
 
     POST /terreno/mensaje   mensaje del jefe de obra -> respuesta corta para el chat
     POST /terreno/aprobar   aprobación con un toque (propuesta_id + alternativa_id)
-    POST /terreno/audio     nota de voz -> transcripción para revisar (no la procesa; ver voz.py)
+    Voz (voz_api.py): POST /terreno/audio, WS /terreno/voz/vivo y POST /terreno/voz/hablar
 
 Para sumarlo a otra app con una Integracion existente:
     app.include_router(crear_router(lambda: SesionTerreno(integracion)))   # una sesión fija
@@ -22,7 +22,7 @@ from pathlib import Path
 from threading import Thread
 from typing import Callable, Optional
 
-from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -32,15 +32,19 @@ from .config import ConfigCalculo, ConfigTerreno
 from .gerencia import crear_router_gerencia
 from .msproject import crear_router_msproject
 from .reporte import MensajeTerreno
-from .voz import (MAX_BYTES, AudioInvalido, Transcripcion, Transcriptor, VozNoDisponible,
-                  transcriptor_por_defecto)
+from .voz import (ConfigVoz, Locutor, Transcriptor, locutor_por_defecto, precargar_todo,
+                  transcriptor_parcial_por_defecto, transcriptor_por_defecto)
+from .voz_api import crear_router_voz
 
 
 def crear_router(sesion: Callable[[], SesionTerreno],
-                 transcriptor: Callable[[], Transcriptor] = transcriptor_por_defecto) -> APIRouter:
+                 transcriptor: Callable[[], Transcriptor] = transcriptor_por_defecto,
+                 transcriptor_parcial: Callable[[], Optional[Transcriptor]] = transcriptor_parcial_por_defecto,
+                 locutor: Callable[[], Locutor] = locutor_por_defecto) -> APIRouter:
     """``sesion``: función que devuelve la sesión vigente (permite reiniciarla en la demo).
 
-    ``transcriptor``: función que devuelve el de voz; por defecto Whisper local, cargado al primer uso.
+    ``transcriptor``, ``transcriptor_parcial`` y ``locutor``: la voz (voz.py). Por defecto, Whisper y
+    Kokoro locales, cargados al primer uso.
     """
     r = APIRouter(prefix="/terreno", tags=["terreno"])
 
@@ -69,29 +73,8 @@ def crear_router(sesion: Callable[[], SesionTerreno],
         except Conflicto as error:
             raise HTTPException(409, str(error)) from error
 
-    @r.post("/audio", response_model=Transcripcion)
-    def audio(archivo: UploadFile = File(...), remitente: str = Form(...)):
-        """Solo transcribe. El texto vuelve al chat para que el jefe de obra lo revise y lo envíe.
-
-        Es ``def`` (no ``async``): FastAPI lo corre en un hilo y los segundos de cálculo de Whisper no
-        bloquean los demás endpoints.
-        """
-        # Se autoriza antes de leer el audio: transcribir cuesta segundos de CPU.
-        if not sesion().config.autorizado(remitente):
-            raise HTTPException(403, f"Remitente no autorizado: {remitente}")
-        datos = archivo.file.read(MAX_BYTES + 1)
-        if len(datos) > MAX_BYTES:
-            raise HTTPException(413, f"El audio supera {MAX_BYTES // (1024 * 1024)} MB. Graba una nota más corta.")
-        try:
-            t = transcriptor().transcribir(datos)
-        except VozNoDisponible as error:
-            raise HTTPException(503, str(error)) from error
-        except AudioInvalido as error:
-            raise HTTPException(422, str(error)) from error
-        if not t.texto:
-            raise HTTPException(422, "No se entendió nada en el audio. Prueba de nuevo o escribe el mensaje.")
-        return t
-
+    r.include_router(crear_router_voz(lambda remitente: sesion().config.autorizado(remitente),
+                                      transcriptor, transcriptor_parcial, locutor))
     return r
 
 
@@ -168,9 +151,8 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
     time_budget_s = calculo.time_budget_s if time_budget_s is None else time_budget_s
     opciones = dict(pisos=pisos, motor_cfg=motor_cfg, baseline_s=baseline_s, time_budget_s=time_budget_s)
     estado = {"sesion": nueva_sesion(**opciones)}
-    voz = transcriptor_por_defecto()
-    if voz.config.precargar:  # ~4 s en CPU; en segundo plano para no atrasar el inicio
-        Thread(target=voz.precargar, name="precarga-voz", daemon=True).start()
+    if ConfigVoz.desde_entorno().precargar:  # ~10 s en CPU; en segundo plano para no atrasar el inicio
+        Thread(target=precargar_todo, name="precarga-voz", daemon=True).start()
     app = FastAPI(title="ConstructIQ · Canal de terreno (demo)")
     app.include_router(crear_router(lambda: estado["sesion"]))
     app.include_router(crear_router_msproject(lambda: estado["sesion"]))

@@ -13,8 +13,9 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `normalizador.py` | De `ReporteTerreno` a una novedad de abastecimiento o a un `DisruptionEvent` (grúa, clima). Devuelve `listo`, `falta_dato` con la pregunta, o `sin_cambios` |
 | `canal.py` | `SesionTerreno`: remitentes autorizados, un solo procesamiento por mensaje, propuesta y aprobación |
 | `api.py` | Router de FastAPI y app de demo con reinicio |
-| `chat.html` | Chat web para el celular, servido en `GET /terreno/chat`, con botón de nota de voz |
-| `voz.py` | Voz a texto con Whisper large-v3-turbo local (faster-whisper): `POST /terreno/audio` |
+| `chat.html` | Chat web para el celular, servido en `GET /terreno/chat`, con pulsar para hablar y respuesta hablada |
+| `voz.py` | Modelos de voz: Whisper large-v3-turbo y small (faster-whisper) y Kokoro, todos locales |
+| `voz_api.py` | Endpoints de voz: texto en vivo por WebSocket, voz del agente y transcripción de archivos |
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
 | `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
 | `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: estado del programa, visor de la torre, riesgos, desviaciones, acciones, presupuesto y caso real |
@@ -193,28 +194,41 @@ Las propuestas de material salen de `Integracion.proponer` y se aprueban con `In
 
 ## Voz
 
-El jefe de obra toca el micrófono, habla y vuelve a tocarlo. `POST /terreno/audio` (multipart: `archivo` y `remitente`) **solo transcribe**: el texto queda en la caja del chat para revisarlo, corregirlo y enviarlo como un mensaje normal. El audio no se procesa como reporte, así un error del reconocimiento no se convierte en una novedad sin que nadie lo vea. Ejemplo medido: «piso dos» se transcribió «piso nos»; enviado tal cual, el agente pregunta de qué piso es en vez de inventarlo.
+**Pulsar para hablar.** El jefe de obra mantiene apretado el micrófono mientras habla (en el computador también sirve mantener apretada la barra espaciadora con el botón enfocado). El texto parcial aparece en la caja mientras habla, y al soltar queda el texto final para revisarlo, corregirlo y enviarlo como un mensaje normal. **La voz solo transcribe:** el audio no se procesa como reporte, así un error del reconocimiento no se convierte en una novedad sin que nadie lo vea. Ejemplo medido: «piso dos» se transcribió «piso nos»; enviado tal cual, el agente pregunta de qué piso es en vez de inventarlo.
 
-Instalación (opcional; sin esto el endpoint responde 503 y el resto del canal funciona):
+**Respuesta hablada.** Si el mensaje salió de la voz, el agente dice «Recibido. Estoy evaluando alternativas.» al instante (queda en caché desde que se aprieta el micrófono) y lee la propuesta cuando el motor termina, frase por frase: la primera suena ~0,4 s después de la respuesta. También lee la confirmación de la aprobación. Apretar el micrófono corta la voz del agente, y 🔊 en el encabezado la apaga. **Aprobar sigue siendo un toque:** la voz no aprueba nada.
+
+| Endpoint | Qué hace |
+|---|---|
+| `WS /terreno/voz/vivo?remitente=…` | Recibe PCM de 16 bits a 16 kHz mientras el botón está apretado; responde `parcial` cada ~1,5 s y `final` al recibir `fin` (protocolo en `voz_api.py`) |
+| `POST /terreno/voz/hablar` | `{texto, remitente}` → WAV. Expande códigos y abreviaturas para leerlos: «HO-P6: 6 ago» → «hormigón del piso 6: 6 de agosto» |
+| `POST /terreno/audio` | Archivo completo (multipart `archivo` y `remitente`). Lo usa el chat cuando el navegador no da micrófono |
+
+Instalación (opcional; sin esto los endpoints de voz responden 503 y el resto del canal funciona):
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r backend\integraciones\requirements-voz.txt
 ```
 
-El modelo `large-v3-turbo` (~1,6 GB) se descarga de Hugging Face la primera vez. Con `CONSTRUCTIQ_VOZ_PRECARGAR=1` la demo lo carga al iniciar, en segundo plano. El resto de las variables está en `voz.py` (modelo, CPU o GPU, duración máxima).
+Los modelos se descargan la primera vez: Whisper `large-v3-turbo` (~1,6 GB) y `small` (~0,5 GB) de Hugging Face, y Kokoro (~120 MB) de GitHub a `~/.cache/constructiq/kokoro`. Con `CONSTRUCTIQ_VOZ_PRECARGAR=1` la demo los carga al iniciar, en segundo plano. Las variables están en `voz.py`.
 
-| CPU de 4 núcleos, int8 | large-v3-turbo | large-v3 |
-|---|---|---|
-| Disco | 1,6 GB | 2,9 GB |
-| Carga del modelo | ~4 s | ~11 a 14 s |
-| RAM pico | ~2,1 GB | ~4,1 GB |
-| Nota de 4 a 7 s | ~5,5 a 6,8 s | ~9,5 a 12 s |
+**Modelos y costo (CPU de 4 núcleos, int8):**
 
-Se eligió turbo: tarda la mitad que large-v3 con la misma calidad en las notas de prueba. Whisper procesa siempre una ventana de 30 s, así que una nota corta cuesta casi lo mismo que una de 20 s; beam 1 no lo acelera. Con GPU debería bajar a menos de 1 s (no medido). Las notas de prueba son voz sintética (espeak-ng): falta medir la calidad con grabaciones reales desde la obra.
+| Uso | Modelo | RAM | Tiempo |
+|---|---|---|---|
+| Texto final | Whisper large-v3-turbo | ~2,1 GB | 5,5 a 6,3 s después de soltar (nota de 8,6 s); con texto en vivo, 7,1 a 7,4 s |
+| Texto en vivo | Whisper small | ~1 GB | 1,3 a 2 s por actualización |
+| Voz del agente | Kokoro-82M (ONNX), voz `ef_dora`, español latinoamericano | ~0,6 GB | ~1,2 s por frase de 3,5 s |
 
-- **El micrófono del navegador exige HTTPS o `localhost`.** Desde el celular por la IP de la red local (`http://192.168…`) no hay micrófono: el botón abre el selector de archivos, donde se puede usar la grabadora del teléfono o una nota de voz de WhatsApp. Para grabar en el chat desde el celular hace falta servir la demo con HTTPS (por ejemplo, un túnel).
-- Formatos: los que lee PyAV (webm y ogg/opus de Chrome y WhatsApp, m4a de Safari). Máximo 10 MB y 120 s.
-- Prueba con Whisper real: `pytest backend/integraciones/test_voz.py -m benchmark -s` (necesita espeak-ng y ffmpeg).
+En total, ~3,7 GB de RAM con los tres modelos cargados.
+
+- **El texto en vivo cuesta ~1,5 s al soltar en CPU:** el último parcial sigue ocupando núcleos cuando arranca el final. Con `CONSTRUCTIQ_VOZ_MODELO_PARCIAL=` (vacía) se desactiva: no hay texto mientras se habla y el final llega antes. Con GPU las dos cosas deberían bajar a menos de 1 s (no medido).
+- **Calidad del texto en vivo:** `small` es solo una vista previa y se equivoca bastante con voz sintética («Hay que sustenderlo»); el texto que queda es el de turbo.
+- **turbo frente a large-v3:** turbo tarda la mitad (5,5 a 6,8 s contra 9,5 a 12 s por nota de 4 a 7 s) y usa la mitad de RAM (2,1 contra 4,1 GB), con la misma calidad en las notas de prueba. Whisper procesa siempre una ventana de 30 s, así que una nota corta cuesta casi lo mismo que una de 20 s; beam 1 no lo acelera.
+- **Falta probar con voces reales:** las notas de prueba son voz sintética (espeak-ng). Falta medir con grabaciones reales desde la obra.
+- **El micrófono del navegador exige HTTPS o `localhost`.** Desde el celular por la IP de la red local (`http://192.168…`) no hay micrófono: el botón abre el selector de archivos, donde se puede usar la grabadora del teléfono o una nota de voz de WhatsApp. Para pulsar y hablar desde el celular hace falta servir la demo con HTTPS (por ejemplo, un túnel).
+- **Licencias:** faster-whisper y los modelos Whisper son MIT; Kokoro es Apache 2.0 y kokoro-onnx MIT. Para el español, Kokoro usa phonemizer y espeak-ng, que son GPL-3.
+- **Pruebas con modelos reales:** `pytest backend/integraciones/test_voz.py -m benchmark -s` (necesita espeak-ng y ffmpeg). La voz de Kokoro se verifica pasándola de vuelta por Whisper.
 
 ## Pendientes
 

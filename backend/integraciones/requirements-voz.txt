@@ -1,5 +1,8 @@
-# Voz a texto del canal de terreno (opcional). Sin esto, POST /terreno/audio responde 503 y el resto funciona.
-# El modelo large-v3-turbo (~1,6 GB) se descarga de Hugging Face la primera vez que se usa.
+# Voz del canal de terreno (opcional). Sin esto, los endpoints de voz responden 503 y el resto funciona.
+# Los modelos se descargan la primera vez que se usan: Whisper large-v3-turbo (~1,6 GB) y small (~0,5 GB)
+# de Hugging Face, y Kokoro (~120 MB) de GitHub.
 faster-whisper==1.2.1
 # faster-whisper 1.2.1 llama a av.open(..., metadata_errors=...), que PyAV 19 ya no acepta (probado: 15 a 18 andan).
 av>=11,<19
+# Voz del agente. Para el español usa phonemizer y espeak-ng (GPL-3), que se instalan con él.
+kokoro-onnx==0.6.1
