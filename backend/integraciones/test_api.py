@@ -24,8 +24,11 @@ from .normalizador import fecha_corta
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
          "octubre", "noviembre", "diciembre")
 
-RAPIDO = dict(pisos=2, motor_cfg=dict(cp_time_s=2, hypothesis_cp_time_s=1, max_hypotheses=1),
-              baseline_s=2, time_budget_s=10)
+# Programa base reproducible: CP-SAT con limite en tiempo determinista (el de reloj, holgado, no corta
+# antes). Con limite por reloj la base variaba segun la maquina y cambiaba la holgura de los lotes.
+RAPIDO = dict(pisos=2, motor_cfg=dict(cp_time_s=30, hypothesis_cp_time_s=1, max_hypotheses=1,
+                                      cp_deterministic_time=1.0),
+              baseline_s=30, time_budget_s=10)
 FRASE_DEMO = "El hormigón del piso 2 viene atrasado 2 días"
 
 
