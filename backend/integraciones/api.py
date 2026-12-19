@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict
 from .canal import (Conflicto, NoAutorizado, RespuestaAprobacion, RespuestaChat, SesionTerreno,
                     SolicitudAprobacion)
 from .config import ConfigCalculo, ConfigTerreno
+from .msproject import crear_router_msproject
 from .reporte import MensajeTerreno
 
 
@@ -128,6 +129,7 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
     estado = {"sesion": nueva_sesion(**opciones)}
     app = FastAPI(title="ConstructIQ · Canal de terreno (demo)")
     app.include_router(crear_router(lambda: estado["sesion"]))
+    app.include_router(crear_router_msproject(lambda: estado["sesion"]))
 
     @app.post("/terreno/demo/reiniciar", tags=["terreno"])
     def reiniciar(body: Optional[Reinicio] = None):
