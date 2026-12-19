@@ -106,3 +106,29 @@ El escenario del motor recibe materiales exclusivos por ciclo, con dos aportes c
 POST /abastecimiento/replanificacion captura el programa, las novedades y el inventario del día y ejecuta el motor fuera del bloqueo de abastecimiento. Si los datos cambian durante el cálculo, la propuesta queda superada. POST /abastecimiento/aprobar recibe `propuesta_id`, `alternativa_id` y `responsable` y comprueba que el corte de origen sigue vigente antes de aprobar. Al aprobar se concilian los hitos y ciclos con el nuevo programa, conservando el historial de eventos, stock y entregas. Una demora de inicio aprobada sigue las reglas del motor; aún falta el evento de recuperación que permita reducir una restricción si llega antes el material.
 
 Validación con el caso base de 12 pisos (384 actividades y 96 consumos de acero): al retrasar 20 días el lote AC-P6, se reservaron 3.159 kg para un ciclo de muros. El programa base fue rechazado por balance de inventario y CP-SAT encontró un programa factible, verificado de forma independiente (9.488 horas de calendario frente a 9.368 del programa base en esa ejecución). Las fechas y cantidades de inventario de esa prueba son simuladas.
+
+### Plan de acción de obra
+
+Desde Inventario, abrir **Plan de acción** en `/acciones`. La vista lee las prioridades de la sesión al abrir, guardar o pulsar Actualizar. Muestra el atraso máximo conocido de los materiales respecto a su fecha de necesidad y cuenta los lotes en riesgo sin fecha. El atraso de un insumo por sí solo no determina la fecha final de obra.
+
+`GET /abastecimiento/acciones` devuelve sugerencias, gestiones e indicadores. Para asignar, enviar por POST a esa ruta el lote, evento y acción sugeridos junto con responsable y límite. Cada lote admite una gestión abierta. En `POST /abastecimiento/acciones/{clave}/movimientos`, indicar versión, autor y operación. Se puede iniciar, presentar con referencia, devolver con observación o validar. El cumplimiento divide los cierres validados dentro del plazo por el total de cierres. Una gestión abierta vence al día siguiente del límite según el reloj de obra.
+
+En la demo el historial vive en memoria y se pierde al reiniciar. Los nombres son declarados, sin control de roles. Se registran referencias, sin almacenar ni verificar archivos. El cierre documental no libera material ni modifica el programa.
+
+### Presupuesto de materiales
+
+`GET /abastecimiento/presupuesto` valora el acero en kg y el hormigón de muros en m³ con los precios de referencia del Anexo AB (UF de 2012). Los importes se entregan como cadenas decimales con cuatro posiciones. Se informan los lotes excluidos por falta de datos. El valor en riesgo corresponde a los lotes completos con alerta logística, sin descontar inventario. No representa gasto, pérdida ni presupuesto total de obra.
+
+`POST /abastecimiento/presupuesto/simular` compara cotizaciones para lotes completos. El precio y los adicionales deben estar en UF comparables con la base. Las demás partidas conservan el precio de referencia. La simulación no cambia pedidos, programa ni precios.
+
+```json
+{"cotizaciones":{"AC-P6":{"precio_unitario_uf":"0.0400","adicional_uf":"10","referencia":"SIM-1"}}}
+```
+
+En el escenario de alertas de 12 pisos, el ejemplo suma 102,8 UF sobre 18.753,6 UF. Sin cotizaciones la variación queda sin determinar. El programa integrado usa las cantidades de los modos aprobados. En la prueba del caso base se obtuvieron 29.001 kg de acero y 141,6 m³ de hormigón de muros por piso, frente a los 29.000 kg estimados en el JSON.
+
+### Historial y permisos de acciones
+
+Configurar una ruta SQLite distinta por obra y simulación con `CONSTRUCTIQ_ACCIONES_DB` para la API independiente o `CONSTRUCTIQ_INTEGRADA_DB` para la aplicación integrada. También se admite `crear_app(svc, archivo=ruta, identidad=dependencia)` o el mismo par de argumentos en `crear_router`. Sin ruta, el registro queda en memoria. SQLite conserva únicamente las gestiones y su historial. Al reanudar, restablecer por separado el reloj, eventos, inventario y programa de la misma obra. Se rechazan movimientos anteriores al último registro.
+
+La dependencia de FastAPI debe obtener la identidad autenticada del servidor y devolver `Actor(nombre=identificador_unico, rol=rol)`. En las rutas de acciones, el jefe de obra (`jefe_obra`) asigna, devuelve y valida. El responsable de terreno (`terreno`) inicia y presenta sus propias acciones. Ambos pueden consultar. El servidor sustituye el autor declarado por el autenticado. Sin dependencia se mantiene el modo demo sin autenticación. Conectar el proveedor de identidad del equipo antes de exponer la API.

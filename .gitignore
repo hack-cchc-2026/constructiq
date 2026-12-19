@@ -18,3 +18,16 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+
+# Registros locales de obra
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+
+# Motor (pruebas y salidas locales)
+.pytest_cache/
+*.egg-info/
+.hypothesis/
+*.sqlite
+out/

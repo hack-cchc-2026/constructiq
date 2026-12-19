@@ -1,0 +1,91 @@
+{
+  "nombre": "Torre caso base (12 pisos tipo)",
+  "fuente_general": "Edificio Brisas de Costa Laguna, Antofagasta. Mancilla, A. (2021). Planificación y ejecución del proyecto Edificio Brisas de Costa Laguna. Memoria de título, Universidad de Chile (CC BY-NC-ND). Las páginas citadas son las de la memoria.",
+  "edificio_real": {
+    "pisos": 22,
+    "subterraneos": 1,
+    "departamentos": 130,
+    "superficie_m2": 15977,
+    "planta_m2": 685,
+    "fuente": "Sección 2.1"
+  },
+  "demo": {
+    "pisos_tipo": 12,
+    "nota": "Simplificamos a 12 pisos tipo para que la demo sea manejable. Cantidades y duraciones son las del piso tipo real."
+  },
+  "recursos": {
+    "gruas": [{ "modelo": "Liebherr 78 EC-17", "alcance_m": 45, "carga_max_kg": 1700 }],
+    "montacargas": [{ "cabinas": 1, "carga_max_kg": 1500, "nota": "Con 1 cabina, el personal sube solo a primera hora; el resto del día es para materiales" }],
+    "moldaje": "Sistema industrializado arrendado (tipo Domino y Multiflex)",
+    "proveedores_hormigon": 2,
+    "cuadrillas": { "valor": 4, "fuente": "SUPUESTO: validar con mentores" },
+    "fuente": "Sección 3.2.3.2"
+  },
+  "cantidades_por_piso_tipo": {
+    "hormigon_muros_m3": { "valor": 141.6, "fuente": "Presupuesto, partida 20.101.03C: 1.132,9 m3 pisos 15 a 22 / 8" },
+    "hormigon_losas_m3": { "valor": 94.9, "fuente": "Presupuesto, partida 20.101.05C: 758,9 m3 / 8" },
+    "hormigon_vigas_m3": { "valor": 23.5, "fuente": "Presupuesto, partida 20.101.04C: 188,1 m3 / 8" },
+    "hormigon_escalas_m3": { "valor": 5.7, "fuente": "Presupuesto, partida 20.101.06C: 45,7 m3 / 8" },
+    "moldaje_muros_m2": { "valor": 1042, "fuente": "ESTIMADO: presupuesto 20.102.02, 23.962,6 m2 / 23 niveles" },
+    "moldaje_losas_m2": { "valor": 570, "fuente": "ESTIMADO: presupuesto 20.102.04, 13.100,6 m2 / 23 niveles" },
+    "acero_kg": { "valor": 29000, "fuente": "ESTIMADO: 265,7 m3 por piso x 109 kg/m3 (892.388 kg / 8.172 m3 del presupuesto)" }
+  },
+  "precios_unitarios_uf": {
+    "hormigon_muros_m3": 3.50,
+    "hormigon_losas_m3": 3.46,
+    "moldaje_muros_m2": 0.42,
+    "moldaje_losas_m2": 0.40,
+    "acero_kg": 0.0368,
+    "fuente": "Anexo AB, presupuesto (UF de 2012). Usar como referencia relativa."
+  },
+  "secuencia_piso_tipo": {
+    "fuente": "Anexo CL, programa contractual (ciclo tipo) y sección 3.3.2",
+    "muros": {
+      "ciclos_por_piso": 5,
+      "partidas_por_ciclo": [
+        { "id": "enfierradura_muros", "predecesoras": [], "dias": 2 },
+        { "id": "moldaje_muros", "predecesoras": ["enfierradura_muros"], "dias": 2 },
+        { "id": "hormigon_muros", "predecesoras": ["moldaje_muros"], "dias": 1 },
+        { "id": "descimbre_muros", "predecesoras": ["hormigon_muros"], "dias": 1 }
+      ]
+    },
+    "losas": {
+      "ciclos_por_piso": 3,
+      "nota": "Los ciclos de losa siguen a los ciclos de muro del mismo piso. Las vigas se hormigonan con la losa.",
+      "partidas_por_ciclo": [
+        { "id": "moldaje_losa", "predecesoras": ["hormigon_muros"], "dias": 3 },
+        { "id": "enfierradura_losa", "predecesoras": ["moldaje_losa"], "dias": 3 },
+        { "id": "hormigon_losa", "predecesoras": ["enfierradura_losa"], "dias": 1 }
+      ]
+    },
+    "duracion_piso_programada_dias": 15,
+    "desfase_entre_pisos_dias": { "valor": 8, "fuente": "Anexo CL: los pisos tipo parten cada ~8 días" }
+  },
+  "rendimientos": {
+    "proyectado": { "pisos_por_mes": 2, "fuente": "Sección 3.2.3.2, pisos 5 a 22" },
+    "real": { "pisos_por_mes": 1.33, "fuente": "Tabla 5.30: 1 piso cada 3/4 de mes" },
+    "uso_en_motor": "Duración por piso con mínimo = programada (15 días), típico y máximo calibrados con el rendimiento real (~22 días)"
+  },
+  "resultado_real": {
+    "plazo_contractual_meses": 18,
+    "plazo_real_meses": 23,
+    "atraso_obra_gruesa_dias": 29,
+    "atraso_general_dias": 139,
+    "diferencias_de_obra_pct": 8.9,
+    "modificaciones_de_obra": 72,
+    "fuente": "Resumen, tablas 4.27 y 5.29"
+  },
+  "imprevistos_reales_para_la_demo": [
+    { "tipo": "falta_mano_de_obra", "detalle": "Hubo que pagar fidelización de la mano de obra (traslado, alojamiento, colación): UF 5.000", "fuente": "Sección 5.1" },
+    { "tipo": "rendimiento_bajo", "detalle": "El piso tipo rindió 1,33 pisos/mes contra 2 proyectados", "fuente": "Tabla 5.30" },
+    { "tipo": "despacho_materiales", "detalle": "Compra y despacho de materiales en región con problemas", "fuente": "Sección 5.2" },
+    { "tipo": "atraso_hormigon", "detalle": "SUPUESTO para la demo; la obra tenía 2 proveedores de hormigón, lo que permite proponer cambiar de proveedor", "fuente": "Sección 3.2.3.2" }
+  ],
+  "opciones_para_pareto": [
+    { "id": "base", "descripcion": "Plan como el programa contractual", "factor_dias": 1.0, "factor_costo": 1.0 },
+    { "id": "segunda_cuadrilla_moldaje", "factor_dias": 0.85, "factor_costo": 1.06, "fuente": "SUPUESTO: validar con mentores" },
+    { "id": "hormigon_con_acelerante", "afecta": ["hormigon_losa", "descimbre_muros"], "factor_dias": 0.9, "factor_costo": 1.04, "fuente": "SUPUESTO: validar con mentores" },
+    { "id": "turno_extendido", "factor_dias": 0.8, "factor_costo": 1.12, "fuente": "SUPUESTO: validar con mentores" }
+  ],
+  "validacion": "Con los rendimientos proyectados, el motor debería reproducir ~15 días por piso tipo. Con los reales, el atraso observado. Si da eso, el modelo está calibrado."
+}

@@ -1,5 +1,6 @@
 """Panel local y consulta del mismo puerto que usa el orquestador."""
 from pathlib import Path
+from os import getenv
 from datetime import datetime, time
 from math import ceil
 
@@ -13,6 +14,11 @@ def montar_panel(app, svc, workspace=None):
     if workspace is not None:
         from .puerto import conectar
         conectar(workspace, svc)
+
+    @app.get("/acciones", include_in_schema=False)
+    def jornada():
+        return FileResponse(Path(__file__).with_name("acciones.html"),
+                            headers={"Cache-Control": "no-store"})
 
     @app.get("/", include_in_schema=False)
     def panel():
@@ -73,7 +79,7 @@ def crear_integrada():
     motor.generate_baseline(time_s=10)
     svc = desde_programa(motor.ws, caso)
     integracion = Integracion(motor, svc, caso)
-    app = montar_panel(crear_app(svc), svc, motor.ws)
+    app = montar_panel(crear_app(svc, archivo=getenv("CONSTRUCTIQ_INTEGRADA_DB")), svc, motor.ws)
 
     class Solicitud(BaseModel):
         evidencias: dict[str, list[str]]

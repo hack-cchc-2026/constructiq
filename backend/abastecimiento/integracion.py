@@ -59,9 +59,12 @@ def desde_programa(workspace, caso):
         lote.cantidad = (f'{ceil(cantidad)} kg' if lote.requiere_certificado else f'{cantidad:.2f} m³')
         if lote.material == TipoMaterial.acero:
             lote.cantidad_kg = ceil(cantidad)
+        else:
+            lote.hormigon_muros_m3 = round(cantidad, 6)
         lotes.append(lote)
     hoy = (proyecto.start + timedelta(hours=proyecto.status_h)).date()
     servicio = ServicioAbastecimiento(list(base.proveedores.values()), lotes, hoy=hoy)
+    servicio.precios_unitarios_uf = base.precios_unitarios_uf
     servicio.ciclos_acero = ciclos
     return servicio
 
@@ -94,6 +97,7 @@ class Integracion:
                 anterior.fecha_necesaria = lote.fecha_necesaria
                 anterior.partidas = lote.partidas
                 anterior.cantidad = lote.cantidad
+                anterior.hormigon_muros_m3 = lote.hormigon_muros_m3
                 anterior.cantidad_kg = lote.cantidad_kg
             else:
                 svc.lotes[clave] = lote
