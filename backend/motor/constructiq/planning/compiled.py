@@ -288,11 +288,12 @@ def compile_project(project: Project) -> CompiledProblem:
 
     res: list[CRes] = []
     for k, r in enumerate(project.resources):
-        un = []
+        tramos = []
         for u in r.unavailability:
             a_, b_ = max(cal.W(u.start_h), 0), cal.W(u.end_h)
             if b_ > a_:
-                un.append((a_, b_, min(u.units, r.capacity + r.extra_units_max)))
+                tramos.append((a_, b_, u.units))
+        un = merge_unavailability(tramos, r.capacity + r.extra_units_max)
         res.append(CRes(k, r.id, r.capacity, un, r.extra_units_max, r.extra_unit_fixed_cost_clp))
 
     mats: list[CMat] = []
@@ -316,6 +317,32 @@ def compile_project(project: Project) -> CompiledProblem:
 
 
 # ----------------------------------------------------------------------- helpers temporales
+def merge_unavailability(tramos: list[tuple[int, int, int]], limit: int) -> list[tuple[int, int, int]]:
+    """Une indisponibilidades de un recurso en tramos sin solape, con unidades <= limit.
+
+    Dos eventos sobre la misma grua (mantencion y viento) no bloquean dos gruas: en cada hora
+    las unidades indisponibles son la suma, tope la capacidad. Sin el tope, el cumulativo de
+    CP-SAT queda infactible aunque ninguna actividad use el recurso en esas horas.
+    """
+    marcas: dict[int, int] = {}
+    for a, b, u in tramos:
+        if b > a and u > 0:
+            marcas[a] = marcas.get(a, 0) + u
+            marcas[b] = marcas.get(b, 0) - u
+    out: list[tuple[int, int, int]] = []
+    nivel, previo = 0, None
+    for t in sorted(marcas):
+        if previo is not None and nivel > 0 and t > previo:
+            u = min(nivel, limit)
+            if out and out[-1][1] == previo and out[-1][2] == u:
+                out[-1] = (out[-1][0], t, u)
+            else:
+                out.append((previo, t, u))
+        nivel += marcas[t]
+        previo = t
+    return out
+
+
 def min_ws_for_calendar_start(cal: WorkCalendar, x: int) -> int:
     """Menor ws con T_start(ws) >= x."""
     return cal.W(max(x, 0)) if x > 0 else 0

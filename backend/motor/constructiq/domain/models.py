@@ -534,6 +534,9 @@ class Proposal(_Base):
     # versiones del estado con que se calculo (programa, inventario, logistica...): la aprobacion
     # exige que sigan iguales
     state_snapshot: dict[str, str] = Field(default_factory=dict)
+    # SHA-256 del contenido de la decision (constructiq.domain.integrity.proposal_hash): la
+    # aprobacion lo recalcula y se rechaza si el contenido cambio
+    content_hash: str | None = None
     trace: list[dict[str, Any]] = Field(default_factory=list)
     summary: str = ""
     decided_by: str | None = None
