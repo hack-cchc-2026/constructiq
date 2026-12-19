@@ -77,6 +77,18 @@ def _cfg(clave: tuple):
     return EngineConfig(**dict(clave))
 
 
+def _corte_demo(svc) -> None:
+    """Corte de bodega simulado del día: 0 kg, todo el acero llega por despacho.
+
+    Abastecimiento no propone un atraso de acero sin inventario del día (P0), y la demo no tiene
+    bodega real. Declarar 0 kg con referencia simulada mantiene el supuesto anterior a la vista.
+    """
+    from backend.abastecimiento.inventario import Corte
+    svc.inventario.registrar(svc, Corte(version_base=len(svc.inventario.historial), fecha=svc.hoy,
+                                        fisico_kg=0, certificado_kg=0, reservas_kg={},
+                                        evidencia_bodega="SIM-BOD-DEMO"))
+
+
 def nueva_sesion(pisos: Optional[int] = None, fecha: Optional[date] = None,
                  config: Optional[ConfigTerreno] = None, motor_cfg: Optional[dict] = None,
                  baseline_s: float = 10, time_budget_s: float = 30) -> SesionTerreno:
@@ -97,6 +109,7 @@ def nueva_sesion(pisos: Optional[int] = None, fecha: Optional[date] = None,
         if fecha < svc.hoy:
             raise ValueError(f"La sesión parte el {svc.hoy}: la fecha no puede ser anterior")
         svc.avanzar_hasta(fecha)
+    _corte_demo(svc)
     return SesionTerreno(Integracion(motor, svc, caso), config, time_budget_s=time_budget_s)
 
 

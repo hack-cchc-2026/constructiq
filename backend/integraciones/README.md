@@ -26,7 +26,7 @@ Desde la raíz, con el motor y el agente instalados (`requirements.txt`) y las d
 
 Abrir http://127.0.0.1:8732/terreno/chat (desde el celular, con la IP del computador en la misma red y `--host 0.0.0.0`). Es un solo archivo HTML, sin frameworks ni build: burbujas, botones grandes para aprobar, ejemplos de la demo con un toque y un botón para reiniciar. La fuente Mona Sans se carga desde Google Fonts y, sin internet, se usa la del sistema.
 
-La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y cada propuesta unos 8 s (ver [Tiempos de cálculo](#tiempos-de-cálculo)). `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes.
+La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y cada propuesta unos 8 s (ver [Tiempos de cálculo](#tiempos-de-cálculo)). `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes. Cada sesión registra un corte de bodega simulado del día en 0 kg (`SIM-BOD-DEMO`): sin corte, abastecimiento no propone atrasos de acero y pide el inventario (P0 de abastecimiento).
 
 **Caso 1: imprevisto con propuesta.** El reloj de la sesión es el 1 de marzo de 2027 y HO-P6 está comprometido para el 6 de agosto.
 
@@ -73,7 +73,7 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 - **Primero se consulta abastecimiento y después se pregunta.** Se consultan el lote por material y piso, la entrega en tránsito, la fecha comprometida y las novedades ya registradas.
 - **Días de atraso** = nueva fecha de entrega − fecha comprometida del lote en abastecimiento. «Mañana», «en 2 días» o «el jueves» se resuelven con el reloj de abastecimiento (`svc.hoy`). Un reporte extraído con otra fecha se rechaza.
 - **Aviso repetido.** Si el lote ya tiene un `AtrasoDespacho` del mismo día, se pregunta si es el mismo atraso, porque abastecimiento suma los días de cada aviso.
-- **Losas.** HO-P* cubre solo los muros. El hormigón de losas, vigas o escaleras no tiene lote, así que se pregunta.
+- **Losas.** HO-P* cubre solo los muros. Abastecimiento ya tiene lotes HL-P* (losa y vigas) en el modo integrado, pero el normalizador todavía no los usa y pregunta. Para escaleras no hay lote.
 - **Mensajes.** Cada `mensaje_id` se procesa una sola vez. Un reintento devuelve la misma respuesta con `repetido: true`, y el mismo id con otro texto da 409.
 - **Remitentes.** Solo los autorizados reportan y aprueban; el resto recibe 403. La lista se define en `CONSTRUCTIQ_TERRENO_REMITENTES="+569…=Ana Pérez;jefe_obra=Jefe de obra"`, y sin esa variable vale `jefe_obra`.
 - **Propuestas vencidas.** Si llegó otra novedad desde que se calculó la propuesta, `Integracion.aprobar` la rechaza y el chat pide reenviar el reporte (409).
