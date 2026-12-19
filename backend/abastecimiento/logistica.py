@@ -34,6 +34,12 @@ def gestionar(lote, proveedor, estado, hoy):
     if estado == EstadoLote.retenido:
         return ("Verificar certificado", "Control de calidad",
                 "Confirmen el estado del ensayo y la fecha de emisión del certificado. Mantener el lote retenido hasta su liberación.")
+    if lote.requiere_certificado and lote.fecha_certificado and not lote.fecha_llegada:
+        if lote.fecha_entrega <= hoy:
+            return ("Confirmar recepción", "Bodega de obra",
+                    "El certificado está registrado. Confirmen la llegada física y su fecha.")
+        return ("Confirmar entrega", proveedor.nombre,
+                f"El certificado está registrado. ¿Pueden entregar a más tardar el {lote.fecha_necesaria}?")
     if lote.demora_certificado:
         return ("Coordinar ensayo", "Control de calidad",
                 "Confirmen el turno de laboratorio y cuándo se podrá liberar el lote.")
@@ -58,7 +64,7 @@ def _borrador_con_limite(svc, tarea, curva):
               f"(lote {lote.id}). ")
     consecuencia = f"Desde el {paso['desde']} se mueve el término de obra en {paso['impacto_h']} h. "
     if tarea["accion"] in ("Confirmar entrega", "Solicitar reposición", "Coordinar despacho"):
-        if lote.requiere_certificado and proveedor.dias_certificado:
+        if lote.requiere_certificado and not lote.fecha_certificado and proveedor.dias_certificado:
             entrega = limite - timedelta(days=proveedor.dias_certificado)
             pedido = (f"¿Pueden entregar a más tardar el {entrega}, para certificar y usarlo el {limite}? ")
         else:

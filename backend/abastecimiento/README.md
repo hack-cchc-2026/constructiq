@@ -26,6 +26,12 @@ Se lee data/caso_base.json. GET /abastecimiento/caso expone las cantidades y sus
 
 AC agrupa los 29 000 kg estimados por piso y toma como hito la primera enfierradura. HO agrupa los 141,6 m³ de muros por piso y toma como hito el primer vertido. Son cantidades agregadas, no cargas de un camión. En la aplicación integrada, HL agrupa el hormigón de losa y vigas del piso (118,41 m³, como lo programa el motor) y toma como hito el primer vaciado de losa. Faltan el programa de despachos por ciclo y las escaleras. El modo independiente conserva los 24 lotes de acero y muros. Proveedores, eventos, entrega de acero tres días antes y certificación de dos días son supuestos del prototipo de Alexis (ConstructIQ-Prueba, e9928d2). El hormigón se libera al llegar en la simulación.
 
+### Certificado de acero antes de la recepción
+
+El certificado se conserva con su fecha original. Mientras la entrega comprometida sea futura, se usa esa fecha para planificar sin sumar de nuevo el plazo de certificación. Si llega el día de entrega y aún falta la recepción, la disponibilidad queda sin confirmar y se pide a bodega registrar la llegada. Los ciclos cubiertos por stock certificado conservan su reserva.
+
+La liberación efectiva requiere ambos registros y toma la fecha más tardía entre recepción y certificación. Un rechazo invalida el certificado para la reposición. En simulación con avance automático, el sistema registra las llegadas según el calendario simulado.
+
 ## Sesión manual
 
 En una instancia nueva, enviar POST /abastecimiento/reloj con `{"fecha":"2027-01-12"}`. Luego enviar una vez a POST /abastecimiento/novedades
@@ -161,7 +167,7 @@ Ningún programa aprobable puede usar un material antes de que esté disponible.
 
 Supuesto: el material se puede usar desde las 00:00 del día en que queda disponible, porque las novedades solo traen fecha. La ficha y el motor usan la misma hora. Para resolver por horas, las novedades de llegada y certificado deberían informar la hora.
 
-Pendiente con el responsable del motor: `ReplanningService.approve` llamado directamente no consulta este veto. Hace falta un control previo a la aprobación que abastecimiento pueda registrar, igual que `state_version`.
+`ReplanningService.approve` llamado directamente también aplica este veto: `Integracion` lo registra con `register_approval_guard`. Una propuesta enviada directo al motor (grúa, clima) no tiene ficha, así que el veto calcula la asignación de bodega con el corte vigente y no veta los ciclos de acero que salen del stock. Sin inventario completo veta todo lo que dependa del despacho.
 
 Con el caso de 12 pisos y AC-P6 atrasado 20 días se agregan 148 restricciones de suministro. La opción del orquestador no cambia (término +168 h) y ninguna alternativa usa material antes de su llegada.
 
@@ -178,6 +184,8 @@ Las gestiones de `/logistica`, la ficha y el contexto del puerto se ordenan prim
 Cálculo: se congela el avance al corte, se aplica la fecha al inicio de las partidas pendientes del lote y se mide el impacto pasivo del motor contra el pasivo sin cambios. Es una cota prudente: sin reorganizar el programa ni usar stock de bodega, porque el motor puede recuperar parte. La holgura se busca por bisección en un horizonte de 45 días; las pruebas comprueban que coincide con el recorrido día a día. Sin motor, en el modo independiente, el orden y los campos no cambian. La primera consulta tarda unos 2 s por lote en 12 pisos; luego se responde desde la caché hasta que cambie el programa, el reloj, una novedad o la bodega.
 
 ### Reevaluación automática
+
+Con `reevaluar=True`, el puente conserva en memoria la última solicitud que espera el inventario de acero, incluso antes de tener una propuesta. Cuando bodega registra un corte válido del día, reintenta el cálculo con las evidencias, cotizaciones y el límite de tiempo originales. Un corte incompleto mantiene la espera. Si falta el respaldo del imprevisto, hay que aportarlo para calcular. El reintento nunca aprueba el programa.
 
 Cuando hay una propuesta vigente, el puente vigila los lotes que la condicionan: los lotes en riesgo, la reposición de un lote sin fecha y la llegada de una entrega vencida. Al registrar una novedad de esos lotes, vuelve a calcular con las mismas evidencias, en segundo plano en `crear_integrada`. La ficha nueva empieza con "Recalculado porque llegó: …" e informa si cambió la opción del orquestador. `GET /abastecimiento/reevaluacion` muestra el estado y qué se está vigilando. Si el dato nuevo deja un lote sin respaldo, la respuesta es `requiere_confirmacion` y la vigilancia sigue. Ejemplo: AC-P1 llega, queda retenido hasta su certificado y, al emitirse el certificado, la propuesta se recalcula sola. La aprobación sigue siendo del jefe de obra.
 

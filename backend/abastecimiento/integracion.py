@@ -1,4 +1,5 @@
 """Puente al programa aprobado del motor y sus eventos canónicos."""
+from copy import deepcopy
 from datetime import datetime, time, timedelta
 from threading import Lock, Thread
 from math import ceil
@@ -120,13 +121,33 @@ class Integracion:
         self.vigilada = None
         self.reevaluacion = None
         abastecimiento.al_registrar.append(self._al_registrar)
+        if reevaluar:
+            abastecimiento.al_corte_inventario.append(self._al_corte)
         replanificador.register_approval_guard(lambda: abastecimiento.lock, self._validar_suministro)
+
+    def _fuera_de_plazo(self, propuesta, alternativa):
+        """Partidas de la alternativa que parten antes de su material. Llamar con svc.lock tomado.
+
+        Una propuesta de clima o grúa enviada directo al motor no tiene ficha: la asignación de
+        bodega se calcula con el corte vigente para no vetar ciclos de acero que salen del stock.
+        Sin inventario completo se veta todo lo que dependa del despacho (criterio prudente)."""
+        svc = self.abastecimiento
+        datos = self.fichas.get(propuesta.id)
+        if datos is not None:
+            proyecto, asignacion = datos["proyecto"], datos["asignacion"]
+        else:
+            proyecto, asignacion = self.motor.ws.project, None
+            if getattr(svc, "ciclos_acero", None) and not svc.inventario.informe(svc)["faltantes"]:
+                corte_h = max(proyecto.status_h, _hora(proyecto, svc.hoy))
+                try:
+                    asignacion = asignar_ciclos(svc, proyecto, self.motor.ws.approved, corte_h)
+                except ValueError:
+                    asignacion = None
+        return material_fuera_de_plazo(svc, proyecto, alternativa.schedule, asignacion)
 
     def _validar_suministro(self, propuesta, alternativa):
         """También cubre propuestas de clima o grúa enviadas directamente al motor."""
-        datos = self.fichas.get(propuesta.id, {})
-        fuera = material_fuera_de_plazo(self.abastecimiento, datos.get("proyecto", self.motor.ws.project),
-                                        alternativa.schedule, datos.get("asignacion"))
+        fuera = self._fuera_de_plazo(propuesta, alternativa)
         if fuera:
             raise StaleProposalError("Veto de abastecimiento: " + ", ".join(
                 f"{f['partida']} sin disponibilidad de {f['lote']}" for f in fuera[:3]))
@@ -182,7 +203,7 @@ class Integracion:
                 continue
             if lote.material == TipoMaterial.acero and inventario['faltantes']:
                 # Sin corte vigente no se sabe cuánto acero hay en bodega: no se supone cero.
-                pendientes.append(dict(lote_id=lote.id, motivo=(
+                pendientes.append(dict(lote_id=lote.id, dato='inventario', motivo=(
                     'Inventario desconocido: ' + '; '.join(inventario['faltantes'])
                     + '. Bodega debe registrar el corte del día (0 kg si no hay stock) con su referencia')))
             por_ciclo = asignacion is not None and lote.material == TipoMaterial.acero
@@ -255,42 +276,50 @@ class Integracion:
         v = self.vigilada
         if v is None or novedad.lote_id not in v["esperados"]:
             return
-        self.vigilada = None
         tipo = novedad.tipo.replace("_", " ")
-        self.reevaluacion = dict(propuesta_anterior=v["propuesta_id"], estado="pendiente",
-                                 dato_recibido=f"{tipo} de {novedad.lote_id} ({novedad.fecha})",
-                                 esperado=v["esperados"][novedad.lote_id], resultado=None)
+        self._programar_reevaluacion(v, f"{tipo} de {novedad.lote_id} ({novedad.fecha})",
+                                      v["esperados"][novedad.lote_id])
+
+    def _al_corte(self, corte):
+        v = self.vigilada
+        if not v or "inventario" not in v["esperados"].values():
+            return
+        svc = self.abastecimiento
+        if not svc.inventario.informe(svc)["faltantes"]:
+            self._programar_reevaluacion(v, f"corte de inventario del {corte.fecha}", "inventario")
+
+    def _programar_reevaluacion(self, v, dato, esperado):
+        self.vigilada = None
+        info = dict(propuesta_anterior=v["propuesta_id"], estado="pendiente",
+                    dato_recibido=dato, esperado=esperado, resultado=None)
+        self.reevaluacion = info
         if not self.reevaluar:
             return
         if self.sincrono:
-            self._reevaluar(v)
+            self._reevaluar(v, info)
         else:
-            Thread(target=self._reevaluar, args=(v,), daemon=True).start()
+            Thread(target=self._reevaluar, args=(v, info), daemon=True).start()
 
-    def _reevaluar(self, vigilada):
-        info = self.reevaluacion
+    def _reevaluar(self, vigilada, info):
         info["estado"] = "en_curso"
         try:
-            r = self.proponer(vigilada["evidencias"], cotizaciones=vigilada["cotizaciones"], motivo=info)
+            r = self.proponer(vigilada["evidencias"], time_budget_s=vigilada.get("time_budget_s", 30),
+                              cotizaciones=vigilada["cotizaciones"], motivo=info, _anterior=vigilada)
         except Exception as error:  # se informa; la decisión sigue en manos del jefe de obra
             info.update(estado="error", resultado=str(error)[:300])
             return
-        info["estado"] = r["estado"]
         if "propuesta" in r:
             nueva = self._recomendada(r["comparacion"])
             antes = vigilada["recomendada"]
+            cambio = antes is not None and any(antes.get(k) != (nueva or {}).get(k)
+                                               for k in ("nombre", "termino_h"))
             info["resultado"] = dict(propuesta_nueva=r["propuesta"].id, recomendada_antes=antes,
-                                     recomendada_ahora=nueva,
-                                     cambio_recomendacion=(antes or {}).get("nombre") != (nueva or {}).get("nombre")
-                                     or (antes or {}).get("termino_h") != (nueva or {}).get("termino_h"))
+                                     recomendada_ahora=nueva, cambio_recomendacion=cambio)
         else:
             info["resultado"] = dict(pendientes=r["pendientes"])
-            # Sin propuesta nueva se sigue esperando: el próximo dato de estos lotes vuelve a calcular.
-            esperados = dict(vigilada["esperados"])
-            esperados.update({x["lote_id"]: "novedad" for x in r["pendientes"]})
-            self.vigilada = dict(vigilada, esperados=esperados)
+        info["estado"] = r["estado"]
 
-    def proponer(self, evidencias, time_budget_s=30, cotizaciones=None, motivo=None):
+    def proponer(self, evidencias, time_budget_s=30, cotizaciones=None, motivo=None, *, _anterior=None):
         with self.calculo:
             svc = self.abastecimiento
             with svc.lock:
@@ -309,6 +338,19 @@ class Integracion:
                 if motivo:
                     foto["reevaluacion"] = dict(motivo)
                 if pendientes or not eventos:
+                    self.vigilada = None
+                    if self.reevaluar and pendientes and (_anterior or any(
+                            p.get("dato") == "inventario" for p in pendientes)):
+                        anterior = _anterior or {}
+                        esperados = {k: v for k, v in anterior.get("esperados", {}).items()
+                                     if v != "inventario"}
+                        esperados.update({p["lote_id"]: "novedad" for p in pendientes})
+                        esperados.update({p["lote_id"]: "inventario" for p in pendientes
+                                          if p.get("dato") == "inventario"})
+                        self.vigilada = dict(propuesta_id=anterior.get("propuesta_id"),
+                                             recomendada=anterior.get("recomendada"), esperados=esperados,
+                                             evidencias=deepcopy(evidencias), cotizaciones=deepcopy(cotizaciones),
+                                             time_budget_s=time_budget_s)
                     return dict(estado='requiere_confirmacion' if pendientes else 'sin_cambios',
                                 pendientes=pendientes, eventos=eventos, reservas_ciclo=asignacion,
                                 contexto=foto)

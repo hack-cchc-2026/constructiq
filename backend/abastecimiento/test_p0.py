@@ -66,3 +66,26 @@ def test_hormigon_de_losas():
     rec = next(a for a in f["alternativas"] if a["recomendada"])
     losa = [p for p in rec["programa"]["partidas_abastecimiento"] if p["lote"] == "HL-P2"]
     assert len(losa) == 3 and all(p["material_a_tiempo"] for p in losa)
+
+
+def test_corte_reanuda_solicitud_sin_propuesta():
+    puente = _puente(pisos=2, reevaluar=True, sincrono=True)
+    svc = puente.abastecimiento
+    svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=14))
+    assert puente.proponer({})["estado"] == "requiere_confirmacion"
+    assert puente.vigilada is None
+    evidencias = {"AC-P2": ["SIM-despacho"]}
+    r = puente.proponer(evidencias, time_budget_s=10)
+    evidencias.clear()
+    assert r["estado"] == "requiere_confirmacion"
+    assert puente.vigilada["esperados"]["AC-P2"] == "inventario"
+    _corte(svc, evidencia_bodega=None)
+    assert puente.reevaluacion is None
+    _corte(svc)
+    assert puente.reevaluacion["estado"] == "PROPOSED"
+    assert puente.reevaluacion["resultado"]["propuesta_nueva"]
+    assert puente.reevaluacion["resultado"]["cambio_recomendacion"] is False
+    assert puente.motor.ws.project.version == 1
+    anterior = puente.reevaluacion
+    _corte(svc)
+    assert puente.reevaluacion is anterior
