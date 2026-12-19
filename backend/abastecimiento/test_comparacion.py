@@ -269,3 +269,16 @@ def test_veto_directo_respeta_ciclos_cubiertos_por_bodega():
         from constructiq.domain.exceptions import StaleProposalError
         with pytest.raises(StaleProposalError, match="Veto de abastecimiento"):
             puente._validar_suministro(directa, vigente)
+
+
+def test_falta_evidencia_y_fuera_del_tope_del_jefe_informa_ambos_motivos():
+    """Una hipótesis sin cotización que además excede el tope del jefe de obra: la ficha debe decir
+    las dos cosas (antes solo decía «Falta …» y la prueba de sensibilidad fallaba según el tope)."""
+    from types import SimpleNamespace
+    from .comparacion import _ejecucion
+    fuera = "Fuera de las restricciones del jefe de obra: termino 1688 h > 1640 h"
+    alt = SimpleNamespace(schedule=SimpleNamespace(verification_status=SimpleNamespace(value="PASSED")),
+                          missing_evidence=["cotizacion_subcontrato"], approvable=False, risks=[fuera])
+    assert _ejecucion(alt) == ("condicionada", ["Falta cotizacion_subcontrato", fuera])
+    alt.risks = []
+    assert _ejecucion(alt) == ("condicionada", ["Falta cotizacion_subcontrato"])
