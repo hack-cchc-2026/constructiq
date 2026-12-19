@@ -1,0 +1,41 @@
+# CI offline: instala motor, agente y abastecimiento y corre la suite integrada y ConstructIQ-Eval.
+# No usa secretos ni APIs externas: los proveedores LLM quedan sin configurar (respaldo determinista).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CONSTRUCTIQ_LLM: none
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Instalar
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip check
+      - name: Demo integrada de 12 pisos
+        run: python -m pytest -q -s -m slow backend/integraciones/test_api.py
+      - name: Pruebas (sin las de escala)
+        if: ${{ !cancelled() }}
+        run: python -m pytest -ra -q
+      - name: ConstructIQ-Eval (k=1, sin ablaciones)
+        if: ${{ !cancelled() }}
+        run: python -m constructiq.evals.runner --k 1 --out eval-ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-ci
+          path: eval-ci/
