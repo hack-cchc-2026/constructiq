@@ -130,6 +130,11 @@ def test_veto_material_antes_de_su_llegada(caso):
         assert not f["decision"]["definitiva"] and "ADVERTENCIA" in f["mensaje"]
         with pytest.raises(ValueError, match="Veto de abastecimiento"):
             puente.aprobar(prop.id, alt.id, "jefe_obra")
+        from constructiq.domain.exceptions import StaleProposalError
+        version = puente.motor.ws.project.version
+        with pytest.raises(StaleProposalError, match="Veto de abastecimiento"):
+            puente.motor.approve(prop.id, alt.id, "jefe_obra")
+        assert puente.motor.ws.project.version == version
         assert puente.motor.ws.project.version == 1
     finally:
         alt.schedule = original

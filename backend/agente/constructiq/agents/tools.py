@@ -9,7 +9,9 @@ pendiente de decision humana.
 
 from __future__ import annotations
 
+import json
 import time
+from datetime import datetime, timezone
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -96,6 +98,10 @@ class ToolCall:
     elapsed_s: float
     summary: Any
     error: str | None = None
+    error_code: str | None = None
+    timestamp: str = ""
+    run_id: str | None = None
+    redundant: bool = False
 
 
 class ToolRegistry:
@@ -104,6 +110,7 @@ class ToolRegistry:
         self.max_calls = max_calls
         self.tools: dict[str, ToolSpec] = {}
         self.calls: list[ToolCall] = []
+        self.run_id: str | None = None  # lo fija el orquestador en cada ejecucion
         self.allowed = allowed
 
     def register(self, spec: ToolSpec):
@@ -115,6 +122,13 @@ class ToolRegistry:
                                                   "parameters": t.args_model.model_json_schema()}}
                 for t in self.tools.values() if self.allowed is None or t.name in self.allowed]
 
+    def _log(self, name, agent, args, ok, elapsed, summary, error=None, code=None):
+        key = (name, json.dumps(args, sort_keys=True, default=str))
+        redundant = ok and any(c.ok and c.run_id == self.run_id and (c.tool, json.dumps(c.args, sort_keys=True,
+                               default=str)) == key for c in self.calls)
+        self.calls.append(ToolCall(name, agent, args, ok, elapsed, summary, error, code,
+                                   datetime.now(timezone.utc).isoformat(), self.run_id, redundant))
+
     def call(self, name: str, args: dict | None = None, agent: str = "orchestrator",
              agent_permissions: set[str] | None = None) -> Any:
         args = args or {}
@@ -122,28 +136,33 @@ class ToolRegistry:
             raise PermissionDeniedError("limite de llamadas a herramientas alcanzado")
         spec = self.tools.get(name)
         if spec is None:
-            self.calls.append(ToolCall(name, agent, args, False, 0.0, None, "herramienta inexistente"))
+            self._log(name, agent, args, False, 0.0, None, "herramienta inexistente", "UNKNOWN_TOOL")
             raise PermissionDeniedError(f"herramienta inexistente: {name}")
         if agent_permissions is not None and spec.permission not in agent_permissions:
-            self.calls.append(ToolCall(name, agent, args, False, 0.0, None, "permiso denegado"))
+            self._log(name, agent, args, False, 0.0, None, "permiso denegado", "PERMISSION_DENIED")
             raise PermissionDeniedError(f"{agent} no puede usar {name}")
         t0 = time.perf_counter()
         try:
             parsed = spec.args_model.model_validate(args)
         except ValidationError as exc:
-            self.calls.append(ToolCall(name, agent, args, False, 0.0, None, f"argumentos invalidos: {exc.errors()[:2]}"))
+            self._log(name, agent, args, False, 0.0, None, f"argumentos invalidos: {exc.errors()[:2]}",
+                      "INVALID_ARGS")
             raise
         try:
             out = spec.fn(self.ws, parsed)
         except Exception as exc:
-            self.calls.append(ToolCall(name, agent, args, False, time.perf_counter() - t0, None, repr(exc)[:300]))
+            self._log(name, agent, args, False, time.perf_counter() - t0, None, repr(exc)[:300],
+                      type(exc).__name__)
             raise
-        self.calls.append(ToolCall(name, agent, args, True, time.perf_counter() - t0, _summarize(out)))
+        self._log(name, agent, args, True, time.perf_counter() - t0, _summarize(out))
         return out
 
-    def trace(self) -> list[dict]:
+    def trace(self, run_id: str | None = None) -> list[dict]:
         return [{"tool": c.tool, "agent": c.agent, "args": c.args, "ok": c.ok, "elapsed_s": round(c.elapsed_s, 3),
-                 "summary": c.summary, "error": c.error} for c in self.calls]
+                 "duration_ms": round(c.elapsed_s * 1000, 1), "summary": c.summary, "error": c.error,
+                 "error_code": c.error_code, "status": "ok" if c.ok else "error", "timestamp": c.timestamp,
+                 "run_id": c.run_id, "redundant": c.redundant}
+                for c in self.calls if run_id is None or c.run_id == run_id]
 
 
 def _summarize(out: Any) -> Any:
