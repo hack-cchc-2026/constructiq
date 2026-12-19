@@ -81,7 +81,9 @@ class CasoBaseAssumptions:
     crane_use: dict[str, tuple[int, int]] = field(default_factory=lambda: {
         "muros/enf": (0, 2), "muros/mol": (0, 2), "muros/hor": (0, 4), "muros/ret": (6, 2),
         "losas/mol": (0, 4), "losas/enf": (0, 4), "losas/hor": (0, 2)})
-    crews_per_kind: int = 1
+    # cuadrillas por especialidad. None: se leen de recursos.cuadrillas del JSON (un total
+    # repartido en partes iguales, o un dict {enf|enfierradura: n, ...}); un int o dict aqui manda.
+    crews_per_kind: int | dict[str, int] | None = None
     premium_supplier_b_clp_m3: int = 8_000
     premium_accelerant_clp_m3: int = 12_000
     premium_hri_clp_m3: int = 25_000
@@ -318,13 +320,12 @@ def build_from_caso_base(data: dict, a: CasoBaseAssumptions | None = None, floor
     # ---------------------------------------------------------------- recursos
     rec = data.get("recursos", {})
     crews = _val(rec.get("cuadrillas"))
+    per_kind, how = _resolve_crews(a.crews_per_kind, crews, sorted(used_kinds))
     rep.add(original_field="recursos.cuadrillas", normalized_field="Resource(CREW)", original_value=crews,
-            normalized_value=f"{len(used_kinds)} tipos x {a.crews_per_kind}",
-            assumption="una cuadrilla por especialidad" + ("" if crews == len(used_kinds) * a.crews_per_kind
-                                                         else " (no coincide con el total informado)"),
+            normalized_value=per_kind, assumption=how,
             source=(rec.get("cuadrillas") or {}).get("fuente") if isinstance(rec.get("cuadrillas"), dict) else None,
             status=NC, confidence=0.6)
-    resources = [Resource(id=k, name=CREW_NAMES.get(k, k), capacity=a.crews_per_kind,
+    resources = [Resource(id=k, name=CREW_NAMES.get(k, k), capacity=per_kind[k],
                           extra_unit_fixed_cost_clp=a.extra_crew_fixed_cost_clp or 0,
                           extra_units_evidence_required=["cotizacion_subcontrato"]) for k in sorted(used_kinds)]
     n_cranes = _cranes(data)
@@ -463,6 +464,71 @@ def demo_events(project: Project, at_h: int, data: dict | None = None) -> list[D
                                    evidence=[], confidence=0.5,
                                    description=labels["falta_mano_de_obra"].get("detalle", "")))
     return evs
+
+
+_KIND_ALIASES = {"enf": "enf", "enfierradura": "enf", "mol": "mol", "moldaje": "mol", "hor": "hor",
+                 "hormigon": "hor", "hormigonado": "hor", "ret": "ret", "descimbre": "ret", "retiro": "ret"}
+
+
+def _resolve_crews(override, from_json, kinds: list[str]) -> tuple[dict[str, int], str]:
+    """Cuadrillas por especialidad y como se obtuvieron (para el informe de mapeo)."""
+    def norm(d: dict) -> dict[str, int]:
+        out = {}
+        for k, v in d.items():
+            kk = _KIND_ALIASES.get(str(k).lower())
+            if kk is None:
+                raise ValueError(f"especialidad de cuadrilla desconocida: {k}")
+            if not isinstance(v, int) or v < 1:
+                raise ValueError(f"cuadrillas de {k} debe ser un entero >= 1")
+            out[kk] = v
+        missing = [k for k in kinds if k not in out]
+        if missing:
+            raise ValueError(f"faltan cuadrillas para {missing}")
+        return out
+
+    if isinstance(override, dict):
+        return norm(override), "cuadrillas por especialidad indicadas en los supuestos"
+    if isinstance(override, int):
+        return {k: override for k in kinds}, f"{override} cuadrilla(s) por especialidad (supuesto)"
+    if isinstance(from_json, dict):
+        return norm(from_json), "cuadrillas por especialidad informadas en el JSON"
+    if isinstance(from_json, int) and kinds and from_json % len(kinds) == 0 and from_json > 0:
+        n = from_json // len(kinds)
+        return {k: n for k in kinds}, f"total {from_json} repartido: {n} por especialidad"
+    return {k: 1 for k in kinds}, (f"total informado {from_json!r} no divisible entre {len(kinds)} "
+                                   "especialidades: se usa 1 por especialidad (confirmar)")
+
+
+def capacity_cycle_bound(project: Project) -> dict:
+    """Cota inferior del intervalo medio sostenible entre pisos por capacidad de recursos
+    (cuadrillas y equipos como la grua): T_min >= max_r W_r / C_r, con W_r las horas de uso del
+    recurso r por piso. No incluye curado ni precedencias: el intervalo real solo puede ser mayor."""
+    hpd = project.metadata.get("hours_per_day", 8)
+    floors = sorted({a.floor for a in project.activities if a.floor is not None})
+    caps = {r.id: r.capacity for r in project.resources if r.type in (ResourceType.CREW, ResourceType.EQUIPMENT)}
+    work: dict[str, float] = {k: 0.0 for k in caps}
+    for a in project.activities:
+        if a.floor is None:
+            continue
+        m = a.modes[0]  # modo base (el mas barato): las hipotesis cambian la cota
+        for u in m.resources:
+            if u.resource_id in work:
+                work[u.resource_id] += u.quantity * (u.duration_h or m.duration_h)
+    nf = max(1, len(floors))
+    per_floor = {k: v / nf / hpd for k, v in work.items()}
+    bound = {k: per_floor[k] / caps[k] for k in caps}
+    return {"work_days_per_floor": per_floor, "crews": caps, "bound_days_by_resource": bound,
+            "t_min_days": max(bound.values()) if bound else None,
+            "binding": max(bound, key=bound.get) if bound else None}
+
+
+def crews_needed(project: Project, target_days: float) -> dict[str, int]:
+    """Cuadrillas minimas por especialidad para que la cota de capacidad no supere target_days."""
+    import math
+
+    b = capacity_cycle_bound(project)
+    return {k: max(1, math.ceil(w / target_days - 1e-9)) for k, w in b["work_days_per_floor"].items()}
+    # (incluye equipos: si la grua necesita mas de 1, hay que validarlo con los mentores)
 
 
 def floor_cycle_metrics(project: Project, schedule) -> dict:
