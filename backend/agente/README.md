@@ -43,8 +43,10 @@ print(proposal.summary)  # proposal.model_dump(mode="json") para la interfaz
 | `CONSTRUCTIQ_LLM_MAX_TOKENS` | tope de tokens de salida por llamada (defecto 512) |
 
 El proveedor NVIDIA no trae un modelo por defecto: el identificador se lee de la variable del rol.
-Los nombres propuestos (por ejemplo, `nvidia/nemotron-3-nano-30b-a3b` para `chat`) hay que
-confirmarlos en el catálogo de NVIDIA antes de usarlos. Si falta la clave o el modelo, el sistema
+El catálogo público (`GET https://integrate.api.nvidia.com/v1/models`, consultado el 2026-12-19)
+lista, entre otros, `nvidia/nemotron-3.5-bolt-e4b` (candidato para `chat`) y
+`nvidia/nemotron-3.5-decision-8b` (candidato para `decision`). Antes de usar otro identificador hay
+que confirmarlo en ese catálogo. Que un modelo figure ahí no dice nada de su calidad en este caso. Si falta la clave o el modelo, el sistema
 vuelve al respaldo determinista. Cada llamada real registra en la traza (`llm_medicion`) la latencia
 y los tokens que informa el proveedor. Esas cifras son medidas, no estimadas, y todavía no hay
 ninguna medición de Nemotron en este repositorio.
