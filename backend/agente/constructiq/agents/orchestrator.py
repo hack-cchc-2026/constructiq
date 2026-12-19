@@ -28,6 +28,7 @@ from constructiq.domain.models import (
     ApprovalStatus,
     DataStatus,
     DisruptionEvent,
+    EventType,
     Proposal,
     Schedule,
     VerificationStatus,
@@ -40,7 +41,13 @@ from constructiq.optimization.scenarios import (
     extended_shift_premium,
 )
 from constructiq.agents.tool_loop import parse_json_answer, run_tool_loop
-from constructiq.planning.events import apply_event, detect_contradictions, freeze_progress, validate_event
+from constructiq.planning.events import (
+    apply_event,
+    detect_contradictions,
+    freeze_progress,
+    overdue_lots,
+    validate_event,
+)
 from constructiq.planning.replanning import (
     EngineConfig,
     affected_activities,
@@ -76,6 +83,7 @@ class _Ctx:
         self.disrupted = None
         self.events: list[DisruptionEvent] = []
         self.cut_h = 0
+        self.overdue: list[str] = []
 
 
 class HypArgs(BaseModel):
@@ -165,7 +173,7 @@ class Orchestrator:
             self._d("monitoreo", "contradiccion", detail=c)
         ready, pending = [], []
         for ev in fresh:
-            v = validate_event(ws.project, ev)
+            v = validate_event(ws.project, ev, ws.approved)
             self._d("monitoreo", "validacion", event_id=ev.id, status=v.status.value, issues=v.issues)
             (ready if v.status == DataStatus.READY else pending).append((ev, v))
         if contradictions:
@@ -194,6 +202,11 @@ class Orchestrator:
 
         # matematico: corte, eventos, impacto pasivo, optimizacion
         ctx.frozen = freeze_progress(ws.project, ws.approved, ctx.cut_h)
+        delayed = {e.magnitude.get("lot_id") for e in ctx.events if e.type == EventType.SUPPLY_DELAY}
+        ctx.overdue = [lid for lid in overdue_lots(ctx.frozen, ctx.cut_h) if lid not in delayed]
+        if ctx.overdue:
+            self._d("monitoreo", "entregas_vencidas_sin_recepcion", lots=ctx.overdue,
+                    nota="se suponen disponibles en su fecha prevista; confirmar recepcion")
         dis = ctx.frozen
         for ev in ctx.events:
             dis = apply_event(dis, ev)
@@ -495,6 +508,10 @@ class Orchestrator:
                          f"prima {a.cost_clp:,} CLP; falta: {', '.join(a.missing_evidence)}.")
         if pending:
             lines.append(f"Eventos pendientes de evidencia: {', '.join(pending)}.")
+        overdue = getattr(self.ctx, "overdue", None)
+        if overdue:
+            lines.append(f"Entregas vencidas sin recepcion confirmada (se supusieron recibidas): "
+                         f"{', '.join(overdue)}. Confirmar con bodega.")
         lines.append("La decision final corresponde al jefe de obra.")
         text = "\n".join(lines)
         if not isinstance(self.llm, NullProvider):

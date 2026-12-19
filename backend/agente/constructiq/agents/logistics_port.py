@@ -52,6 +52,13 @@ class LogisticsPort(Protocol):
     def purchase_orders(self, material_id: str | None = None) -> list[LotInfo]: ...
     def quality_certificates(self, lot_id: str) -> LotInfo: ...
 
+    # Opcionales (el servicio los usa si existen):
+    #   state_version() -> str | int
+    #       version del estado logistico (inventario, reservas, novedades). Se guarda con cada
+    #       propuesta; si cambia antes de aprobar, la propuesta vence y debe recalcularse.
+    #   on_project_changed(project, schedule) -> None
+    #       aviso tras cada aprobacion con el nuevo programa vigente (para conciliar lotes y fechas).
+
 
 class SimulatedLogisticsAdapter:
     def __init__(self, project: Project):

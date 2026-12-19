@@ -39,7 +39,48 @@ class EventValidation(BaseModel):
     issues: list[str] = Field(default_factory=list)
 
 
-def validate_event(project: Project, ev: DisruptionEvent) -> EventValidation:
+ON_SITE = (LotStatus.RECEIVED, LotStatus.RELEASED, LotStatus.HELD, LotStatus.PENDING_CERTIFICATION,
+           LotStatus.REJECTED)
+
+
+def _started_before(project: Project, schedule: Schedule | None, cut: int):
+    """(actividad, modo) iniciadas antes del corte: estado real o, si no hay, programa aprobado."""
+    sch = schedule.by_id() if schedule is not None else {}
+    for a in project.activities:
+        if a.status in (ActivityStatus.COMPLETED, ActivityStatus.IN_PROGRESS):
+            yield a, a.actual_mode_id or (sch[a.id].mode_id if a.id in sch else None)
+        elif a.id in sch and sch[a.id].start_h < cut:
+            yield a, sch[a.id].mode_id
+
+
+def overdue_lots(project: Project, cut: int) -> list[str]:
+    """Lotes en transito cuya llegada prevista ya paso sin recepcion confirmada.
+    El modelo los sigue tratando como disponibles en su fecha prevista: hay que confirmarlo."""
+    return [l.id for l in project.lots
+            if l.status == LotStatus.IN_TRANSIT and l.expected_arrival_h <= cut and l.quantity > 0]
+
+
+def _consumed_needs_lot(project: Project, schedule: Schedule | None, lot, cut: int) -> bool:
+    """True si el consumo iniciado antes del corte no se cubre sin este lote."""
+    from constructiq.planning.compiled import lot_available_h
+
+    used = 0.0
+    for a, mode_id in _started_before(project, schedule, cut):
+        m = next((m for m in a.modes if m.id == mode_id), None)
+        if m is not None:
+            used += sum(u.quantity for u in m.materials if u.material_id == lot.material_id)
+    supply = 0.0
+    for other in project.lots:
+        if other.id == lot.id or other.material_id != lot.material_id:
+            continue
+        av = lot_available_h(project, other)
+        if av is not None and av <= cut:
+            supply += other.quantity
+    return used > supply + 1e-9
+
+
+def validate_event(project: Project, ev: DisruptionEvent, schedule: Schedule | None = None) -> EventValidation:
+    """``schedule``: programa aprobado vigente (para saber que material ya se consumio al corte)."""
     issues = []
     for group in _REQUIRED.get(ev.type, []):
         for key in group:
@@ -55,9 +96,19 @@ def validate_event(project: Project, ev: DisruptionEvent) -> EventValidation:
     elif ev.type == EventType.SUPPLY_DELAY:
         lot = next(l for l in project.lots if l.id == mg["lot_id"])
         cut = max(project.status_h, ev.effective_h)
-        if lot.status in (LotStatus.RECEIVED, LotStatus.RELEASED) or lot.expected_arrival_h <= cut:
-            issues.append(f"lote {lot.id} ya recibido (llegada {lot.expected_arrival_h} <= {cut}): "
-                          "un atraso de despacho no aplica; revisar si corresponde retencion de calidad")
+        new_arrival = int(mg["new_arrival_h"]) if "new_arrival_h" in mg \
+            else lot.expected_arrival_h + int(mg.get("delay_h", 0))
+        if lot.status in ON_SITE:
+            issues.append(f"lote {lot.id} ya esta en obra ({lot.status.value}): un atraso de despacho no aplica; "
+                          "revisar si corresponde retencion de calidad")
+        elif lot.expected_arrival_h <= cut:
+            # entrega vencida: la fecha prevista paso, pero eso no prueba la recepcion
+            if _consumed_needs_lot(project, schedule, lot, cut):
+                issues.append(f"lote {lot.id}: el programa ya consumio su material antes del corte {cut}; "
+                              "confirmar si se recibio antes de declarar un atraso")
+            elif new_arrival <= cut:
+                issues.append(f"lote {lot.id}: entrega vencida; la nueva llegada ({new_arrival}) debe ser "
+                              f"posterior al corte {cut} (usar new_arrival_h)")
     rids = {r.id for r in project.resources}
     for rid in ([mg["resource_id"]] if "resource_id" in mg else []) + list(mg.get("resource_ids", [])):
         if rid not in rids:
@@ -72,6 +123,10 @@ def validate_event(project: Project, ev: DisruptionEvent) -> EventValidation:
         issues.append("magnitud fisicamente invalida")
     if issues:
         return EventValidation(event_id=ev.id, status=DataStatus.INVALID_INPUT, issues=issues)
+    if ev.base_version is not None and ev.base_version != project.version:
+        return EventValidation(event_id=ev.id, status=DataStatus.NEEDS_CONFIRMATION,
+                               issues=[f"evento referido a la version {ev.base_version}; la vigente es "
+                                       f"{project.version}: conciliar con el programa vigente antes de usarlo"])
     if ev.confidence < MIN_CONFIDENCE or not ev.evidence:
         return EventValidation(event_id=ev.id, status=DataStatus.NEEDS_CONFIRMATION,
                                issues=["confianza insuficiente o sin evidencia adjunta"])

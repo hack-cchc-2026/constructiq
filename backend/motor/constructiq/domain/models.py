@@ -530,6 +530,9 @@ class Proposal(_Base):
     recommended_id: str | None = None
     status: ApprovalStatus = ApprovalStatus.PROPOSED
     expires_at_version: int | None = None
+    # versiones del estado con que se calculo (programa, inventario, logistica...): la aprobacion
+    # exige que sigan iguales
+    state_snapshot: dict[str, str] = Field(default_factory=dict)
     trace: list[dict[str, Any]] = Field(default_factory=list)
     summary: str = ""
     decided_by: str | None = None
