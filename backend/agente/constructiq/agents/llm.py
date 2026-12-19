@@ -52,6 +52,10 @@ class _OpenAICompatible:
         self._fallos = 0
         self._abierto_hasta = 0.0
 
+    def extra_body(self) -> dict[str, Any]:
+        """Campos adicionales del proveedor para cada petición (ninguno por defecto)."""
+        return {}
+
     def _cliente(self):
         if self._client is None:
             import httpx
@@ -67,6 +71,7 @@ class _OpenAICompatible:
             raise LLMError(f"proveedor LLM ({self.name}) en pausa tras {self.FALLOS_MAX} fallos seguidos")
         body: dict[str, Any] = {"model": self.model, "messages": messages, "temperature": 0,
                                 "max_tokens": self.max_tokens}
+        body.update(self.extra_body())
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
@@ -97,8 +102,9 @@ class _OpenAICompatible:
             calls.append({"id": tc.get("id"), "name": tc["function"]["name"], "arguments": args})
         usage = data.get("usage") or {}
         # Latencia y tokens medidos en cada llamada real; no se estiman.
-        return {"content": msg.get("content"), "tool_calls": calls, "model": self.model,
-                "latency_ms": latency_ms,
+        # "model": el que declara la respuesta del proveedor (el configurado si no lo informa).
+        return {"content": msg.get("content"), "tool_calls": calls, "model": data.get("model") or self.model,
+                "finish_reason": data["choices"][0].get("finish_reason"), "latency_ms": latency_ms,
                 "usage": {k: usage[k] for k in ("prompt_tokens", "completion_tokens", "total_tokens") if k in usage}}
 
 
@@ -141,6 +147,15 @@ class NvidiaProvider(_OpenAICompatible):
         self.role = role
         base = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
         super().__init__(base, model, key)
+
+    def extra_body(self) -> dict[str, Any]:
+        """Nemotron 3.5 razona por defecto y, con el tope de tokens, puede gastarlos todos en
+        ``reasoning_content`` y devolver ``content`` vacío (medido con Lightning el 2026-12-19). El
+        agente solo necesita redacción y selección breves: se desactiva salvo ``NVIDIA_THINKING=1``.
+        El prefijo de sistema ``/no_think`` no lo desactivó en esa medición."""
+        if os.environ.get("NVIDIA_THINKING") == "1":
+            return {}
+        return {"chat_template_kwargs": {"enable_thinking": False}}
 
 
 class OllamaProvider(_OpenAICompatible):

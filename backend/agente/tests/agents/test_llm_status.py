@@ -85,3 +85,12 @@ def test_reserva_tiempo_para_el_comunicador():
 def test_sin_llm_no_reserva_tiempo():
     prop = _svc(NullProvider()).submit_events(EVENT, cut_h=0, time_budget_s=10)
     assert not any(t.get("action") == "reserva_tiempo_llm" for t in prop.trace)
+
+
+def test_la_suite_no_usa_un_proveedor_real():
+    """conftest.py de la raíz: sin opt-in explícito, el servicio queda con el respaldo determinista."""
+    import os
+    if os.environ.get("CONSTRUCTIQ_PRUEBAS_CON_LLM") == "1":
+        return
+    assert os.environ.get("CONSTRUCTIQ_LLM") == "none" and "NVIDIA_API_KEY" not in os.environ
+    assert isinstance(_svc().llm, NullProvider)

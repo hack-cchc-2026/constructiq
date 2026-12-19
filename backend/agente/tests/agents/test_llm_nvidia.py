@@ -101,3 +101,33 @@ def test_circuito_se_abre_tras_fallos_seguidos_y_no_llama_mas(env):
 def test_tope_de_tokens_configurable(env):
     env.setenv("CONSTRUCTIQ_LLM_MAX_TOKENS", "128")
     assert provider_from_env().max_tokens == 128
+
+
+def test_razonamiento_desactivado_por_defecto_y_modelo_declarado_por_la_respuesta(env):
+    """Nemotron 3.5 gasta el tope en razonamiento si no se desactiva; el modelo informado es el
+    que declara la respuesta (no el configurado)."""
+    seen = []
+
+    def fake_post(self, url, json, headers, timeout):
+        seen.append(json)
+        return _Resp({"model": "nvidia/modelo-servido", "choices": [
+            {"message": {"content": "ok"}, "finish_reason": "stop"}]})
+
+    env.setattr(httpx.Client, "post", fake_post)
+    env.delenv("NVIDIA_THINKING", raising=False)
+    out = provider_from_env().chat([{"role": "user", "content": "hola"}])
+    assert seen[-1]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert out["model"] == "nvidia/modelo-servido" and out["finish_reason"] == "stop"
+    env.setenv("NVIDIA_THINKING", "1")
+    provider_from_env().chat([{"role": "user", "content": "hola"}])
+    assert "chat_template_kwargs" not in seen[-1]
+
+
+def test_respuesta_solo_con_razonamiento_no_se_usa_como_texto(env):
+    def fake_post(self, url, json, headers, timeout):
+        return _Resp({"choices": [{"message": {"content": None, "reasoning_content": "pensando..."},
+                                   "finish_reason": "length"}]})
+
+    env.setattr(httpx.Client, "post", fake_post)
+    out = provider_from_env().chat([{"role": "user", "content": "hola"}])
+    assert out["content"] is None and out["finish_reason"] == "length"

@@ -746,10 +746,11 @@ class Orchestrator:
             try:
                 out = self.llm.chat([
                     {"role": "system", "content": "Explica en espanol claro, para un jefe de obra, que significa este "
-                                                  "resultado y que decision le toca. NO escribas numeros, fechas ni "
-                                                  "montos: las cifras verificadas se muestran aparte. No apruebes ni "
-                                                  "autorices nada. Maximo 5 lineas."},
-                    {"role": "user", "content": text}], timeout_s=self._llm_timeout(final=True))
+                                                  "resultado y que decision le toca. Las cantidades vienen ocultas "
+                                                  "como [cifra]: NO escribas numeros, fechas ni montos, las cifras "
+                                                  "verificadas se muestran aparte. No apruebes ni autorices nada. "
+                                                  "Maximo 5 lineas."},
+                    {"role": "user", "content": _QTY.sub("[cifra]", text)}], timeout_s=self._llm_timeout(final=True))
                 if out.get("latency_ms") is not None or out.get("usage"):
                     self._d("comunicador", "llm_medicion", provider=self.llm.name, llamadas=1,
                             latencia_ms=out.get("latency_ms"), tokens=(out.get("usage") or {}).get("total_tokens"),
