@@ -60,6 +60,65 @@ class PuertoAbastecimiento(SimulatedLogisticsAdapter):
             return contexto(self.servicio, self.project, self.workspace.approved)
 
 
+    def minimum_dispatch(self, lot_id: str) -> dict:
+        """Contrato con el orquestador: despacho mínimo urgente de un lote, solo consulta.
+
+        Separa lo calculado de lo que falta: kg anticipados, déficit tras bodega (null si no hay
+        corte vigente), fechas límite por ciclo, verificación del motor, supuestos y datos
+        pendientes con su motivo. La decisión es del jefe de obra."""
+        from . import reglas
+        svc = self.servicio
+        with svc.lock:
+            lote = svc.lote(lot_id)  # LoteNoEncontrado si no existe
+            prov = svc.proveedores[lote.proveedor_id]
+            calcular = getattr(svc, "despacho_minimo", None)
+            d = calcular(lot_id) if calcular else None
+            en_riesgo = reglas.en_riesgo(lote, prov, svc.hoy)
+            evidencias = getattr(svc, "evidencias_vigentes", dict)().get(lot_id, [])
+            pendientes = []
+            disponible = reglas.fecha_disponible(lote, prov, svc.hoy)
+            if lote.material.value != "acero":
+                estado = "no_aplica"
+            elif calcular is None:
+                estado = "sin_motor"
+                pendientes.append(dict(dato="motor", motivo="Sin programa del motor no se puede medir el "
+                                                             "impacto en el término"))
+            elif disponible is None:
+                estado = "sin_fecha"
+                pendientes.append(dict(dato="disponibilidad", motivo=(
+                    f"{lot_id} no tiene fecha de uso conocida: confirmar certificado, llegada o reposición "
+                    "con el proveedor")))
+            elif d is None:
+                estado = "sin_partidas_pendientes"
+            else:
+                estado = "requiere_anticipo" if d["requiere_anticipo"] else "no_requiere_anticipo"
+                pendientes += [dict(dato="inventario", motivo=m) for m in d["pendientes"]]
+            if en_riesgo and reglas.estado(lote, svc.hoy).value != "liberado" and not evidencias:
+                pendientes.append(dict(dato="evidencia", motivo=f"Falta respaldo del atraso de {lot_id} "
+                                                                "(referencia del proveedor o de bodega)"))
+            filas = (d or {}).get("filas", [])
+            return dict(
+                lot_id=lot_id, material=lote.material.value, estado=estado, en_riesgo=en_riesgo,
+                fecha_disponible=disponible,
+                fecha_disponible_confirmada=reglas.fecha_disponible_confirmada(lote),
+                impacto_sin_intervencion_h=(d or {}).get("impacto_sin_intervencion_h"),
+                kg_totales=(d or {}).get("kg_totales"), ciclos_totales=(d or {}).get("ciclos_totales"),
+                kg_anticipados=(d or {}).get("kg_anticipados"),
+                ciclos_anticipados=(d or {}).get("ciclos_anticipados"),
+                porcentaje_anticipado=(d or {}).get("porcentaje"),
+                inventario_conocido=bool(d) and d["deficit_kg"] is not None,
+                deficit_tras_bodega_kg=(d or {}).get("deficit_kg"),
+                fechas_limite=[dict(partida=f["partida"], kg=f["demanda_kg"], uso=f["uso"],
+                                    entrega_limite=f["entrega_limite"],
+                                    cubierto_bodega_kg=f["cubierto_bodega_kg"],
+                                    solo_stock_certificado=f["solo_certificado"]) for f in filas],
+                impacto_resultante_h=(d or {}).get("impacto_resultante_h"),
+                verificado=(d or {}).get("verificado"),
+                supuestos=[s for s in [(d or {}).get("supuesto")] if s],
+                pendientes=pendientes, evidencias=list(evidencias),
+                decision="Solo consulta: no cambia el programa. La aprobación es del jefe de obra.")
+
+
 def conectar(workspace, servicio, material_acero="acero"):
     workspace.logistics = PuertoAbastecimiento(workspace, servicio, material_acero)
     return workspace.logistics

@@ -150,6 +150,7 @@ class Integracion:
         self.sensibilidad = Sensibilidad(replanificador.ws, abastecimiento, self._revision)
         abastecimiento.sensibilidad = self.sensibilidad.lote
         abastecimiento.despacho_minimo = self.sensibilidad.despacho_minimo
+        abastecimiento.evidencias_vigentes = lambda: dict((self.vigilada or {}).get('evidencias') or {})
         # Reevaluación: la propuesta vigente y los lotes cuyo dato puede cambiarla.
         self.reevaluar, self.sincrono = reevaluar, sincrono
         self.vigilada = None
@@ -320,9 +321,12 @@ class Integracion:
                 continue
             for partida, limite in candidatas:
                 eventos.append(DisruptionEvent(
-                    id=f'AB-{solicitud}-{partida}', type=EventType.ACTIVITY_DELAY,
+                    # El lote va en el id y en la magnitud: dos lotes pueden restringir la misma
+                    # partida (el motor aplica el máximo). supply_lot_id no se valida contra
+                    # project.lots, que está vacío en el modo integrado.
+                    id=f'AB-{solicitud}-{lote.id}-{partida}', type=EventType.ACTIVITY_DELAY,
                     effective_h=corte, source='abastecimiento', affected_ids=[partida],
-                    magnitude={'activity_id': partida, 'not_before_h': limite},
+                    magnitude={'activity_id': partida, 'not_before_h': limite, 'supply_lot_id': lote.id},
                     evidence=refs, base_version=proyecto.version,
                     description=f'{lote.id}: disponibilidad estimada {disponible.isoformat()}'))
         return corte, eventos, pendientes

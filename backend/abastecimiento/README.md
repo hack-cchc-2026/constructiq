@@ -201,6 +201,19 @@ Por cada ciclo anticipado se informa la fecha de uso y la fecha límite de entre
 
 `GET /abastecimiento/despacho-minimo?lote=AC-P6` responde en unos 0,2 s (sin `lote`, lista los lotes de acero de las gestiones). El dato también va en la ficha («Despacho mínimo AC-P6: anticipar 6318 kg (2 de 8 ciclos, 21,8 %)…»), en el contexto del puerto (`supply_context`) y en el borrador al proveedor, que pide el parcial y no el lote completo.
 
+Contrato con el orquestador (acordado con Benjamín):
+
+- Cada `ACTIVITY_DELAY` de abastecimiento lleva `magnitude["supply_lot_id"]` y el lote en su id (`AB-{solicitud}-{lote}-{partida}`). No usa `lot_id`, porque en el modo integrado `project.lots` está vacío y el motor lo rechazaría. Si dos lotes restringen la misma partida, el motor aplica la fecha mayor.
+- `PuertoAbastecimiento.minimum_dispatch(lot_id)` es de solo consulta y separa lo calculado de lo que falta:
+  - `estado`: `requiere_anticipo`, `no_requiere_anticipo`, `sin_fecha`, `no_aplica`, `sin_motor` o `sin_partidas_pendientes`;
+  - `kg_anticipados` y `porcentaje_anticipado`;
+  - `inventario_conocido` y `deficit_tras_bodega_kg`, que queda en null sin corte;
+  - `fechas_limite` por ciclo;
+  - `verificado`;
+  - `supuestos`;
+  - `pendientes`, con `dato` (`inventario`, `evidencia`, `disponibilidad` o `motor`) y su motivo.
+  La evidencia es la de la propuesta vigilada. Benjamín integra `get_supply_context` y `get_minimum_dispatch` en el agente logístico.
+
 Supuestos: no considera el costo ni la factibilidad comercial del parcial, que requieren cotización y confirmación del proveedor. El impacto es el pasivo del motor (cota prudente). Es solo una consulta: no cambia el programa, y la decisión es del jefe de obra.
 
 ### Reevaluación automática

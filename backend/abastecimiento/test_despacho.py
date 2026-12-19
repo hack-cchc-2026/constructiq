@@ -89,3 +89,29 @@ def test_ficha_y_borrador(caso):
     assert lote["despacho_minimo"]["kg_anticipados"] == d["kg_anticipados"]
     texto = mensaje(dict(definitiva=False, motivos_provisional=[]), [], ctx, [])
     assert f"Despacho mínimo AC-P3: anticipar {d['kg_anticipados']} kg" in texto
+
+
+def test_puerto_separa_calculo_de_datos_pendientes():
+    from .modelos import TipoMaterial
+    puente = _puente(pisos=3)
+    svc = puente.abastecimiento
+    puerto = puente.motor.ws.logistics
+    svc.registrar(AtrasoDespacho(lote_id="AC-P3", fecha=svc.hoy, dias=14))
+    r = puerto.minimum_dispatch("AC-P3")
+    d = puente.sensibilidad.despacho_minimo("AC-P3")
+    assert r["estado"] == "requiere_anticipo" and r["en_riesgo"]
+    assert r["kg_anticipados"] == d["kg_anticipados"] and r["porcentaje_anticipado"] == d["porcentaje"]
+    assert r["verificado"] is True and r["impacto_resultante_h"] == 0 and r["supuestos"]
+    assert [f["entrega_limite"] for f in r["fechas_limite"]] == [f["entrega_limite"] for f in d["filas"]]
+    # Sin corte ni evidencia: el déficit no se inventa y cada dato faltante se nombra.
+    assert r["inventario_conocido"] is False and r["deficit_tras_bodega_kg"] is None
+    assert {p["dato"] for p in r["pendientes"]} == {"inventario", "evidencia"}
+    # Con el corte y la evidencia de la propuesta vigilada quedan solo los datos calculados.
+    svc.inventario.registrar(svc, Corte(version_base=len(svc.inventario.historial), fecha=svc.hoy, fisico_kg=0,
+                                        certificado_kg=0, reservas_kg={}, evidencia_bodega="SIM-BOD"))
+    svc.evidencias_vigentes = lambda: {"AC-P3": ["SIM-despacho"]}
+    r = puerto.minimum_dispatch("AC-P3")
+    assert r["inventario_conocido"] and r["deficit_tras_bodega_kg"] == r["kg_anticipados"]
+    assert r["pendientes"] == [] and r["evidencias"] == ["SIM-despacho"]
+    assert puerto.minimum_dispatch("HO-P3")["estado"] == "no_aplica"
+    assert svc.lote("HO-P3").material == TipoMaterial.hormigon
