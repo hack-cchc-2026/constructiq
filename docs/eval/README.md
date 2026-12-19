@@ -33,11 +33,12 @@ Salidas: `eval_report.md` (tablas) y `eval_results.json` (todas las ejecuciones,
 - Llamadas redundantes: había 3. Venían de consultar dos veces la misma grúa cuando dos eventos
   la afectan. Se corrigió y quedaron en 0.
 - Ablaciones (n=1 por configuración, reproducible):
-  - **Sin CP-SAT** (solo heurísticas): la recomendada queda en 3512 h, igual que el programa pasivo.
-    **Con CP-SAT** baja a 3440 h, o sea 72 h recuperadas sin costo.
-  - **Sin investigación:** la misma recomendada (3440 h), pero se pierden 2 alternativas
-    exploratorias. La mejor llega a 2840 h con costo adicional; no es aprobable porque le faltan
-    cotización y otras evidencias.
+  - Corridas regeneradas después de corregir el programa pasivo (desplazamiento a la derecha).
+    Base 3344 h; pasivo 3464 h.
+  - **Sin CP-SAT** (solo heurísticas): la recomendada queda en 3464 h, igual que el pasivo.
+    **Con CP-SAT** baja a 3440 h, o sea 24 h recuperadas sin costo.
+  - **Sin investigación:** la misma recomendada (3440 h) y las mismas 3 alternativas. En este caso
+    ninguna hipótesis exploratoria entra al Pareto, así que la ablación no muestra diferencia.
   - **Sin variantes de estabilidad:** el mismo plazo, con una alternativa menos.
 
 ## Hallazgo de reproducibilidad

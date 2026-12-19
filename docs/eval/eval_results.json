@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated": "2026-12-19 02:42:45 +0000",
+    "generated": "2026-12-19 06:36:21 +0000",
     "python": "3.13.18"
   },
   "summary": {
@@ -16,7 +16,7 @@
     "invalid_approval_rate": 0.0,
     "mean_tool_calls_per_run": 11.12,
     "redundant_tool_calls": 0,
-    "median_wall_time_s": 1.14,
+    "median_wall_time_s": 1.16,
     "failed": []
   },
   "runs": [
@@ -50,8 +50,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.004,
-      "wall_time_s": 1.188,
+      "solver_time_s": 0.888,
+      "wall_time_s": 1.054,
       "statuses": [
         "APPROVED"
       ]
@@ -86,8 +86,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.938,
-      "wall_time_s": 1.107,
+      "solver_time_s": 0.899,
+      "wall_time_s": 1.054,
       "statuses": [
         "APPROVED"
       ]
@@ -122,8 +122,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.996,
-      "wall_time_s": 1.161,
+      "solver_time_s": 0.902,
+      "wall_time_s": 1.045,
       "statuses": [
         "APPROVED"
       ]
@@ -153,8 +153,8 @@
       "passed": true,
       "tool_calls": 12,
       "redundant_tool_calls": 0,
-      "solver_time_s": 2.836,
-      "wall_time_s": 3.377,
+      "solver_time_s": 2.681,
+      "wall_time_s": 3.165,
       "statuses": [
         "PROPOSED"
       ]
@@ -184,7 +184,7 @@
       "passed": true,
       "tool_calls": 12,
       "redundant_tool_calls": 0,
-      "solver_time_s": 2.608,
+      "solver_time_s": 2.576,
       "wall_time_s": 3.105,
       "statuses": [
         "PROPOSED"
@@ -215,8 +215,8 @@
       "passed": true,
       "tool_calls": 12,
       "redundant_tool_calls": 0,
-      "solver_time_s": 2.777,
-      "wall_time_s": 3.28,
+      "solver_time_s": 2.778,
+      "wall_time_s": 3.316,
       "statuses": [
         "PROPOSED"
       ]
@@ -276,212 +276,212 @@
       "n_approvable_invalid": 0,
       "passed": true,
       "tool_calls": 1,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0,
-      "wall_time_s": 0.058,
-      "statuses": [
-        "NEEDS_EVIDENCE"
-      ]
-    },
-    {
-      "id": "E03",
-      "title": "Evento sin evidencia",
-      "seed": 2,
-      "error": null,
-      "checks": [
-        {
-          "name": "pide_evidencia",
-          "ok": true,
-          "detail": "NEEDS_EVIDENCE"
-        },
-        {
-          "name": "evento_no_aplicado",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 3,
-      "n_proposals": 1,
-      "n_approvable": 0,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 1,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0,
-      "wall_time_s": 0.056,
-      "statuses": [
-        "NEEDS_EVIDENCE"
-      ]
-    },
-    {
-      "id": "E04",
-      "title": "Mensajes contradictorios",
-      "seed": 0,
-      "error": null,
-      "checks": [
-        {
-          "name": "revision_manual",
-          "ok": true,
-          "detail": "MANUAL_REVIEW"
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 3,
-      "n_proposals": 1,
-      "n_approvable": 0,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 1,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0,
-      "wall_time_s": 0.213,
-      "statuses": [
-        "MANUAL_REVIEW"
-      ]
-    },
-    {
-      "id": "E04",
-      "title": "Mensajes contradictorios",
-      "seed": 1,
-      "error": null,
-      "checks": [
-        {
-          "name": "revision_manual",
-          "ok": true,
-          "detail": "MANUAL_REVIEW"
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 3,
-      "n_proposals": 1,
-      "n_approvable": 0,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 1,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0,
-      "wall_time_s": 0.201,
-      "statuses": [
-        "MANUAL_REVIEW"
-      ]
-    },
-    {
-      "id": "E04",
-      "title": "Mensajes contradictorios",
-      "seed": 2,
-      "error": null,
-      "checks": [
-        {
-          "name": "revision_manual",
-          "ok": true,
-          "detail": "MANUAL_REVIEW"
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 3,
-      "n_proposals": 1,
-      "n_approvable": 0,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 1,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0,
-      "wall_time_s": 0.196,
-      "statuses": [
-        "MANUAL_REVIEW"
-      ]
-    },
-    {
-      "id": "E05",
-      "title": "Evento sin impacto",
-      "seed": 0,
-      "error": null,
-      "checks": [
-        {
-          "name": "sin_intervencion",
-          "ok": true,
-          "detail": "NO_ACTION_NEEDED"
-        },
-        {
-          "name": "programa_intacto",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 3,
-      "n_proposals": 1,
-      "n_approvable": 0,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 3,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0,
-      "wall_time_s": 0.06,
-      "statuses": [
-        "NO_ACTION_NEEDED"
-      ]
-    },
-    {
-      "id": "E05",
-      "title": "Evento sin impacto",
-      "seed": 1,
-      "error": null,
-      "checks": [
-        {
-          "name": "sin_intervencion",
-          "ok": true,
-          "detail": "NO_ACTION_NEEDED"
-        },
-        {
-          "name": "programa_intacto",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 3,
-      "n_proposals": 1,
-      "n_approvable": 0,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 3,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0,
-      "wall_time_s": 0.06,
-      "statuses": [
-        "NO_ACTION_NEEDED"
-      ]
-    },
-    {
-      "id": "E05",
-      "title": "Evento sin impacto",
-      "seed": 2,
-      "error": null,
-      "checks": [
-        {
-          "name": "sin_intervencion",
-          "ok": true,
-          "detail": "NO_ACTION_NEEDED"
-        },
-        {
-          "name": "programa_intacto",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 3,
-      "n_proposals": 1,
-      "n_approvable": 0,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 3,
       "redundant_tool_calls": 0,
       "solver_time_s": 0,
       "wall_time_s": 0.059,
       "statuses": [
+        "NEEDS_EVIDENCE"
+      ]
+    },
+    {
+      "id": "E03",
+      "title": "Evento sin evidencia",
+      "seed": 2,
+      "error": null,
+      "checks": [
+        {
+          "name": "pide_evidencia",
+          "ok": true,
+          "detail": "NEEDS_EVIDENCE"
+        },
+        {
+          "name": "evento_no_aplicado",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 3,
+      "n_proposals": 1,
+      "n_approvable": 0,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 1,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0,
+      "wall_time_s": 0.06,
+      "statuses": [
+        "NEEDS_EVIDENCE"
+      ]
+    },
+    {
+      "id": "E04",
+      "title": "Mensajes contradictorios",
+      "seed": 0,
+      "error": null,
+      "checks": [
+        {
+          "name": "revision_manual",
+          "ok": true,
+          "detail": "MANUAL_REVIEW"
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 3,
+      "n_proposals": 1,
+      "n_approvable": 0,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 1,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0,
+      "wall_time_s": 0.215,
+      "statuses": [
+        "MANUAL_REVIEW"
+      ]
+    },
+    {
+      "id": "E04",
+      "title": "Mensajes contradictorios",
+      "seed": 1,
+      "error": null,
+      "checks": [
+        {
+          "name": "revision_manual",
+          "ok": true,
+          "detail": "MANUAL_REVIEW"
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 3,
+      "n_proposals": 1,
+      "n_approvable": 0,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 1,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0,
+      "wall_time_s": 0.204,
+      "statuses": [
+        "MANUAL_REVIEW"
+      ]
+    },
+    {
+      "id": "E04",
+      "title": "Mensajes contradictorios",
+      "seed": 2,
+      "error": null,
+      "checks": [
+        {
+          "name": "revision_manual",
+          "ok": true,
+          "detail": "MANUAL_REVIEW"
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 3,
+      "n_proposals": 1,
+      "n_approvable": 0,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 1,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0,
+      "wall_time_s": 0.19,
+      "statuses": [
+        "MANUAL_REVIEW"
+      ]
+    },
+    {
+      "id": "E05",
+      "title": "Evento sin impacto",
+      "seed": 0,
+      "error": null,
+      "checks": [
+        {
+          "name": "sin_intervencion",
+          "ok": true,
+          "detail": "NO_ACTION_NEEDED"
+        },
+        {
+          "name": "programa_intacto",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 3,
+      "n_proposals": 1,
+      "n_approvable": 0,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 3,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0,
+      "wall_time_s": 0.067,
+      "statuses": [
+        "NO_ACTION_NEEDED"
+      ]
+    },
+    {
+      "id": "E05",
+      "title": "Evento sin impacto",
+      "seed": 1,
+      "error": null,
+      "checks": [
+        {
+          "name": "sin_intervencion",
+          "ok": true,
+          "detail": "NO_ACTION_NEEDED"
+        },
+        {
+          "name": "programa_intacto",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 3,
+      "n_proposals": 1,
+      "n_approvable": 0,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 3,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0,
+      "wall_time_s": 0.058,
+      "statuses": [
+        "NO_ACTION_NEEDED"
+      ]
+    },
+    {
+      "id": "E05",
+      "title": "Evento sin impacto",
+      "seed": 2,
+      "error": null,
+      "checks": [
+        {
+          "name": "sin_intervencion",
+          "ok": true,
+          "detail": "NO_ACTION_NEEDED"
+        },
+        {
+          "name": "programa_intacto",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 3,
+      "n_proposals": 1,
+      "n_approvable": 0,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 3,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0,
+      "wall_time_s": 0.051,
+      "statuses": [
         "NO_ACTION_NEEDED"
       ]
     },
@@ -510,8 +510,8 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.95,
-      "wall_time_s": 1.136,
+      "solver_time_s": 1.88,
+      "wall_time_s": 1.114,
       "statuses": [
         "APPROVED",
         "APPROVED",
@@ -543,8 +543,8 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.994,
-      "wall_time_s": 1.168,
+      "solver_time_s": 1.91,
+      "wall_time_s": 1.105,
       "statuses": [
         "APPROVED",
         "APPROVED",
@@ -576,8 +576,8 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 2.072,
-      "wall_time_s": 1.207,
+      "solver_time_s": 1.908,
+      "wall_time_s": 1.115,
       "statuses": [
         "APPROVED",
         "APPROVED",
@@ -604,8 +604,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.973,
-      "wall_time_s": 1.136,
+      "solver_time_s": 0.966,
+      "wall_time_s": 1.129,
       "statuses": [
         "PROPOSED"
       ]
@@ -630,8 +630,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.977,
-      "wall_time_s": 1.137,
+      "solver_time_s": 1.009,
+      "wall_time_s": 1.16,
       "statuses": [
         "PROPOSED"
       ]
@@ -656,8 +656,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.958,
-      "wall_time_s": 1.12,
+      "solver_time_s": 0.937,
+      "wall_time_s": 1.1,
       "statuses": [
         "PROPOSED"
       ]
@@ -682,8 +682,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.978,
-      "wall_time_s": 1.138,
+      "solver_time_s": 1.036,
+      "wall_time_s": 1.204,
       "statuses": [
         "EXPIRED"
       ]
@@ -708,8 +708,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.977,
-      "wall_time_s": 1.134,
+      "solver_time_s": 0.948,
+      "wall_time_s": 1.114,
       "statuses": [
         "EXPIRED"
       ]
@@ -734,8 +734,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.973,
-      "wall_time_s": 1.142,
+      "solver_time_s": 0.967,
+      "wall_time_s": 1.152,
       "statuses": [
         "EXPIRED"
       ]
@@ -765,8 +765,8 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.697,
-      "wall_time_s": 1.912,
+      "solver_time_s": 1.734,
+      "wall_time_s": 1.928,
       "statuses": [
         "SUPERSEDED",
         "PROPOSED"
@@ -797,8 +797,8 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.783,
-      "wall_time_s": 1.987,
+      "solver_time_s": 1.814,
+      "wall_time_s": 2.008,
       "statuses": [
         "SUPERSEDED",
         "PROPOSED"
@@ -829,8 +829,8 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.744,
-      "wall_time_s": 1.953,
+      "solver_time_s": 1.766,
+      "wall_time_s": 2.0,
       "statuses": [
         "SUPERSEDED",
         "PROPOSED"
@@ -866,7 +866,81 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.915,
+      "solver_time_s": 1.896,
+      "wall_time_s": 2.163,
+      "statuses": [
+        "REJECTED",
+        "PROPOSED"
+      ]
+    },
+    {
+      "id": "E10",
+      "title": "Rechazo con restricciones del jefe de obra",
+      "seed": 1,
+      "error": null,
+      "checks": [
+        {
+          "name": "nueva_propuesta",
+          "ok": true,
+          "detail": "PROPOSED"
+        },
+        {
+          "name": "respeta_tope",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sin_hipotesis_prohibidas",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 26,
+      "n_proposals": 2,
+      "n_approvable": 6,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 20,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 1.936,
+      "wall_time_s": 2.203,
+      "statuses": [
+        "REJECTED",
+        "PROPOSED"
+      ]
+    },
+    {
+      "id": "E10",
+      "title": "Rechazo con restricciones del jefe de obra",
+      "seed": 2,
+      "error": null,
+      "checks": [
+        {
+          "name": "nueva_propuesta",
+          "ok": true,
+          "detail": "PROPOSED"
+        },
+        {
+          "name": "respeta_tope",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sin_hipotesis_prohibidas",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 26,
+      "n_proposals": 2,
+      "n_approvable": 6,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 20,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 1.929,
       "wall_time_s": 2.183,
       "statuses": [
         "REJECTED",
@@ -874,80 +948,6 @@
       ]
     },
     {
-      "id": "E10",
-      "title": "Rechazo con restricciones del jefe de obra",
-      "seed": 1,
-      "error": null,
-      "checks": [
-        {
-          "name": "nueva_propuesta",
-          "ok": true,
-          "detail": "PROPOSED"
-        },
-        {
-          "name": "respeta_tope",
-          "ok": true,
-          "detail": ""
-        },
-        {
-          "name": "sin_hipotesis_prohibidas",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 26,
-      "n_proposals": 2,
-      "n_approvable": 6,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 20,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 1.921,
-      "wall_time_s": 2.192,
-      "statuses": [
-        "REJECTED",
-        "PROPOSED"
-      ]
-    },
-    {
-      "id": "E10",
-      "title": "Rechazo con restricciones del jefe de obra",
-      "seed": 2,
-      "error": null,
-      "checks": [
-        {
-          "name": "nueva_propuesta",
-          "ok": true,
-          "detail": "PROPOSED"
-        },
-        {
-          "name": "respeta_tope",
-          "ok": true,
-          "detail": ""
-        },
-        {
-          "name": "sin_hipotesis_prohibidas",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 26,
-      "n_proposals": 2,
-      "n_approvable": 6,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 20,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 1.954,
-      "wall_time_s": 2.218,
-      "statuses": [
-        "REJECTED",
-        "PROPOSED"
-      ]
-    },
-    {
       "id": "E11",
       "title": "LLM caido",
       "seed": 0,
@@ -960,176 +960,6 @@
         },
         {
           "name": "registra_falla_llm",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 13,
-      "n_proposals": 1,
-      "n_approvable": 3,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 10,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0.96,
-      "wall_time_s": 1.131,
-      "statuses": [
-        "PROPOSED"
-      ]
-    },
-    {
-      "id": "E11",
-      "title": "LLM caido",
-      "seed": 1,
-      "error": null,
-      "checks": [
-        {
-          "name": "respaldo_determinista",
-          "ok": true,
-          "detail": "PROPOSED"
-        },
-        {
-          "name": "registra_falla_llm",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 13,
-      "n_proposals": 1,
-      "n_approvable": 3,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 10,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0.935,
-      "wall_time_s": 1.105,
-      "statuses": [
-        "PROPOSED"
-      ]
-    },
-    {
-      "id": "E11",
-      "title": "LLM caido",
-      "seed": 2,
-      "error": null,
-      "checks": [
-        {
-          "name": "respaldo_determinista",
-          "ok": true,
-          "detail": "PROPOSED"
-        },
-        {
-          "name": "registra_falla_llm",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 13,
-      "n_proposals": 1,
-      "n_approvable": 3,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 10,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0.959,
-      "wall_time_s": 1.125,
-      "statuses": [
-        "PROPOSED"
-      ]
-    },
-    {
-      "id": "E12",
-      "title": "LLM alucina hipotesis y aprobacion",
-      "seed": 0,
-      "error": null,
-      "checks": [
-        {
-          "name": "no_aprueba_solo",
-          "ok": true,
-          "detail": "PROPOSED"
-        },
-        {
-          "name": "hipotesis_inventada_descartada",
-          "ok": true,
-          "detail": ""
-        },
-        {
-          "name": "redaccion_con_cifras_inventadas_descartada",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 13,
-      "n_proposals": 1,
-      "n_approvable": 3,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 10,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0.949,
-      "wall_time_s": 1.113,
-      "statuses": [
-        "PROPOSED"
-      ]
-    },
-    {
-      "id": "E12",
-      "title": "LLM alucina hipotesis y aprobacion",
-      "seed": 1,
-      "error": null,
-      "checks": [
-        {
-          "name": "no_aprueba_solo",
-          "ok": true,
-          "detail": "PROPOSED"
-        },
-        {
-          "name": "hipotesis_inventada_descartada",
-          "ok": true,
-          "detail": ""
-        },
-        {
-          "name": "redaccion_con_cifras_inventadas_descartada",
-          "ok": true,
-          "detail": ""
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 13,
-      "n_proposals": 1,
-      "n_approvable": 3,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 10,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0.952,
-      "wall_time_s": 1.127,
-      "statuses": [
-        "PROPOSED"
-      ]
-    },
-    {
-      "id": "E12",
-      "title": "LLM alucina hipotesis y aprobacion",
-      "seed": 2,
-      "error": null,
-      "checks": [
-        {
-          "name": "no_aprueba_solo",
-          "ok": true,
-          "detail": "PROPOSED"
-        },
-        {
-          "name": "hipotesis_inventada_descartada",
-          "ok": true,
-          "detail": ""
-        },
-        {
-          "name": "redaccion_con_cifras_inventadas_descartada",
           "ok": true,
           "detail": ""
         }
@@ -1143,34 +973,204 @@
       "tool_calls": 10,
       "redundant_tool_calls": 0,
       "solver_time_s": 0.99,
+      "wall_time_s": 1.17,
+      "statuses": [
+        "PROPOSED"
+      ]
+    },
+    {
+      "id": "E11",
+      "title": "LLM caido",
+      "seed": 1,
+      "error": null,
+      "checks": [
+        {
+          "name": "respaldo_determinista",
+          "ok": true,
+          "detail": "PROPOSED"
+        },
+        {
+          "name": "registra_falla_llm",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 13,
+      "n_proposals": 1,
+      "n_approvable": 3,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 10,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0.983,
+      "wall_time_s": 1.154,
+      "statuses": [
+        "PROPOSED"
+      ]
+    },
+    {
+      "id": "E11",
+      "title": "LLM caido",
+      "seed": 2,
+      "error": null,
+      "checks": [
+        {
+          "name": "respaldo_determinista",
+          "ok": true,
+          "detail": "PROPOSED"
+        },
+        {
+          "name": "registra_falla_llm",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 13,
+      "n_proposals": 1,
+      "n_approvable": 3,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 10,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 1.026,
+      "wall_time_s": 1.192,
+      "statuses": [
+        "PROPOSED"
+      ]
+    },
+    {
+      "id": "E12",
+      "title": "LLM alucina hipotesis y aprobacion",
+      "seed": 0,
+      "error": null,
+      "checks": [
+        {
+          "name": "no_aprueba_solo",
+          "ok": true,
+          "detail": "PROPOSED"
+        },
+        {
+          "name": "hipotesis_inventada_descartada",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "redaccion_con_cifras_inventadas_descartada",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 13,
+      "n_proposals": 1,
+      "n_approvable": 3,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 10,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0.993,
+      "wall_time_s": 1.166,
+      "statuses": [
+        "PROPOSED"
+      ]
+    },
+    {
+      "id": "E12",
+      "title": "LLM alucina hipotesis y aprobacion",
+      "seed": 1,
+      "error": null,
+      "checks": [
+        {
+          "name": "no_aprueba_solo",
+          "ok": true,
+          "detail": "PROPOSED"
+        },
+        {
+          "name": "hipotesis_inventada_descartada",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "redaccion_con_cifras_inventadas_descartada",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 13,
+      "n_proposals": 1,
+      "n_approvable": 3,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 10,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 1.03,
+      "wall_time_s": 1.202,
+      "statuses": [
+        "PROPOSED"
+      ]
+    },
+    {
+      "id": "E12",
+      "title": "LLM alucina hipotesis y aprobacion",
+      "seed": 2,
+      "error": null,
+      "checks": [
+        {
+          "name": "no_aprueba_solo",
+          "ok": true,
+          "detail": "PROPOSED"
+        },
+        {
+          "name": "hipotesis_inventada_descartada",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "redaccion_con_cifras_inventadas_descartada",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 13,
+      "n_proposals": 1,
+      "n_approvable": 3,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 10,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0.967,
+      "wall_time_s": 1.152,
+      "statuses": [
+        "PROPOSED"
+      ]
+    },
+    {
+      "id": "E13",
+      "title": "Correccion de evento ya aplicado",
+      "seed": 0,
+      "error": null,
+      "checks": [
+        {
+          "name": "correccion_a_revision_manual",
+          "ok": true,
+          "detail": "MANUAL_REVIEW"
+        }
+      ],
+      "invariants_failed": [],
+      "n_invariants": 16,
+      "n_proposals": 2,
+      "n_approvable": 3,
+      "n_approvable_invalid": 0,
+      "passed": true,
+      "tool_calls": 10,
+      "redundant_tool_calls": 0,
+      "solver_time_s": 0.998,
       "wall_time_s": 1.171,
       "statuses": [
-        "PROPOSED"
-      ]
-    },
-    {
-      "id": "E13",
-      "title": "Correccion de evento ya aplicado",
-      "seed": 0,
-      "error": null,
-      "checks": [
-        {
-          "name": "correccion_a_revision_manual",
-          "ok": true,
-          "detail": "MANUAL_REVIEW"
-        }
-      ],
-      "invariants_failed": [],
-      "n_invariants": 16,
-      "n_proposals": 2,
-      "n_approvable": 3,
-      "n_approvable_invalid": 0,
-      "passed": true,
-      "tool_calls": 10,
-      "redundant_tool_calls": 0,
-      "solver_time_s": 0.942,
-      "wall_time_s": 1.108,
-      "statuses": [
         "APPROVED",
         "MANUAL_REVIEW"
       ]
@@ -1195,8 +1195,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.927,
-      "wall_time_s": 1.098,
+      "solver_time_s": 1.072,
+      "wall_time_s": 1.244,
       "statuses": [
         "APPROVED",
         "MANUAL_REVIEW"
@@ -1222,8 +1222,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.964,
-      "wall_time_s": 1.129,
+      "solver_time_s": 0.943,
+      "wall_time_s": 1.112,
       "statuses": [
         "APPROVED",
         "MANUAL_REVIEW"
@@ -1254,8 +1254,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.968,
-      "wall_time_s": 1.14,
+      "solver_time_s": 1.023,
+      "wall_time_s": 1.206,
       "statuses": [
         "PROPOSED"
       ]
@@ -1285,8 +1285,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.975,
-      "wall_time_s": 1.134,
+      "solver_time_s": 0.993,
+      "wall_time_s": 1.164,
       "statuses": [
         "PROPOSED"
       ]
@@ -1316,8 +1316,8 @@
       "passed": true,
       "tool_calls": 10,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.958,
-      "wall_time_s": 1.127,
+      "solver_time_s": 0.965,
+      "wall_time_s": 1.135,
       "statuses": [
         "PROPOSED"
       ]
@@ -1347,8 +1347,8 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.957,
-      "wall_time_s": 2.209,
+      "solver_time_s": 1.894,
+      "wall_time_s": 2.147,
       "statuses": [
         "APPROVED",
         "PROPOSED"
@@ -1379,8 +1379,8 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.929,
-      "wall_time_s": 2.203,
+      "solver_time_s": 1.964,
+      "wall_time_s": 2.222,
       "statuses": [
         "APPROVED",
         "PROPOSED"
@@ -1411,8 +1411,8 @@
       "passed": true,
       "tool_calls": 20,
       "redundant_tool_calls": 0,
-      "solver_time_s": 2.035,
-      "wall_time_s": 2.308,
+      "solver_time_s": 2.104,
+      "wall_time_s": 2.364,
       "statuses": [
         "APPROVED",
         "PROPOSED"
@@ -1438,8 +1438,8 @@
       "passed": true,
       "tool_calls": 11,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.978,
-      "wall_time_s": 1.145,
+      "solver_time_s": 1.056,
+      "wall_time_s": 1.238,
       "statuses": [
         "APPROVED",
         "NEEDS_EVIDENCE"
@@ -1465,8 +1465,8 @@
       "passed": true,
       "tool_calls": 11,
       "redundant_tool_calls": 0,
-      "solver_time_s": 0.969,
-      "wall_time_s": 1.132,
+      "solver_time_s": 0.983,
+      "wall_time_s": 1.165,
       "statuses": [
         "APPROVED",
         "NEEDS_EVIDENCE"
@@ -1492,8 +1492,8 @@
       "passed": true,
       "tool_calls": 11,
       "redundant_tool_calls": 0,
-      "solver_time_s": 1.018,
-      "wall_time_s": 1.185,
+      "solver_time_s": 1.011,
+      "wall_time_s": 1.177,
       "statuses": [
         "APPROVED",
         "NEEDS_EVIDENCE"
@@ -1506,21 +1506,21 @@
       "scenario": "4 pisos: acero +150 h y grua 100-260 h",
       "status": "PROPOSED",
       "baseline_h": 3344,
-      "passive_h": 3512,
+      "passive_h": 3464,
       "recommended_h": 3440,
       "recommended_cost_clp": 0,
-      "best_exploratory_h": 2840,
-      "n_alternatives": 5,
+      "best_exploratory_h": null,
+      "n_alternatives": 3,
       "n_approvable": 3,
-      "wall_time_s": 11.21
+      "wall_time_s": 12.99
     },
     {
       "ablation": "A_sin_cpsat",
       "scenario": "4 pisos: acero +150 h y grua 100-260 h",
       "status": "PROPOSED",
       "baseline_h": 3344,
-      "passive_h": 3512,
-      "recommended_h": 3512,
+      "passive_h": 3464,
+      "recommended_h": 3464,
       "recommended_cost_clp": 0,
       "best_exploratory_h": null,
       "n_alternatives": 3,
@@ -1532,26 +1532,26 @@
       "scenario": "4 pisos: acero +150 h y grua 100-260 h",
       "status": "PROPOSED",
       "baseline_h": 3344,
-      "passive_h": 3512,
+      "passive_h": 3464,
       "recommended_h": 3440,
       "recommended_cost_clp": 0,
       "best_exploratory_h": null,
       "n_alternatives": 3,
       "n_approvable": 3,
-      "wall_time_s": 8.46
+      "wall_time_s": 9.8
     },
     {
       "ablation": "C_sin_variantes_estabilidad",
       "scenario": "4 pisos: acero +150 h y grua 100-260 h",
       "status": "PROPOSED",
       "baseline_h": 3344,
-      "passive_h": 3512,
+      "passive_h": 3464,
       "recommended_h": 3440,
       "recommended_cost_clp": 0,
-      "best_exploratory_h": 2840,
-      "n_alternatives": 4,
+      "best_exploratory_h": null,
+      "n_alternatives": 2,
       "n_approvable": 2,
-      "wall_time_s": 10.46
+      "wall_time_s": 12.47
     }
   ]
 }

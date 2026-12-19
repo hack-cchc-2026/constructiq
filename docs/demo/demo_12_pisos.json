@@ -25,20 +25,26 @@
   {
     "paso": 4,
     "titulo": "Con evidencia: impacto pasivo, optimizacion, verificacion y Pareto",
-    "id": "PR-a627a70e",
+    "id": "PR-805c8293",
     "estado": "PROPOSED",
     "eventos": [
-      "AB-733d66f28b2a4dd2bd32aeb28eee08d4-P02-MUR3-enfierradura_muros",
-      "AB-733d66f28b2a4dd2bd32aeb28eee08d4-P02-MUR4-enfierradura_muros"
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR1-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR2-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR3-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR4-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR5-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-LOS1-enfierradura_losa",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-LOS2-enfierradura_losa",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-LOS3-enfierradura_losa"
     ],
     "base_h": 9224,
-    "pasivo_h": 9728,
+    "pasivo_h": 9392,
     "recomendada": "S1",
     "alternativas": [
       {
         "id": "A0",
         "etiqueta": "Mantener orden vigente (pasivo)",
-        "termino_h": 9728,
+        "termino_h": 9392,
         "costo_clp": 0,
         "recupera_h": 0,
         "aprobable": true,
@@ -48,10 +54,10 @@
       },
       {
         "id": "A1",
-        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
-        "termino_h": 9632,
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9392,
         "costo_clp": 0,
-        "recupera_h": 96,
+        "recupera_h": 0,
         "aprobable": true,
         "dominada": true,
         "falta_evidencia": [],
@@ -60,25 +66,165 @@
       {
         "id": "S1",
         "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
-        "termino_h": 9536,
+        "termino_h": 9392,
         "costo_clp": 0,
-        "recupera_h": 192,
+        "recupera_h": 0,
         "aprobable": true,
         "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 7,
+    "tiempo_solver_s": 43.405
+  },
+  {
+    "paso": 5,
+    "titulo": "Bodega registra un corte de inventario antes de aprobar",
+    "resultado": "bloqueada: La propuesta venció: actualizar datos y volver a calcular"
+  },
+  {
+    "paso": 6,
+    "titulo": "Recalculo con el inventario vigente",
+    "id": "PR-6f0482a1",
+    "estado": "PROPOSED",
+    "eventos": [
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR1-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR2-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR3-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR4-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR5-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-LOS1-enfierradura_losa",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-LOS2-enfierradura_losa",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-LOS3-enfierradura_losa"
+    ],
+    "base_h": 9224,
+    "pasivo_h": 9392,
+    "recomendada": "S1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9392,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9392,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9392,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 7,
+    "tiempo_solver_s": 43.39
+  },
+  {
+    "paso": 7,
+    "titulo": "Aprobacion humana y conciliacion con abastecimiento",
+    "version": 2,
+    "termino_h": 9392,
+    "decidido_por": "jefe_obra"
+  },
+  {
+    "paso": 8,
+    "titulo": "Falla de grua (120 h)",
+    "id": "PR-055d6277",
+    "estado": "PROPOSED",
+    "eventos": [
+      "EV-GRUA-1"
+    ],
+    "base_h": 9392,
+    "pasivo_h": 9560,
+    "recomendada": "A1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
         "falta_evidencia": [],
         "costo_cotizado": true
       },
       {
         "id": "H1",
-        "etiqueta": "Turno extendido (L-V +2 h, sab 08-13)",
-        "termino_h": 7450,
+        "etiqueta": "Cuadrilla adicional Cuadrilla moldaje",
+        "termino_h": 9368,
         "costo_clp": 0,
-        "recupera_h": 2278,
+        "recupera_h": 192,
         "aprobable": false,
         "dominada": false,
         "falta_evidencia": [
-          "acuerdo_trabajadores",
-          "autorizacion_horario_municipal"
+          "cotizacion_subcontrato"
         ],
         "costo_cotizado": false
       }
@@ -95,143 +241,8 @@
       "VERIFYING",
       "PROPOSED"
     ],
-    "llamadas_herramientas": 8,
-    "tiempo_solver_s": 74.316
-  },
-  {
-    "paso": 5,
-    "titulo": "Bodega registra un corte de inventario antes de aprobar",
-    "resultado": "bloqueada: La propuesta venció: actualizar datos y volver a calcular"
-  },
-  {
-    "paso": 6,
-    "titulo": "Recalculo con el inventario vigente",
-    "id": "PR-46b177a1",
-    "estado": "PROPOSED",
-    "eventos": [
-      "AB-8d9c379f984248a08aba4eefdc2b6367-P02-MUR3-enfierradura_muros",
-      "AB-8d9c379f984248a08aba4eefdc2b6367-P02-MUR4-enfierradura_muros"
-    ],
-    "base_h": 9224,
-    "pasivo_h": 9728,
-    "recomendada": "S1",
-    "alternativas": [
-      {
-        "id": "A0",
-        "etiqueta": "Mantener orden vigente (pasivo)",
-        "termino_h": 9728,
-        "costo_clp": 0,
-        "recupera_h": 0,
-        "aprobable": true,
-        "dominada": true,
-        "falta_evidencia": [],
-        "costo_cotizado": true
-      },
-      {
-        "id": "A1",
-        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
-        "termino_h": 9536,
-        "costo_clp": 0,
-        "recupera_h": 192,
-        "aprobable": true,
-        "dominada": true,
-        "falta_evidencia": [],
-        "costo_cotizado": true
-      },
-      {
-        "id": "S1",
-        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
-        "termino_h": 9536,
-        "costo_clp": 0,
-        "recupera_h": 192,
-        "aprobable": true,
-        "dominada": false,
-        "falta_evidencia": [],
-        "costo_cotizado": true
-      }
-    ],
-    "ruta_harness": [
-      "MONITORING",
-      "EVENT_DETECTED",
-      "INTERPRETING",
-      "READY",
-      "SIMULATING",
-      "OPTIMIZING",
-      "VERIFYING",
-      "INVESTIGATING",
-      "VERIFYING",
-      "PROPOSED"
-    ],
-    "llamadas_herramientas": 7,
-    "tiempo_solver_s": 54.018
-  },
-  {
-    "paso": 7,
-    "titulo": "Aprobacion humana y conciliacion con abastecimiento",
-    "version": 2,
-    "termino_h": 9536,
-    "decidido_por": "jefe_obra"
-  },
-  {
-    "paso": 8,
-    "titulo": "Falla de grua (120 h)",
-    "id": "PR-43949ffb",
-    "estado": "PROPOSED",
-    "eventos": [
-      "EV-GRUA-1"
-    ],
-    "base_h": 9536,
-    "pasivo_h": 9896,
-    "recomendada": "S1",
-    "alternativas": [
-      {
-        "id": "A0",
-        "etiqueta": "Mantener orden vigente (pasivo)",
-        "termino_h": 9896,
-        "costo_clp": 0,
-        "recupera_h": 0,
-        "aprobable": true,
-        "dominada": true,
-        "falta_evidencia": [],
-        "costo_cotizado": true
-      },
-      {
-        "id": "A1",
-        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
-        "termino_h": 9800,
-        "costo_clp": 0,
-        "recupera_h": 96,
-        "aprobable": true,
-        "dominada": true,
-        "falta_evidencia": [],
-        "costo_cotizado": true
-      },
-      {
-        "id": "S1",
-        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
-        "termino_h": 9728,
-        "costo_clp": 0,
-        "recupera_h": 168,
-        "aprobable": true,
-        "dominada": false,
-        "falta_evidencia": [],
-        "costo_cotizado": true
-      }
-    ],
-    "ruta_harness": [
-      "MONITORING",
-      "EVENT_DETECTED",
-      "INTERPRETING",
-      "READY",
-      "SIMULATING",
-      "OPTIMIZING",
-      "VERIFYING",
-      "INVESTIGATING",
-      "VERIFYING",
-      "PROPOSED"
-    ],
-    "llamadas_herramientas": 8,
-    "tiempo_solver_s": 46.173
+    "llamadas_herramientas": 9,
+    "tiempo_solver_s": 43.654
   },
   {
     "paso": 9,
@@ -246,19 +257,19 @@
   {
     "paso": 10,
     "titulo": "Nueva propuesta bajo las restricciones",
-    "id": "PR-c9988708",
+    "id": "PR-1b4c782a",
     "estado": "PROPOSED",
     "eventos": [
       "EV-GRUA-1"
     ],
-    "base_h": 9536,
-    "pasivo_h": 9896,
-    "recomendada": "S1",
+    "base_h": 9392,
+    "pasivo_h": 9560,
+    "recomendada": "A1",
     "alternativas": [
       {
         "id": "A0",
         "etiqueta": "Mantener orden vigente (pasivo)",
-        "termino_h": 9896,
+        "termino_h": 9560,
         "costo_clp": 0,
         "recupera_h": 0,
         "aprobable": true,
@@ -268,24 +279,39 @@
       },
       {
         "id": "A1",
-        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
-        "termino_h": 9800,
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9560,
         "costo_clp": 0,
-        "recupera_h": 96,
+        "recupera_h": 0,
         "aprobable": true,
-        "dominada": true,
+        "dominada": false,
         "falta_evidencia": [],
         "costo_cotizado": true
       },
       {
         "id": "S1",
         "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
-        "termino_h": 9728,
+        "termino_h": 9560,
         "costo_clp": 0,
-        "recupera_h": 168,
+        "recupera_h": 0,
         "aprobable": true,
-        "dominada": false,
+        "dominada": true,
         "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "H2",
+        "etiqueta": "Hormigon de alta resistencia inicial",
+        "termino_h": 9314,
+        "costo_clp": 77013345,
+        "recupera_h": 246,
+        "aprobable": false,
+        "dominada": false,
+        "falta_evidencia": [
+          "aprobacion_ingeniero_calculista",
+          "cotizacion_proveedor_B",
+          "curva_madurez_calibrada"
+        ],
         "costo_cotizado": true
       }
     ],
@@ -301,14 +327,14 @@
       "VERIFYING",
       "PROPOSED"
     ],
-    "llamadas_herramientas": 8,
-    "tiempo_solver_s": 46.216
+    "llamadas_herramientas": 9,
+    "tiempo_solver_s": 43.21
   },
   {
     "paso": 11,
     "titulo": "Aprobada",
     "version": 3,
-    "termino_h": 9728
+    "termino_h": 9560
   },
   {
     "paso": 12,
@@ -318,20 +344,20 @@
   {
     "paso": 13,
     "titulo": "Segunda contingencia con el LLM caido: respaldo determinista",
-    "id": "PR-db8450b4",
+    "id": "PR-545390c9",
     "estado": "PROPOSED",
     "eventos": [
       "EV-GRUA-2",
       "EV-GRUA-3"
     ],
-    "base_h": 9728,
-    "pasivo_h": 10136,
+    "base_h": 9560,
+    "pasivo_h": 9704,
     "recomendada": "S1",
     "alternativas": [
       {
         "id": "A0",
         "etiqueta": "Mantener orden vigente (pasivo)",
-        "termino_h": 10136,
+        "termino_h": 9704,
         "costo_clp": 0,
         "recupera_h": 0,
         "aprobable": true,
@@ -341,10 +367,10 @@
       },
       {
         "id": "A1",
-        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
-        "termino_h": 9704,
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9560,
         "costo_clp": 0,
-        "recupera_h": 432,
+        "recupera_h": 144,
         "aprobable": true,
         "dominada": true,
         "falta_evidencia": [],
@@ -353,9 +379,9 @@
       {
         "id": "S1",
         "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
-        "termino_h": 9704,
+        "termino_h": 9560,
         "costo_clp": 0,
-        "recupera_h": 432,
+        "recupera_h": 144,
         "aprobable": true,
         "dominada": false,
         "falta_evidencia": [],
@@ -373,7 +399,7 @@
       "PROPOSED"
     ],
     "llamadas_herramientas": 7,
-    "tiempo_solver_s": 32.021,
+    "tiempo_solver_s": 31.113,
     "falla_llm_registrada": true
   },
   {
@@ -429,6 +455,6 @@
   {
     "paso": 17,
     "titulo": "Fin",
-    "tiempo_total_s": 364.7
+    "tiempo_total_s": 309.7
   }
 ]
