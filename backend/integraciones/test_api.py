@@ -90,11 +90,18 @@ def test_reintento_no_duplica_la_novedad():
     assert len(sesion.svc.novedades) == 1
 
 
+def aviso_de_planta(cliente, lote_id="HO-P2", dias=2) -> tuple[str, date, date]:
+    """«La planta avisa que … llega el <entrega comprometida + dias>», con la fecha de la sesión."""
+    comprometida = entrega(cliente, lote_id)
+    nueva = comprometida + timedelta(days=dias)
+    piso = int(lote_id.split("P")[-1])
+    texto = f"La planta avisa que el hormigón del piso {piso} llega el {nueva.day} de {MESES[nueva.month - 1]}"
+    return texto, comprometida, nueva
+
+
 def test_planta_avisa_nueva_fecha(cliente):
-    comprometida = entrega(cliente, "HO-P2")
-    nueva = comprometida + timedelta(days=2)
-    chat = enviar(cliente, f"La planta avisa que el hormigón del piso 2 llega el {nueva.day} de "
-                           f"{MESES[nueva.month - 1]}").json()
+    texto, comprometida, nueva = aviso_de_planta(cliente)
+    chat = enviar(cliente, texto).json()
     assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P2"
     assert f"{fecha_corta(comprometida)} pasa al {fecha_corta(nueva)} (2 días de atraso)" in chat["resumen"]
 
@@ -185,7 +192,10 @@ def test_aprobacion_directa_respeta_el_veto_de_abastecimiento():
     # Después de calcular, el hormigón del piso 2 se atrasa 20 días: las alternativas lo usan antes.
     sesion.svc.registrar(AtrasoDespacho(lote_id="HO-P2", fecha=sesion.svc.hoy, dias=20))
     vetos = sesion._vetos(propuesta)
-    assert vetos and all(f["lote"] == "HO-P2" for filas in vetos.values() for f in filas)
+    # HO-P2 tiene que estar entre los vetados. No se exige que sea el único: la propuesta de la grúa
+    # sale directo del motor, sin las restricciones de suministro, y según la línea base puede
+    # adelantar partidas de otros lotes antes de su entrega (justo lo que el veto atrapa).
+    assert "HO-P2" in {f["lote"] for filas in vetos.values() for f in filas}
     assert not opciones(propuesta, vetos)
     alternativa = next(a for a in propuesta.alternatives if a.approvable)
     with pytest.raises(Conflicto, match="Veto de abastecimiento"):
@@ -230,8 +240,9 @@ def test_respuesta_a_la_pregunta_completa_el_reporte(cliente):
 
 def test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior(cliente):
     enviar(cliente, "No llegó el hormigón", mid="WA-1")
-    chat = enviar(cliente, "La planta avisa que el hormigón del piso 2 llega el 4 de abril", mid="WA-2").json()
-    assert chat["interpretado"] is None and chat["estado"] == "propuesta"
+    texto, _, _ = aviso_de_planta(cliente)
+    chat = enviar(cliente, texto, mid="WA-2").json()
+    assert chat["interpretado"] is None and chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P2"
 
 
 def test_no_llego_sin_piso_y_respuesta(cliente):
