@@ -235,7 +235,7 @@ class SesionTerreno:
             resumen = f"{r.resumen} Antes de proponer falta confirmar otros datos."
             return RespuestaChat(estado="requiere_confirmacion", resumen=resumen, preguntas=preguntas,
                                  texto="\n".join([resumen, *preguntas]), **base)
-        if estado == "sin_cambios":
+        if estado in ("sin_cambios", ApprovalStatus.NO_ACTION_NEEDED.value):
             resumen = f"{r.resumen} El programa vigente se mantiene: no hay partidas afectadas."
             return RespuestaChat(estado="sin_cambios", resumen=resumen, texto=resumen, **base)
         propuesta: Proposal = calculo["propuesta"]
@@ -245,12 +245,20 @@ class SesionTerreno:
             resumen = f"{r.resumen} No hay una propuesta aprobable ({propuesta.status.value}). {detalle}".strip()
             return RespuestaChat(estado="sin_propuesta", resumen=resumen, propuesta_id=propuesta.id,
                                  texto=resumen, **base)
+        # Filtro por la ficha de abastecimiento (considera todos los lotes y las reservas por ciclo)
+        # y, para explicar en el chat lo que no se ofrece, el detalle del veto por material.
         vetos = self._vetos(propuesta)
-        alternativas = opciones(propuesta, vetos)
+        validas = {a["id"] for a in calculo["comparacion"]["alternativas"]
+                   if a["ejecucion"] == "ejecutable" and not a["material_fuera_de_plazo"]}
         nombres = {a.id: a.label for a in propuesta.alternatives}
+        no_ejecutables = [a.id for a in propuesta.alternatives
+                          if a.approvable and a.id not in validas and a.id not in vetos]
+        alternativas = opciones(propuesta, {**vetos, **{aid: [] for aid in no_ejecutables}})
         descartadas = [f"{nombres[aid]}: {f[0]['partida']} parte antes de que llegue {f[0]['lote']}"
                        + (f" (y {len(f) - 1} partidas más)" if len(f) > 1 else "")
                        for aid, f in vetos.items() if aid in nombres]
+        descartadas += [f"{nombres[aid]}: no es ejecutable según la ficha de abastecimiento"
+                        for aid in no_ejecutables]
         impacto = _dias(max(0, propuesta.passive_makespan_h - propuesta.baseline_makespan_h))
         resumen = (f"{r.resumen} Sin reorganizar, el término se atrasa {_texto_dias(impacto)}."
                    if impacto else f"{r.resumen} El término no se atrasa.")

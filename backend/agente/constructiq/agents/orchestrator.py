@@ -15,12 +15,15 @@ El orquestador administra presupuesto de tiempo, permisos y estado. Nunca aprueb
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
+from constructiq.agents.feedback import FeedbackConstraints
+from constructiq.agents.harness import RunState, RunTracker
 from constructiq.agents.llm import LLMError, LLMProvider, NullProvider
 from constructiq.agents.tools import NoArgs, ToolRegistry, ToolSpec, Workspace, build_registry
 from constructiq.domain.models import (
@@ -69,6 +72,24 @@ AGENT_PERMISSIONS = {
 }
 
 
+_NUM = re.compile(r"\d+(?:[.,]\d+)*")
+_DECISION_WORDS = re.compile(r"\b(aprob(?:ad[oa]|e|o|ar)|autoriz\w*|approve\w*|descimbr\w*|liberad[oa])\b", re.I)
+
+
+def _norm_num(tok: str) -> str:
+    return tok.replace(".", "").replace(",", "").lstrip("0") or "0"
+
+
+def ungrounded_claims(draft: str, verified: str) -> list[str]:
+    """Cifras del borrador del LLM ausentes del texto verificado, o lenguaje de decision
+    (aprobar/autorizar) que el texto verificado no contiene."""
+    known = {_norm_num(t) for t in _NUM.findall(verified)}
+    bad = [t for t in _NUM.findall(draft) if _norm_num(t) not in known]
+    if not _DECISION_WORDS.search(verified):
+        bad += [m.group(0) for m in _DECISION_WORDS.finditer(draft)]
+    return bad
+
+
 @dataclass
 class Decision:
     agent: str
@@ -84,6 +105,7 @@ class _Ctx:
         self.events: list[DisruptionEvent] = []
         self.cut_h = 0
         self.overdue: list[str] = []
+        self.constraints = None
 
 
 class HypArgs(BaseModel):
@@ -95,11 +117,14 @@ class Orchestrator:
                  processed_event_ids: set[str] | None = None):
         self.ws = ws
         self.cfg = cfg or EngineConfig()
+        self._deadline = None
         self.llm = llm or NullProvider()
         self.reg: ToolRegistry = build_registry(ws)
         self.log: list[Decision] = []
         self.processed = processed_event_ids if processed_event_ids is not None else set()
         self.ctx = _Ctx()
+        self.run: RunTracker | None = None
+        self.runs: list[RunTracker] = []
         self._register_compute_tools()
 
     # ------------------------------------------------------------------ utilidades
@@ -120,7 +145,7 @@ class Orchestrator:
             return {"makespan_h": s.makespan_h if s else None, "verified": bool(rep and rep.passed)}
 
         def optimize(_ws, _a):
-            r = optimize_scenario(ctx.disrupted, ws.approved, cfg, label="reprogramacion",
+            r = self._solve(ctx.disrupted, ws.approved, cfg, label="reprogramacion",
                                   seeds=[ws.schedules.get("passive")])
             if r.schedule is not None:
                 ws.schedules["optimized"] = r.schedule
@@ -131,7 +156,7 @@ class Orchestrator:
                     "engine_trace": r.trace}
 
         def baseline(_ws, _a):
-            r = optimize_scenario(ctx.frozen, ws.approved, cfg, label="sin_contingencia",
+            r = self._solve(ctx.frozen, ws.approved, cfg, label="sin_contingencia",
                                   time_s=cfg.hypothesis_cp_time_s, seeds=[ws.approved])
             ctx.no_contingency = r
             return {"makespan_h": r.schedule.makespan_h if r.schedule else None}
@@ -152,16 +177,43 @@ class Orchestrator:
             self.reg.register(spec)
 
     # ------------------------------------------------------------------ flujo principal
+    def _solve(self, *args, **kwargs):
+        return optimize_scenario(*args, **kwargs, deadline=self._deadline)
+
     def handle(self, events: list[DisruptionEvent], cut_h: int | None = None,
-               time_budget_s: float | None = None) -> Proposal:
+               time_budget_s: float | None = None, constraints: FeedbackConstraints | None = None) -> Proposal:
+        """Ejecuta una corrida del harness: MONITORING -> ... -> estado terminal, con transiciones auditadas."""
+        self.run = RunTracker(self.ws.project.id, [e.id for e in events], self.ws.project.version)
+        self.runs.append(self.run)
+        self.reg.run_id = self.run.run_id
+        self._go(RunState.EVENT_DETECTED, "recibir_eventos", "system", result=f"{len(events)} evento(s)")
+        try:
+            return self._handle(events, cut_h, time_budget_s, constraints)
+        except Exception as exc:
+            self._go(RunState.FAILED, "error_interno", "system", result=repr(exc)[:200])
+            raise
+
+    def _go(self, to: RunState, action: str, actor: str, condition: str = "", result: str = "",
+            evidence_ids: list[str] | None = None):
+        if self.run is not None and self.run.state != to:
+            self.run.go(to, action, actor, condition, result, evidence_ids)
+
+    def _handle(self, events: list[DisruptionEvent], cut_h: int | None,
+                time_budget_s: float | None, constraints: FeedbackConstraints | None) -> Proposal:
         t_start = time.perf_counter()
+        self._deadline = None if time_budget_s is None else t_start + time_budget_s
         ws, cfg, ctx = self.ws, self.cfg, self.ctx
+        ctx.constraints = constraints
+        if constraints is not None:
+            self._d("comunicador", "restricciones_jefe_obra", detalle=constraints.describe(),
+                    no_interpretado=constraints.unparsed)
         if ws.approved is None:
             raise ValueError("no existe programa aprobado sobre el cual replanificar")
         base_version = ws.project.version
         self._tool("monitoreo", "get_project_state")
 
         # 1-4 monitoreo: interpretar, validar, deduplicar
+        self._go(RunState.INTERPRETING, "validar_eventos", "agent:monitoreo")
         fresh = []
         for ev in events:
             if ev.id in self.processed:
@@ -183,20 +235,35 @@ class Orchestrator:
             ready = [(e, v) for e, v in ready if e.id not in bad]
         if not ready:
             status = ApprovalStatus.MANUAL_REVIEW if contradictions else ApprovalStatus.NEEDS_EVIDENCE
+            if contradictions:
+                self._go(RunState.ESCALATED, "escalar_revision_manual", "agent:monitoreo",
+                         condition="eventos contradictorios", result="; ".join(contradictions)[:300])
+            else:
+                self._go(RunState.NEEDS_EVIDENCE, "solicitar_evidencia", "agent:monitoreo",
+                         condition="ningun evento validado",
+                         result="; ".join(i for _, v in pending for i in v.issues)[:300])
             return self._empty_proposal(status, base_version, [e.id for e, _ in pending],
                                         "Sin eventos validados: se requiere evidencia o revision manual.")
         ctx.events = [e for e, _ in ready]
+        self._go(RunState.READY, "eventos_validados", "agent:monitoreo",
+                 result=f"{len(ready)} listo(s), {len(pending)} pendiente(s)", evidence_ids=[e.id for e in ctx.events])
         ctx.cut_h = cut_h if cut_h is not None else max(ws.project.status_h, min(e.effective_h for e in ctx.events))
 
-        # logistico: antecedentes de los eventos
+        # logistico: antecedentes de los eventos (una consulta por lote/recurso)
+        asked: set[tuple] = set()
         for ev in ctx.events:
             lot_id = ev.magnitude.get("lot_id")
+            rid = ev.magnitude.get("resource_id")
+            if ("lot", lot_id) in asked:
+                lot_id = None
+            if ("res", rid) in asked:
+                rid = None
+            asked |= {("lot", lot_id), ("res", rid)}
             if lot_id:
                 info = self._tool("logistico", "get_quality_certificates", {"lot_id": lot_id})
                 if info.supplier_id:
                     self._tool("logistico", "get_supplier_status", {"supplier_id": info.supplier_id})
                 self._tool("logistico", "get_material_stock", {"material_id": info.material_id, "at_h": ctx.cut_h})
-            rid = ev.magnitude.get("resource_id")
             if rid:
                 self._tool("logistico", "get_resource_availability", {"resource_id": rid, "from_h": ctx.cut_h})
 
@@ -214,13 +281,26 @@ class Orchestrator:
         ctx.disrupted = dis
         self._d("matematico", "corte_y_eventos", cut_h=ctx.cut_h, events=[e.id for e in ctx.events])
         ws.schedules["approved"] = ws.approved
+        self._go(RunState.SIMULATING, "impacto_pasivo", "agent:matematico", condition=f"corte t={ctx.cut_h} h")
         pas = self._tool("matematico", "calculate_passive_impact")
+        passive = ws.schedules.get("passive")
+        if pas["verified"] and passive is not None and passive.n_changes == 0 \
+                and passive.makespan_h <= ws.approved.makespan_h:
+            self._d("matematico", "sin_intervencion", reason="el programa vigente sigue factible sin cambios")
+            self._go(RunState.NO_ACTION, "sin_intervencion", "agent:matematico",
+                     condition="pasivo verificado, sin cambios y sin atraso", result=f"C={passive.makespan_h} h")
+            return self._empty_proposal(ApprovalStatus.NO_ACTION_NEEDED, base_version, [e.id for e in ctx.events],
+                                        "El evento no afecta el programa vigente: sigue factible y verificado "
+                                        "sin cambios. No requiere intervencion.")
+        self._go(RunState.OPTIMIZING, "optimizar", "agent:matematico")
         opt = self._tool("matematico", "run_cp_sat")
         r = ctx.last_opt
         if r.schedule is None:
+            self._go(RunState.INFEASIBLE, "sin_programa_factible", "agent:matematico", result=str(r.cpsat_status))
             return self._empty_proposal(ApprovalStatus.INFEASIBLE, base_version, [e.id for e in ctx.events],
                                         "No se encontro un programa factible verificado para la contingencia.")
         # verificador (veto independiente)
+        self._go(RunState.VERIFYING, "verificar", "agent:verificador")
         for key in ("passive", "optimized"):
             if key in ws.schedules:
                 rep = self._tool("verificador", "verify_schedule", {"schedule_key": key})
@@ -263,13 +343,13 @@ class Orchestrator:
         if "passive" in ws.schedules:
             alts.append(mk_alt("A0", "Mantener orden vigente (pasivo)", ws.schedules["passive"], ctx.disrupted, 0,
                                "Desplaza el programa sin reorganizar."))
-        alts.append(mk_alt("A1", "Reprogramacion optima sin costo adicional", r.schedule, ctx.disrupted,
+        alts.append(mk_alt("A1", "Reprogramación verificada", r.schedule, ctx.disrupted,
                            r.schedule.cost_clp, "Reordena actividades futuras respetando restricciones duras."))
         # variantes de estabilidad (epsilon sobre plazo, minimizando perturbacion)
         for k, eps in enumerate(cfg.epsilon_steps_h):
             if self._time_left(t_start, time_budget_s) <= 0:
                 break
-            rr = optimize_scenario(ctx.disrupted, ws.approved, cfg, label=f"estable_{eps}",
+            rr = self._solve(ctx.disrupted, ws.approved, cfg, label=f"estable_{eps}",
                                    time_s=cfg.hypothesis_cp_time_s, max_makespan=C0 + eps,
                                    objectives=("disruption", "cost", "makespan"),
                                    seeds=[ws.schedules.get("passive"), r.schedule])
@@ -287,6 +367,8 @@ class Orchestrator:
             summ = summarize_chain(chain)
             self._d("investigador", "restricciones_activas", **summ,
                     sample=[c.model_dump() for c in chain[:12]])
+            self._go(RunState.INVESTIGATING, "investigar_hipotesis", "agent:investigador",
+                     condition=f"atraso residual {residual} h > tolerancia {cfg.residual_tolerance_h} h")
             hyps = self.select_hypotheses(summ, ctx.disrupted)
             self._d("investigador", "hipotesis_seleccionadas", ids=[h.id for h in hyps])
             base0 = self._tool("investigador", "generate_baseline")
@@ -314,7 +396,21 @@ class Orchestrator:
         else:
             self._d("investigador", "omitido", reason="sin atraso residual relevante")
 
-        # pareto
+        # restricciones del jefe de obra: las alternativas que las violan no son aprobables
+        fc = ctx.constraints
+        if fc is not None:
+            for a in alts:
+                why = []
+                if fc.max_incremental_cost_clp is not None and a.cost_clp > fc.max_incremental_cost_clp:
+                    why.append(f"costo {a.cost_clp:,} > tope {fc.max_incremental_cost_clp:,} CLP")
+                if fc.max_makespan_h is not None and a.makespan_h > fc.max_makespan_h:
+                    why.append(f"termino {a.makespan_h} h > {fc.max_makespan_h} h")
+                if why:
+                    a.approvable = False
+                    a.risks.append("Fuera de las restricciones del jefe de obra: " + "; ".join(why))
+
+        # pareto (las alternativas de hipotesis se verificaron al evaluarlas)
+        self._go(RunState.VERIFYING, "verificar_alternativas", "agent:verificador", result=f"{len(alts)} alternativa(s)")
         verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED]
         pts = [(a.makespan_h, a.cost_clp, a.disruption or 0) for a in verified]
         nd = set(non_dominated(pts))
@@ -332,6 +428,10 @@ class Orchestrator:
                         original_schedule=ws.approved, alternatives=alts, recommended_id=rec_id,
                         status=ApprovalStatus.PROPOSED, expires_at_version=base_version)
         prop.summary = self.communicate(prop, rec, aff, [e.id for e, _ in pending])
+        self.run.proposal_id = prop.id
+        self._go(RunState.PROPOSED, "proponer", "agent:comunicador",
+                 result=f"recomendada {rec_id}" if rec_id else "sin alternativa aprobable",
+                 evidence_ids=[a.id for a in alts])
         prop.trace = self.trace()
         return prop
 
@@ -387,13 +487,26 @@ class Orchestrator:
         return out
 
     def select_hypotheses(self, summ: dict, project) -> list[Hypothesis]:
+        hyps = self._select_hypotheses(summ, project)
+        fc = getattr(self.ctx, "constraints", None)
+        if fc is not None and fc.forbid_kinds:
+            dropped = [h.id for h in hyps if h.kind in fc.forbid_kinds]
+            if dropped:
+                self._d("investigador", "hipotesis_excluidas_por_jefe_obra", ids=dropped)
+            hyps = [h for h in hyps if h.kind not in fc.forbid_kinds]
+        return hyps
+
+    def _select_hypotheses(self, summ: dict, project) -> list[Hypothesis]:
         """Seleccion de hipotesis. Con LLM: el agente investigador consulta herramientas de lectura
         y elige/ordena SOLO entre candidatas derivadas de los datos (no inventa parametros).
         Sin LLM, o ante cualquier fallo o respuesta invalida: orden determinista."""
-        default = self.propose_hypotheses(summ, project)
+        fc = getattr(self.ctx, "constraints", None)
+        forbid = set(fc.forbid_kinds) if fc is not None else set()
+        allc = [h for h in self.propose_hypotheses(summ, project, limit=None) if h.kind not in forbid]
+        default = allc[: self.cfg.max_hypotheses]
         if isinstance(self.llm, NullProvider):
             return default
-        cands = self.propose_hypotheses(summ, project, limit=None)
+        cands = allc
         by_id = {h.id: h for h in cands}
         catalog = [{"id": h.id, "tipo": h.kind, "descripcion": h.label, "fundamento": h.rationale,
                     "evidencia_requerida": h.evidence_required, "evidencia_faltante": h.missing_evidence}
@@ -427,13 +540,13 @@ class Orchestrator:
     def _evaluate_hypothesis(self, h: Hypothesis) -> dict:
         ctx, ws, cfg = self.ctx, self.ws, self.cfg
         p1 = apply_hypothesis(ctx.disrupted, h)
-        r1 = optimize_scenario(p1, ws.approved, cfg, label=h.id, time_s=cfg.hypothesis_cp_time_s,
+        r1 = self._solve(p1, ws.approved, cfg, label=h.id, time_s=cfg.hypothesis_cp_time_s,
                                seeds=[ctx.last_opt.schedule, ws.schedules.get("passive")])
         if r1.schedule is None:
             return {"hypothesis": h.id, "feasible": False, "alternative": None}
         p0 = apply_hypothesis(ctx.frozen, h)
         nc = getattr(ctx, "no_contingency", None)
-        r0 = optimize_scenario(p0, ws.approved, cfg, label=h.id + "_sin", time_s=cfg.hypothesis_cp_time_s,
+        r0 = self._solve(p0, ws.approved, cfg, label=h.id + "_sin", time_s=cfg.hypothesis_cp_time_s,
                                seeds=[nc.schedule if nc else None, ws.approved])
         premium = h.fixed_premium_clp + r1.schedule.cost_clp
         if h.kind == "extended_shift":
@@ -476,6 +589,11 @@ class Orchestrator:
                           missing_evidence=sorted(missing), approvable=verified and not missing,
                           exploratory=bool(missing), hypothesis_id=h.id,
                           risks=(["hipotesis exploratoria: pendiente de evidencia/cotizacion"] if missing else []))
+        if premium == 0 and missing:
+            # una hipotesis (turno, cuadrilla, proveedor...) sin tarifa ni cotizacion tiene costo
+            # desconocido: 0 CLP no es un costo real ni una ventaja
+            alt.economics["cost_known"] = False
+            alt.risks.append("costo no cotizado: el 0 CLP mostrado NO es un costo real")
         self.ws.scenario_projects[aid] = project
         self.ws.schedules[aid] = sched
         return alt
@@ -524,6 +642,10 @@ class Orchestrator:
                                                   "ni hechos que no esten en el texto. Maximo 8 lineas."},
                     {"role": "user", "content": text}], timeout_s=20)
                 if out.get("content"):
+                    bad = ungrounded_claims(out["content"], text)
+                    if bad:  # cifras o decisiones que no estan en el texto verificado: se descarta
+                        self._d("comunicador", "redaccion_llm_descartada", provider=self.llm.name, motivo=bad[:8])
+                        return text
                     self._d("comunicador", "redaccion_llm", provider=self.llm.name)
                     return out["content"] + "\n\n[Cifras verificadas]\n" + text
             except LLMError as exc:
@@ -531,8 +653,26 @@ class Orchestrator:
         return text
 
     def trace(self) -> list[dict]:
-        return ([{"type": "decision", "agent": d.agent, "action": d.action, "detail": d.detail} for d in self.log]
-                + [{"type": "tool", **c} for c in self.reg.trace()])
+        out = ([{"type": "decision", "agent": d.agent, "action": d.action, "detail": d.detail} for d in self.log]
+               + [{"type": "tool", **c} for c in self.reg.trace()])
+        if self.run is not None:
+            out += [{"type": "transition", **t} for t in self.run.dump()]
+            out.append({"type": "run_metrics", **self.run_metrics()})
+        return out
+
+    def run_metrics(self) -> dict:
+        """Metricas medidas de la corrida actual (los tokens LLM solo si el proveedor los informa)."""
+        run = self.run
+        calls = [c for c in self.reg.calls if c.run_id == run.run_id] if run else []
+        solver = sum(c.elapsed_s for c in calls if c.tool in ("run_cp_sat", "generate_baseline",
+                                                               "evaluate_hypothesis"))
+        llm = [d for d in self.log if d.action in ("llm_herramienta", "llm_seleccion", "redaccion_llm")]
+        return {"run_id": run.run_id if run else None, "state": run.state.value if run else None,
+                "path": run.path() if run else [], "tool_calls": len(calls),
+                "failed_tool_calls": sum(not c.ok for c in calls),
+                "redundant_tool_calls": sum(c.redundant for c in calls), "llm_steps": len(llm),
+                "solver_time_s": round(solver, 3),
+                "wall_time_s": round(time.perf_counter() - run.t0, 3) if run else None}
 
     def _empty_proposal(self, status, version, ev_ids, summary) -> Proposal:
         a = self.ws.approved

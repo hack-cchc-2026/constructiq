@@ -133,19 +133,40 @@ def validate_event(project: Project, ev: DisruptionEvent, schedule: Schedule | N
     return EventValidation(event_id=ev.id, status=DataStatus.READY)
 
 
+# Ventanas de indisponibilidad: varias sobre el mismo recurso se suman, no se contradicen.
+_CUMULATIVE = (EventType.RESOURCE_UNAVAILABLE, EventType.WEATHER)
+
+
 def detect_contradictions(events: list[DisruptionEvent]) -> list[str]:
-    """Mensajes contradictorios: mismo objeto con magnitudes incompatibles."""
+    """Mensajes contradictorios: el mismo hecho sobre el mismo objeto con valores incompatibles.
+
+    - atraso de un mismo lote con distinta llegada; misma actividad con distinto inicio minimo;
+    - avance distinto de una actividad informado para el mismo instante;
+    - certificado faltante y recibido para el mismo lote y certificado en el mismo instante.
+    Varias ventanas de indisponibilidad de un recurso no son contradictorias.
+    """
     out = []
     seen: dict[tuple, DisruptionEvent] = {}
     for ev in events:
-        key = (ev.type, ev.magnitude.get("lot_id") or ev.magnitude.get("resource_id") or ev.magnitude.get("activity_id"))
-        if key[1] is None:
+        if ev.type in _CUMULATIVE:
             continue
+        mg = ev.magnitude
+        obj = mg.get("lot_id") or mg.get("activity_id")
+        if obj is None:
+            continue
+        if ev.type in (EventType.CERTIFICATE_MISSING, EventType.CERTIFICATE_RECEIVED):
+            key = ("CERT", obj, mg.get("certificate"), ev.effective_h)
+            prev = seen.get(key)
+            if prev is not None and prev.type != ev.type:
+                out.append(f"eventos {prev.id} y {ev.id} contradictorios sobre {obj}")
+            seen[key] = ev
+            continue
+        key = (ev.type, obj) if ev.type != EventType.PROGRESS_UPDATE else (ev.type, obj, ev.effective_h)
         if key in seen:
-            a, b = seen[key].magnitude, ev.magnitude
+            a, b = seen[key].magnitude, mg
             comparable = {k for k in a if k in b and k not in ("lot_id", "resource_id", "activity_id")}
             if any(a[k] != b[k] for k in comparable):
-                out.append(f"eventos {seen[key].id} y {ev.id} contradictorios sobre {key[1]}")
+                out.append(f"eventos {seen[key].id} y {ev.id} contradictorios sobre {obj}")
         seen[key] = ev
     return out
 
