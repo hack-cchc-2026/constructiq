@@ -1,6 +1,6 @@
 """Puente al programa aprobado del motor y sus eventos canónicos."""
 from datetime import datetime, time, timedelta
-from threading import Lock
+from threading import Lock, Thread
 from math import ceil
 from uuid import uuid4
 
@@ -49,7 +49,7 @@ def desde_programa(workspace, caso):
     proyecto, programa = workspace.project, workspace.approved
     if programa is None or programa.project_version != proyecto.version:
         raise ValueError("Se requiere el programa aprobado vigente")
-    base = servicio_base(inicio=proyecto.start.date(), caso=caso)
+    base = servicio_base(inicio=proyecto.start.date(), caso=caso, losas=True)
     tramos = programa.by_id()
     lotes = []
     ciclos = {}
@@ -65,8 +65,10 @@ def desde_programa(workspace, caso):
             if lote.material == TipoMaterial.acero:
                 uso = sum(m.quantity for m in modo.materials if m.material_id == 'acero' or m.material_id.startswith('acero:'))
             else:
+                # HO: muros; HL: losas (el motor suma las vigas al hormigón de losa).
+                sector = 'losas' if lote.hormigon_losas_m3 is not None else 'muros'
                 uso = (actividad.quantity or 0) if (actividad.unit == 'm3' and
-                    (actividad.sector or '').startswith('muros')) else 0
+                    (actividad.sector or '').startswith(sector)) else 0
             if uso:
                 partidas.append(actividad.id)
                 cantidad += uso
@@ -84,6 +86,8 @@ def desde_programa(workspace, caso):
         lote.cantidad = (f'{ceil(cantidad)} kg' if lote.requiere_certificado else f'{cantidad:.2f} m³')
         if lote.material == TipoMaterial.acero:
             lote.cantidad_kg = ceil(cantidad)
+        elif lote.hormigon_losas_m3 is not None:
+            lote.hormigon_losas_m3 = round(cantidad, 6)
         else:
             lote.hormigon_muros_m3 = round(cantidad, 6)
         lotes.append(lote)
@@ -95,7 +99,8 @@ def desde_programa(workspace, caso):
 
 
 class Integracion:
-    def __init__(self, replanificador, abastecimiento, caso=None, registro=None):
+    def __init__(self, replanificador, abastecimiento, caso=None, registro=None,
+                 reevaluar=False, sincrono=False):
         self.motor = replanificador
         self.registro = registro  # Registro del plan de acción (opcional)
         self.fichas = {}
@@ -107,6 +112,14 @@ class Integracion:
         self.calculo = Lock()
         self.revisiones_propuestas = {}
         conectar(replanificador.ws, abastecimiento)
+        from .sensibilidad import Sensibilidad
+        self.sensibilidad = Sensibilidad(replanificador.ws, abastecimiento, self._revision)
+        abastecimiento.sensibilidad = self.sensibilidad.lote
+        # Reevaluación: la propuesta vigente y los lotes cuyo dato puede cambiarla.
+        self.reevaluar, self.sincrono = reevaluar, sincrono
+        self.vigilada = None
+        self.reevaluacion = None
+        abastecimiento.al_registrar.append(self._al_registrar)
         replanificador.register_approval_guard(lambda: abastecimiento.lock, self._validar_suministro)
 
     def _validar_suministro(self, propuesta, alternativa):
@@ -135,6 +148,7 @@ class Integracion:
                 anterior.partidas = lote.partidas
                 anterior.cantidad = lote.cantidad
                 anterior.hormigon_muros_m3 = lote.hormigon_muros_m3
+                anterior.hormigon_losas_m3 = lote.hormigon_losas_m3
                 anterior.cantidad_kg = lote.cantidad_kg
             else:
                 svc.lotes[clave] = lote
@@ -153,7 +167,8 @@ class Integracion:
         corte = max(proyecto.status_h, _hora(proyecto, svc.hoy))
         tramos = programa.by_id()
         actividades = {a.id: a for a in proyecto.activities}
-        cobertura = {e['lote_id']: e for e in svc.inventario.informe(svc)['evaluaciones']}
+        inventario = svc.inventario.informe(svc)
+        cobertura = {e['lote_id']: e for e in inventario['evaluaciones']}
         ciclos = {f["partida"]: f for f in asignacion["ciclos"]} if asignacion else {}
         eventos, pendientes = [], []
         solicitud = uuid4().hex
@@ -165,6 +180,11 @@ class Integracion:
             if not refs or not all(r.strip() for r in refs):
                 pendientes.append(dict(lote_id=lote.id, motivo='Falta respaldo del imprevisto'))
                 continue
+            if lote.material == TipoMaterial.acero and inventario['faltantes']:
+                # Sin corte vigente no se sabe cuánto acero hay en bodega: no se supone cero.
+                pendientes.append(dict(lote_id=lote.id, motivo=(
+                    'Inventario desconocido: ' + '; '.join(inventario['faltantes'])
+                    + '. Bodega debe registrar el corte del día (0 kg si no hay stock) con su referencia')))
             por_ciclo = asignacion is not None and lote.material == TipoMaterial.acero
             cobertura_lote = cobertura.get(lote.id)
             if not por_ciclo and cobertura_lote and cobertura_lote['deficit_kg'] == 0:
@@ -213,7 +233,64 @@ class Integracion:
         with self.registro.abrir() as plan:
             return list(plan.acciones.values())
 
-    def proponer(self, evidencias, time_budget_s=30, cotizaciones=None):
+    def _vigilar(self, propuesta, comparacion, evidencias, cotizaciones):
+        """Lotes cuyo próximo dato puede cambiar la decisión de la propuesta vigente."""
+        esperados = {l["lote"]: "novedad" for l in comparacion["lotes"]}
+        for l in comparacion["lotes"]:
+            if l["disponible_certificado"] is None:
+                esperados[l["lote"]] = "reposicion_confirmada"
+        for a in comparacion["acciones"]:
+            if a["accion"] == "Confirmar recepción":
+                esperados[a["lote"]] = "llegada"
+        self.vigilada = dict(propuesta_id=propuesta.id, evidencias=evidencias, cotizaciones=cotizaciones,
+                             esperados=esperados, recomendada=self._recomendada(comparacion))
+
+    @staticmethod
+    def _recomendada(comparacion):
+        rec = next((a for a in comparacion["alternativas"] if a["recomendada"]), None)
+        return None if rec is None else dict(id=rec["id"], nombre=rec["nombre"],
+                                             termino_h=rec["programa"]["termino_h"])
+
+    def _al_registrar(self, novedad):
+        v = self.vigilada
+        if v is None or novedad.lote_id not in v["esperados"]:
+            return
+        self.vigilada = None
+        tipo = novedad.tipo.replace("_", " ")
+        self.reevaluacion = dict(propuesta_anterior=v["propuesta_id"], estado="pendiente",
+                                 dato_recibido=f"{tipo} de {novedad.lote_id} ({novedad.fecha})",
+                                 esperado=v["esperados"][novedad.lote_id], resultado=None)
+        if not self.reevaluar:
+            return
+        if self.sincrono:
+            self._reevaluar(v)
+        else:
+            Thread(target=self._reevaluar, args=(v,), daemon=True).start()
+
+    def _reevaluar(self, vigilada):
+        info = self.reevaluacion
+        info["estado"] = "en_curso"
+        try:
+            r = self.proponer(vigilada["evidencias"], cotizaciones=vigilada["cotizaciones"], motivo=info)
+        except Exception as error:  # se informa; la decisión sigue en manos del jefe de obra
+            info.update(estado="error", resultado=str(error)[:300])
+            return
+        info["estado"] = r["estado"]
+        if "propuesta" in r:
+            nueva = self._recomendada(r["comparacion"])
+            antes = vigilada["recomendada"]
+            info["resultado"] = dict(propuesta_nueva=r["propuesta"].id, recomendada_antes=antes,
+                                     recomendada_ahora=nueva,
+                                     cambio_recomendacion=(antes or {}).get("nombre") != (nueva or {}).get("nombre")
+                                     or (antes or {}).get("termino_h") != (nueva or {}).get("termino_h"))
+        else:
+            info["resultado"] = dict(pendientes=r["pendientes"])
+            # Sin propuesta nueva se sigue esperando: el próximo dato de estos lotes vuelve a calcular.
+            esperados = dict(vigilada["esperados"])
+            esperados.update({x["lote_id"]: "novedad" for x in r["pendientes"]})
+            self.vigilada = dict(vigilada, esperados=esperados)
+
+    def proponer(self, evidencias, time_budget_s=30, cotizaciones=None, motivo=None):
         with self.calculo:
             svc = self.abastecimiento
             with svc.lock:
@@ -223,12 +300,14 @@ class Integracion:
                 programa = ws.approved.model_copy(deep=True)
                 corte_h = max(proyecto.status_h, _hora(proyecto, svc.hoy))
                 asignacion = None
-                if getattr(svc, "ciclos_acero", None) and svc.inventario.historial:
+                if getattr(svc, "ciclos_acero", None) and not svc.inventario.informe(svc)["faltantes"]:
                     asignacion = asignar_ciclos(svc, proyecto, programa, corte_h)
                 corte, eventos, pendientes = self.preparar(evidencias, asignacion)
                 revision = self._revision()
                 foto = contexto(svc, proyecto, programa, evidencias, cotizaciones, asignacion,
                                 self._acciones())
+                if motivo:
+                    foto["reevaluacion"] = dict(motivo)
                 if pendientes or not eventos:
                     return dict(estado='requiere_confirmacion' if pendientes else 'sin_cambios',
                                 pendientes=pendientes, eventos=eventos, reservas_ciclo=asignacion,
@@ -262,9 +341,14 @@ class Integracion:
                 self.motor._save_proposal(propuesta)
                 self.revisiones_propuestas[propuesta.id] = revision
                 comparacion = ficha(propuesta, foto, proyecto, svc, asignacion)
+                if motivo:
+                    comparacion["reevaluacion"] = dict(propuesta_anterior=motivo["propuesta_anterior"],
+                                                       dato_recibido=motivo["dato_recibido"])
                 self.fichas[propuesta.id] = dict(proyecto=proyecto, programa=programa,
                                                  evidencias=evidencias, asignacion=asignacion,
                                                  ficha=comparacion)
+                if propuesta.status == ApprovalStatus.PROPOSED:
+                    self._vigilar(propuesta, comparacion, evidencias, cotizaciones)
             return dict(estado=propuesta.status.value, propuesta=propuesta, eventos=eventos,
                         pendientes=[], reservas_ciclo=asignacion, comparacion=comparacion,
                         restricciones_suministro=suministro)
@@ -310,5 +394,6 @@ class Integracion:
                 raise ValueError("Veto de abastecimiento: " + ", ".join(
                     f"{f['partida']} parte antes de que llegue {f['lote']}" for f in fuera[:3]))
             programa = self.motor.approve(propuesta_id, alternativa_id, responsable)
+            self.vigilada = None
             self.conciliar()
             return programa

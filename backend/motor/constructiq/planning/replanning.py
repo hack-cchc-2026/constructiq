@@ -218,6 +218,18 @@ def passive_impact(project: Project, reference: Schedule) -> tuple[Schedule | No
     return _finalize(project, s, reference, budget_limit=10**15)
 
 
+def passive_makespan(project: Project, reference: Schedule) -> int | None:
+    """Termino del pasivo (desplazamiento a la derecha) sin verificar ni armar el Schedule.
+
+    Para curvas de sensibilidad que evaluan muchos escenarios: si el programa vigente sigue
+    factible, el desplazamiento a la derecha lo reproduce y da su mismo termino. Para proponer
+    o aprobar se usa passive_impact, que pasa por el verificador independiente.
+    """
+    cp = compile_project(project)
+    res = passive_schedule(cp, reference)
+    return res.makespan if res.feasible else None
+
+
 def affected_activities(reference: Schedule, other: Schedule) -> list[dict]:
     ref = reference.by_id()
     out = []

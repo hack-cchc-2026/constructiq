@@ -75,13 +75,19 @@ def test_caso_base_conectado():
     svc = desde_programa(motor.ws, datos)
     from .presupuesto import presupuesto
     costos = presupuesto(svc, {})
-    assert len(costos["lotes"]) == 4 and not costos["excluidos"]
+    assert len(costos["lotes"]) == 6 and not costos["excluidos"]  # AC, HO y HL por piso
     puente = Integracion(motor, svc)
     acero = svc.lote('AC-P2')
     assert set(acero.partidas) <= set(aprobado.by_id())
     assert len(acero.partidas) == 8
     svc.registrar(AtrasoDespacho(lote_id=acero.id, fecha=svc.hoy, dias=10))
     assert puente.proponer({})['estado'] == 'requiere_confirmacion'
+    # Sin corte de bodega no se supone stock cero: se pide la evidencia.
+    sin_corte = puente.proponer({acero.id: ['SIM-despacho']})
+    assert sin_corte['estado'] == 'requiere_confirmacion'
+    assert sin_corte['pendientes'][0]['motivo'].startswith('Inventario desconocido')
+    svc.inventario.registrar(svc, Corte(version_base=0, fecha=svc.hoy, fisico_kg=0, certificado_kg=0,
+                                        reservas_kg={}, evidencia_bodega="SIM-BOD-0"))
     r = puente.proponer({acero.id: ['SIM-despacho']}, time_budget_s=10)
     assert r['estado'] == 'PROPOSED'
     assert r['eventos'] and all(e.magnitude['activity_id'] in acero.partidas for e in r['eventos'])

@@ -14,12 +14,15 @@ def cargar(ruta=ARCHIVO):
     return json.loads(ruta.read_text(encoding="utf-8"))
 
 
-def servicio_base(inicio=INICIO, caso=None):
+def servicio_base(inicio=INICIO, caso=None, losas=False):
+    """Lotes por piso. Con losas=True agrega HL-Pn (losa y vigas), usado por la integración."""
     datos = cargar() if caso is None else caso
     cantidades = datos["cantidades_por_piso_tipo"]
     secuencia = datos["secuencia_piso_tipo"]
     desfase = secuencia["desfase_entre_pisos_dias"]["valor"]
     muros = {p["id"]: p for p in secuencia["muros"]["partidas_por_ciclo"]}
+    if losas:
+        muros.update({p["id"]: p for p in secuencia["losas"]["partidas_por_ciclo"]})
 
     def comienzo(nombre):
         return max((comienzo(p) + muros[p]["dias"]
@@ -49,6 +52,15 @@ def servicio_base(inicio=INICIO, caso=None):
             cantidad=f'{cantidades["hormigon_muros_m3"]["valor"]} m³',
             partidas=[f"hormigon_muros_piso_{piso}"], requiere_certificado=False,
             fecha_necesaria=vertido, fecha_entrega=vertido))
+        if losas:
+            m3 = cantidades["hormigon_losas_m3"]["valor"] + cantidades["hormigon_vigas_m3"]["valor"]
+            losa = base + timedelta(days=comienzo("hormigon_losa"))
+            lotes.append(Lote(
+                id=f"HL-P{piso}", material="hormigon", proveedor_id=plantas[0].id,
+                hormigon_losas_m3=m3, cantidad=f"{m3} m³",
+                descripcion="Hormigón de losa y vigas del piso (se hormigonan juntas)",
+                partidas=[f"hormigon_losa_piso_{piso}"], requiere_certificado=False,
+                fecha_necesaria=losa, fecha_entrega=losa))
     svc = ServicioAbastecimiento([acero, *plantas], lotes)
     svc.precios_unitarios_uf = dict(datos.get("precios_unitarios_uf", {}))
     return svc
