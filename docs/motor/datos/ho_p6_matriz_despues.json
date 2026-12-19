@@ -1,0 +1,3154 @@
+[
+ {
+  "dias": 3,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 6.994,
+  "proponer_s": 6.99,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 9 ago (3 días de atraso). El término no se atrasa.\n1) Mantener orden vigente (pasivo): 0 días de atraso, $0, 2 cambios (recomendada)\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.635,
+    "cp_efectivo_s": 4.635,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.11,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:pasivo:mantener_orden",
+    "makespan": 9344,
+    "etapa_s": 4.135
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.453,
+    "cp_efectivo_s": 0.453,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:pasivo:mantener_orden",
+    "makespan": 9344,
+    "etapa_s": 0.89
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-a7d6daff",
+  "recomendada": "A0",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 3,
+   "non_dominated": [
+    "A0"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 2,
+    "disruption": 22,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "6cd5bca80c6c6fc5",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "semilla:pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 2,
+    "disruption": 22,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "6cd5bca80c6c6fc5",
+    "motivo_no_ofrecida": "mismo programa (huella) que A0: no es una decisión distinta"
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 2,
+    "disruption": 22,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "6cd5bca80c6c6fc5",
+    "motivo_no_ofrecida": "mismo programa (huella) que A0: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 3,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 7.267,
+  "proponer_s": 7.265,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 9 ago (3 días de atraso). El término no se atrasa.\n1) Mantener orden vigente (pasivo): 0 días de atraso, $0, 2 cambios (recomendada)\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.643,
+    "cp_efectivo_s": 4.643,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.0,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:pasivo:mantener_orden",
+    "makespan": 9344,
+    "etapa_s": 4.021
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.571,
+    "cp_efectivo_s": 0.571,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:pasivo:mantener_orden",
+    "makespan": 9344,
+    "etapa_s": 0.957
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-df2a88f5",
+  "recomendada": "A0",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 3,
+   "non_dominated": [
+    "A0"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 2,
+    "disruption": 22,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "6cd5bca80c6c6fc5",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "semilla:pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 2,
+    "disruption": 22,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "6cd5bca80c6c6fc5",
+    "motivo_no_ofrecida": "mismo programa (huella) que A0: no es una decisión distinta"
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 2,
+    "disruption": 22,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "6cd5bca80c6c6fc5",
+    "motivo_no_ofrecida": "mismo programa (huella) que A0: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 3,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 12.344,
+  "proponer_s": 12.343,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 9 ago (3 días de atraso). El término no se atrasa.\n1) Reprogramación verificada: 0 días de atraso, $0, 48 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 0 días de atraso, $0, 2 cambios\nLa reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.601,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.2,
+    "cp_makespan": 9296,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "CP-SAT",
+    "makespan": 9296,
+    "etapa_s": 7.162
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 2.402,
+    "cp_efectivo_s": 2.0,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.85,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9296,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9296,
+    "etapa_s": 1.779
+   },
+   {
+    "etiqueta": "estable_72",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.618,
+    "cp_efectivo_s": 0.618,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9296,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9296,
+    "etapa_s": 1.209
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-ee591364",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 4,
+   "non_dominated": [
+    "A0",
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 2,
+    "disruption": 22,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "6cd5bca80c6c6fc5",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9296,
+    "cost_clp": 0,
+    "n_changes": 48,
+    "disruption": 797,
+    "recovered_h": 48,
+    "residual_delay_h": -48,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0336,
+    "huella": "41585ef9a6884ae8",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9296,
+    "cost_clp": 0,
+    "n_changes": 48,
+    "disruption": 797,
+    "recovered_h": 48,
+    "residual_delay_h": -48,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0336,
+    "huella": "41585ef9a6884ae8",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   },
+   {
+    "id": "S2",
+    "nombre": "Menor perturbacion (plazo <= optimo + 72 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9296,
+    "cost_clp": 0,
+    "n_changes": 48,
+    "disruption": 797,
+    "recovered_h": 48,
+    "residual_delay_h": -48,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0336,
+    "huella": "41585ef9a6884ae8",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 3,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 12.613,
+  "proponer_s": 12.612,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 9 ago (3 días de atraso). El término no se atrasa.\n1) Reprogramación verificada: 0 días de atraso, $0, 44 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 0 días de atraso, $0, 2 cambios\nLa reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.766,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.26,
+    "cp_makespan": 9320,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "CP-SAT",
+    "makespan": 9320,
+    "etapa_s": 7.405
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 2.304,
+    "cp_efectivo_s": 2.0,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.66,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9320,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9320,
+    "etapa_s": 1.882
+   },
+   {
+    "etiqueta": "estable_72",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.417,
+    "cp_efectivo_s": 0.417,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9320,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9320,
+    "etapa_s": 1.056
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-83bd99f1",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 4,
+   "non_dominated": [
+    "A0",
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 2,
+    "disruption": 22,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "6cd5bca80c6c6fc5",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9320,
+    "cost_clp": 0,
+    "n_changes": 44,
+    "disruption": 542,
+    "recovered_h": 24,
+    "residual_delay_h": -24,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0361,
+    "huella": "b291739735142839",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9320,
+    "cost_clp": 0,
+    "n_changes": 44,
+    "disruption": 542,
+    "recovered_h": 24,
+    "residual_delay_h": -24,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0361,
+    "huella": "b291739735142839",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   },
+   {
+    "id": "S2",
+    "nombre": "Menor perturbacion (plazo <= optimo + 72 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9320,
+    "cost_clp": 0,
+    "n_changes": 44,
+    "disruption": 542,
+    "recovered_h": 24,
+    "residual_delay_h": -24,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0361,
+    "huella": "b291739735142839",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 5,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 7.6,
+  "proponer_s": 7.599,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 11 ago (5 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 0 días de atraso, $0, 8 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 222 cambios\nLa reprogramación es el mejor programa encontrado en 4 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.705,
+    "cp_efectivo_s": 4.705,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.95,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 4.972
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-f4bf1623",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 4 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 222,
+    "disruption": 4508,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "fc43879201765761",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 8,
+    "disruption": 306,
+    "recovered_h": 168,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "734fe2abdb712ffe",
+    "motivo_no_ofrecida": null
+   }
+  ]
+ },
+ {
+  "dias": 5,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 7.254,
+  "proponer_s": 7.253,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 11 ago (5 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 0 días de atraso, $0, 8 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 222 cambios\nLa reprogramación es el mejor programa encontrado en 4 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.669,
+    "cp_efectivo_s": 4.669,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.94,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 5.092
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-15f784ba",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 4 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 222,
+    "disruption": 4508,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "fc43879201765761",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 8,
+    "disruption": 306,
+    "recovered_h": 168,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "734fe2abdb712ffe",
+    "motivo_no_ofrecida": null
+   }
+  ]
+ },
+ {
+  "dias": 5,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 12.665,
+  "proponer_s": 12.663,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 11 ago (5 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 0 días de atraso, $0, 8 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 222 cambios\nLa reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.655,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.21,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 7.504
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 2.095,
+    "cp_efectivo_s": 2.0,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.61,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 1.861
+   },
+   {
+    "etiqueta": "estable_72",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.227,
+    "cp_efectivo_s": 0.227,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 1.097
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-cc1d6742",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 4,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 222,
+    "disruption": 4508,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "fc43879201765761",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 8,
+    "disruption": 306,
+    "recovered_h": 168,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "734fe2abdb712ffe",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 8,
+    "disruption": 306,
+    "recovered_h": 168,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "734fe2abdb712ffe",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   },
+   {
+    "id": "S2",
+    "nombre": "Menor perturbacion (plazo <= optimo + 72 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 8,
+    "disruption": 306,
+    "recovered_h": 168,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "734fe2abdb712ffe",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 5,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 12.504,
+  "proponer_s": 12.502,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 11 ago (5 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 0 días de atraso, $0, 8 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 222 cambios\nLa reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.692,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.26,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 7.728
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 1.895,
+    "cp_efectivo_s": 1.895,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.63,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 1.987
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-4cf7a0fc",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 3,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 222,
+    "disruption": 4508,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "fc43879201765761",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 8,
+    "disruption": 306,
+    "recovered_h": 168,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "734fe2abdb712ffe",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 8,
+    "disruption": 306,
+    "recovered_h": 168,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "734fe2abdb712ffe",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 7,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 7.372,
+  "proponer_s": 7.37,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 13 ago (7 días de atraso). El término no se atrasa.\n1) Reprogramación verificada: 0 días de atraso, $0, 19 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 0 días de atraso, $0, 16 cambios\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.565,
+    "cp_efectivo_s": 4.565,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.8,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 4.861
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-ac329313",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 16,
+    "disruption": 194,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "d83581b6dc1652f5",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 19,
+    "disruption": 190,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "626a2972ca1f3ba3",
+    "motivo_no_ofrecida": null
+   }
+  ]
+ },
+ {
+  "dias": 7,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 7.743,
+  "proponer_s": 7.741,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 13 ago (7 días de atraso). El término no se atrasa.\n1) Mantener orden vigente (pasivo): 0 días de atraso, $0, 16 cambios (recomendada)\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 3 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.589,
+    "cp_efectivo_s": 4.589,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.35,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:pasivo:mantener_orden",
+    "makespan": 9344,
+    "etapa_s": 4.884
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-53c03622",
+  "recomendada": "A0",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A0"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 3 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 16,
+    "disruption": 194,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "d83581b6dc1652f5",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "semilla:pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 16,
+    "disruption": 194,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "d83581b6dc1652f5",
+    "motivo_no_ofrecida": "mismo programa (huella) que A0: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 7,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 12.32,
+  "proponer_s": 12.318,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 13 ago (7 días de atraso). El término no se atrasa.\n1) Reprogramación verificada: 0 días de atraso, $0, 10 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 0 días de atraso, $0, 16 cambios\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 6 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.689,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 5.64,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 6.651
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 2.856,
+    "cp_efectivo_s": 2.0,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.92,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 2.193
+   },
+   {
+    "etiqueta": "estable_72",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.656,
+    "cp_efectivo_s": 0.656,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 1.06
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-cf2420c6",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 4,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 6 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 16,
+    "disruption": 194,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "d83581b6dc1652f5",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 10,
+    "disruption": 150,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "8dbd67cf4056654c",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 10,
+    "disruption": 150,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "8dbd67cf4056654c",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   },
+   {
+    "id": "S2",
+    "nombre": "Menor perturbacion (plazo <= optimo + 72 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 10,
+    "disruption": 150,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "8dbd67cf4056654c",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 7,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 11.843,
+  "proponer_s": 11.84,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 13 ago (7 días de atraso). El término no se atrasa.\n1) Reprogramación verificada: 0 días de atraso, $0, 17 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 0 días de atraso, $0, 16 cambios\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 6 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.624,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.27,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 7.29
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 2.24,
+    "cp_efectivo_s": 2.0,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.66,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 2.304
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-afdd52c3",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 3,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 6 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 16,
+    "disruption": 194,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "d83581b6dc1652f5",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 17,
+    "disruption": 182,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "ca4e3d1391a22e4c",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 17,
+    "disruption": 182,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "ca4e3d1391a22e4c",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 10,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 8.199,
+  "proponer_s": 8.197,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 16 ago (10 días de atraso). El término no se atrasa.\n1) Reprogramación verificada: 0 días de atraso, $0, 22 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 0 días de atraso, $0, 15 cambios\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.554,
+    "cp_efectivo_s": 4.554,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.79,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 4.801
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-4f59a804",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 15,
+    "disruption": 240,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "912e4a9f60d4dc96",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 22,
+    "disruption": 228,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "f5890f5591f1f10c",
+    "motivo_no_ofrecida": null
+   }
+  ]
+ },
+ {
+  "dias": 10,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 7.097,
+  "proponer_s": 7.096,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 16 ago (10 días de atraso). El término no se atrasa.\n1) Reprogramación verificada: 0 días de atraso, $0, 18 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 0 días de atraso, $0, 15 cambios\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.647,
+    "cp_efectivo_s": 4.647,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 4.03,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 4.937
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-68d3893f",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 15,
+    "disruption": 240,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "912e4a9f60d4dc96",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 18,
+    "disruption": 236,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "0038996dbf94112a",
+    "motivo_no_ofrecida": null
+   }
+  ]
+ },
+ {
+  "dias": 10,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 12.489,
+  "proponer_s": 12.486,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 16 ago (10 días de atraso). El término no se atrasa.\n1) Reprogramación verificada: 0 días de atraso, $0, 59 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 0 días de atraso, $0, 15 cambios\nLa reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.619,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.27,
+    "cp_makespan": 9320,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "CP-SAT",
+    "makespan": 9320,
+    "etapa_s": 7.625
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 1.943,
+    "cp_efectivo_s": 1.943,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.66,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9320,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9320,
+    "etapa_s": 2.14
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-806d91aa",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 3,
+   "non_dominated": [
+    "A0",
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 15,
+    "disruption": 240,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "912e4a9f60d4dc96",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9320,
+    "cost_clp": 0,
+    "n_changes": 59,
+    "disruption": 1126,
+    "recovered_h": 24,
+    "residual_delay_h": -24,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0361,
+    "huella": "d7ee36382885ad1f",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9320,
+    "cost_clp": 0,
+    "n_changes": 59,
+    "disruption": 1126,
+    "recovered_h": 24,
+    "residual_delay_h": -24,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0361,
+    "huella": "d7ee36382885ad1f",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 10,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 12.744,
+  "proponer_s": 12.742,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 16 ago (10 días de atraso). El término no se atrasa.\n1) Reprogramación verificada: 0 días de atraso, $0, 14 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 0 días de atraso, $0, 15 cambios\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 6 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.66,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.27,
+    "cp_makespan": 9344,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 7.671
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 1.942,
+    "cp_efectivo_s": 1.942,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.74,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9344,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9344,
+    "etapa_s": 2.14
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-e07d131a",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9344,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 3,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": null,
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 6 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 15,
+    "disruption": 240,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "912e4a9f60d4dc96",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 14,
+    "disruption": 227,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "3ee25f797d0b4326",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9344,
+    "cost_clp": 0,
+    "n_changes": 14,
+    "disruption": 227,
+    "recovered_h": 0,
+    "residual_delay_h": 0,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0385,
+    "huella": "3ee25f797d0b4326",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 15,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 9.091,
+  "proponer_s": 9.089,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 21 ago (15 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 5 días de atraso, $0, 221 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 217 cambios\nLa reprogramación es el mejor programa encontrado en 4 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.554,
+    "cp_efectivo_s": 4.554,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.73,
+    "cp_makespan": 9464,
+    "cota": 8985,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9464,
+    "etapa_s": 4.815
+   },
+   {
+    "etiqueta": "sin_contingencia",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": -0.304,
+    "cp_efectivo_s": 0.0,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "heuristica:EST",
+    "makespan": 9512,
+    "etapa_s": 0.78
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-63f10597",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": {
+   "length": 13,
+   "causes": {
+    "PRECEDENCE": 8,
+    "RESOURCE": 4,
+    "UNKNOWN": 1
+   },
+   "resources": {
+    "mol": 3,
+    "hor": 1
+   },
+   "lots": {},
+   "unavailability_hits": 0
+  },
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 4 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 217,
+    "disruption": 7038,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "a6b2c553867b517e",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9464,
+    "cost_clp": 0,
+    "n_changes": 221,
+    "disruption": 4204,
+    "recovered_h": 48,
+    "residual_delay_h": 120,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8985,
+    "brecha": 0.0506,
+    "huella": "0101c977b9f3766c",
+    "motivo_no_ofrecida": null
+   }
+  ]
+ },
+ {
+  "dias": 15,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 8.459,
+  "proponer_s": 8.458,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 21 ago (15 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 5 días de atraso, $0, 219 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 217 cambios\nLa reprogramación es el mejor programa encontrado en 4 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.647,
+    "cp_efectivo_s": 4.647,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.85,
+    "cp_makespan": 9464,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9464,
+    "etapa_s": 4.965
+   },
+   {
+    "etiqueta": "sin_contingencia",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": -0.393,
+    "cp_efectivo_s": 0.0,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "heuristica:EST",
+    "makespan": 9512,
+    "etapa_s": 1.099
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-f5c63f89",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": {
+   "length": 13,
+   "causes": {
+    "PRECEDENCE": 8,
+    "RESOURCE": 4,
+    "UNKNOWN": 1
+   },
+   "resources": {
+    "mol": 3,
+    "hor": 1
+   },
+   "lots": {},
+   "unavailability_hits": 0
+  },
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 4 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 217,
+    "disruption": 7038,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "a6b2c553867b517e",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9464,
+    "cost_clp": 0,
+    "n_changes": 219,
+    "disruption": 4196,
+    "recovered_h": 48,
+    "residual_delay_h": 120,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0507,
+    "huella": "e5619fcae422ef66",
+    "motivo_no_ofrecida": null
+   }
+  ]
+ },
+ {
+  "dias": 15,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 13.024,
+  "proponer_s": 13.023,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 21 ago (15 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 1 día de atraso, $0, 196 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 217 cambios\nLa reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.632,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.23,
+    "cp_makespan": 9368,
+    "cota": 8985,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9368,
+    "etapa_s": 7.407
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 2.181,
+    "cp_efectivo_s": 2.0,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.7,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9368,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9368,
+    "etapa_s": 1.715
+   },
+   {
+    "etiqueta": "estable_72",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.462,
+    "cp_efectivo_s": 0.462,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9368,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9368,
+    "etapa_s": 0.895
+   },
+   {
+    "etiqueta": "sin_contingencia",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": -0.519,
+    "cp_efectivo_s": 0.0,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "heuristica:EST",
+    "makespan": 9512,
+    "etapa_s": 0.942
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-9221a388",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 4,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": {
+   "length": 24,
+   "causes": {
+    "PRECEDENCE": 6,
+    "RESOURCE": 16,
+    "PHYSICAL_WAIT": 1,
+    "UNKNOWN": 1
+   },
+   "resources": {
+    "grua": 5,
+    "mol": 4,
+    "enf": 6,
+    "hor": 1
+   },
+   "lots": {},
+   "unavailability_hits": 0
+  },
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 217,
+    "disruption": 7038,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "a6b2c553867b517e",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9368,
+    "cost_clp": 0,
+    "n_changes": 196,
+    "disruption": 3723,
+    "recovered_h": 144,
+    "residual_delay_h": 24,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8985,
+    "brecha": 0.0409,
+    "huella": "0b0e3b6adcd482e3",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9368,
+    "cost_clp": 0,
+    "n_changes": 196,
+    "disruption": 3723,
+    "recovered_h": 144,
+    "residual_delay_h": 24,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.041,
+    "huella": "0b0e3b6adcd482e3",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   },
+   {
+    "id": "S2",
+    "nombre": "Menor perturbacion (plazo <= optimo + 72 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9368,
+    "cost_clp": 0,
+    "n_changes": 196,
+    "disruption": 3723,
+    "recovered_h": 144,
+    "residual_delay_h": 24,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.041,
+    "huella": "0b0e3b6adcd482e3",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 15,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 13.503,
+  "proponer_s": 13.501,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 21 ago (15 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 1 día de atraso, $0, 219 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 217 cambios\nLa reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.688,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.22,
+    "cp_makespan": 9368,
+    "cota": 8985,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9368,
+    "etapa_s": 7.312
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 2.296,
+    "cp_efectivo_s": 2.0,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.59,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9368,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9368,
+    "etapa_s": 2.019
+   },
+   {
+    "etiqueta": "estable_72",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.271,
+    "cp_efectivo_s": 0.271,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9368,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9368,
+    "etapa_s": 1.113
+   },
+   {
+    "etiqueta": "sin_contingencia",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": -0.852,
+    "cp_efectivo_s": 0.0,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "heuristica:EST",
+    "makespan": 9512,
+    "etapa_s": 0.929
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-31c8f167",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 4,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": {
+   "length": 38,
+   "causes": {
+    "PRECEDENCE": 7,
+    "RESOURCE": 26,
+    "PHYSICAL_WAIT": 3,
+    "CALENDAR_WINDOW": 1,
+    "UNKNOWN": 1
+   },
+   "resources": {
+    "grua": 7,
+    "mol": 10,
+    "enf": 7,
+    "hor": 2
+   },
+   "lots": {},
+   "unavailability_hits": 0
+  },
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 217,
+    "disruption": 7038,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "a6b2c553867b517e",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9368,
+    "cost_clp": 0,
+    "n_changes": 219,
+    "disruption": 4112,
+    "recovered_h": 144,
+    "residual_delay_h": 24,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8985,
+    "brecha": 0.0409,
+    "huella": "dee31fa7976f43e3",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9368,
+    "cost_clp": 0,
+    "n_changes": 219,
+    "disruption": 4112,
+    "recovered_h": 144,
+    "residual_delay_h": 24,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.041,
+    "huella": "dee31fa7976f43e3",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   },
+   {
+    "id": "S2",
+    "nombre": "Menor perturbacion (plazo <= optimo + 72 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9368,
+    "cost_clp": 0,
+    "n_changes": 219,
+    "disruption": 4112,
+    "recovered_h": 144,
+    "residual_delay_h": 24,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.041,
+    "huella": "dee31fa7976f43e3",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 20,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 7.938,
+  "proponer_s": 7.937,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 26 ago (20 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 7 días de atraso, $0, 215 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 214 cambios\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.435,
+    "cp_efectivo_s": 4.435,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.71,
+    "cp_makespan": 9512,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9512,
+    "etapa_s": 4.704
+   },
+   {
+    "etiqueta": "sin_contingencia",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": -0.345,
+    "cp_efectivo_s": 0.0,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9680,
+    "elegido": "heuristica:EST",
+    "makespan": 9680,
+    "etapa_s": 0.927
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-2329f972",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": {
+   "length": 21,
+   "causes": {
+    "PRECEDENCE": 8,
+    "RESOURCE": 10,
+    "PHYSICAL_WAIT": 1,
+    "CALENDAR_WINDOW": 1,
+    "UNKNOWN": 1
+   },
+   "resources": {
+    "mol": 3,
+    "hor": 4,
+    "enf": 2,
+    "grua": 1
+   },
+   "lots": {},
+   "unavailability_hits": 0
+  },
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 214,
+    "disruption": 6496,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "b9eb94496b4397b0",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 215,
+    "disruption": 6493,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0555,
+    "huella": "db2503439426a12c",
+    "motivo_no_ofrecida": null
+   }
+  ]
+ },
+ {
+  "dias": 20,
+  "config": [
+   5.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 8.304,
+  "proponer_s": 8.302,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 26 ago (20 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 7 días de atraso, $0, 215 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 214 cambios\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 4.669,
+    "cp_efectivo_s": 4.669,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 3.96,
+    "cp_makespan": 9512,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9512,
+    "etapa_s": 4.936
+   },
+   {
+    "etiqueta": "sin_contingencia",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": -0.311,
+    "cp_efectivo_s": 0.0,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9680,
+    "elegido": "heuristica:EST",
+    "makespan": 9680,
+    "etapa_s": 1.07
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-a8071b35",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 2,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": {
+   "length": 21,
+   "causes": {
+    "PRECEDENCE": 8,
+    "RESOURCE": 10,
+    "PHYSICAL_WAIT": 1,
+    "CALENDAR_WINDOW": 1,
+    "UNKNOWN": 1
+   },
+   "resources": {
+    "mol": 3,
+    "hor": 4,
+    "enf": 2,
+    "grua": 1
+   },
+   "lots": {},
+   "unavailability_hits": 0
+  },
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 4 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 214,
+    "disruption": 6496,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "b9eb94496b4397b0",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 215,
+    "disruption": 6493,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0555,
+    "huella": "db2503439426a12c",
+    "motivo_no_ofrecida": null
+   }
+  ]
+ },
+ {
+  "dias": 20,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 0,
+  "estado": "propuesta",
+  "total_s": 13.623,
+  "proponer_s": 13.621,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 26 ago (20 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 6 días de atraso, $0, 215 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 214 cambios\nLa reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.681,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.24,
+    "cp_makespan": 9488,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9488,
+    "etapa_s": 7.264
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 2.354,
+    "cp_efectivo_s": 2.0,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.77,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9488,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9488,
+    "etapa_s": 1.844
+   },
+   {
+    "etiqueta": "estable_72",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.504,
+    "cp_efectivo_s": 0.504,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9488,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9488,
+    "etapa_s": 1.143
+   },
+   {
+    "etiqueta": "sin_contingencia",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": -0.648,
+    "cp_efectivo_s": 0.0,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9680,
+    "elegido": "heuristica:EST",
+    "makespan": 9680,
+    "etapa_s": 0.909
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-0671e679",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 4,
+   "non_dominated": [
+    "A0",
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": {
+   "length": 8,
+   "causes": {
+    "PRECEDENCE": 5,
+    "RESOURCE": 2,
+    "UNKNOWN": 1
+   },
+   "resources": {
+    "grua": 1,
+    "enf": 1
+   },
+   "lots": {},
+   "unavailability_hits": 0
+  },
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación es el mejor programa encontrado en 6 s de cálculo; no está demostrado que sea el plazo mínimo.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 214,
+    "disruption": 6496,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "b9eb94496b4397b0",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9488,
+    "cost_clp": 0,
+    "n_changes": 215,
+    "disruption": 6908,
+    "recovered_h": 24,
+    "residual_delay_h": 144,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0531,
+    "huella": "86c723cdc96b66b9",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9488,
+    "cost_clp": 0,
+    "n_changes": 215,
+    "disruption": 6908,
+    "recovered_h": 24,
+    "residual_delay_h": 144,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0531,
+    "huella": "86c723cdc96b66b9",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   },
+   {
+    "id": "S2",
+    "nombre": "Menor perturbacion (plazo <= optimo + 72 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9488,
+    "cost_clp": 0,
+    "n_changes": 215,
+    "disruption": 6908,
+    "recovered_h": 24,
+    "residual_delay_h": 144,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0531,
+    "huella": "86c723cdc96b66b9",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ },
+ {
+  "dias": 20,
+  "config": [
+   10.0,
+   6.0,
+   2.0
+  ],
+  "rep": 1,
+  "estado": "propuesta",
+  "total_s": 13.319,
+  "proponer_s": 13.317,
+  "texto_chat": "HO-P6: entrega del 6 ago pasa al 26 ago (20 días de atraso). Sin reorganizar, el término se atrasa 7 días.\n1) Reprogramación verificada: 7 días de atraso, $0, 209 cambios (recomendada)\n2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 214 cambios\nLa reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 6 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.\nToca una opción para aprobarla.",
+  "etapas": [
+   {
+    "etiqueta": "reprogramacion",
+    "cp_pedido_s": 6.0,
+    "restante_al_entrar_s": 9.757,
+    "cp_efectivo_s": 6.0,
+    "cp_sat_omitido": false,
+    "cp_status": "FEASIBLE",
+    "cp_tiempo_s": 6.24,
+    "cp_makespan": 9512,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "CP-SAT",
+    "makespan": 9512,
+    "etapa_s": 7.315
+   },
+   {
+    "etiqueta": "estable_24",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 2.381,
+    "cp_efectivo_s": 2.0,
+    "cp_sat_omitido": false,
+    "cp_status": "UNKNOWN",
+    "cp_tiempo_s": 0.68,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9512,
+    "etapa_s": 1.935
+   },
+   {
+    "etiqueta": "estable_72",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": 0.441,
+    "cp_efectivo_s": 0.441,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9512,
+    "elegido": "semilla:CP-SAT",
+    "makespan": 9512,
+    "etapa_s": 1.08
+   },
+   {
+    "etiqueta": "sin_contingencia",
+    "cp_pedido_s": 2.0,
+    "restante_al_entrar_s": -0.654,
+    "cp_efectivo_s": 0.0,
+    "cp_sat_omitido": true,
+    "cp_status": null,
+    "cp_tiempo_s": null,
+    "cp_makespan": null,
+    "cota": 8984,
+    "heuristica": 9680,
+    "elegido": "heuristica:EST",
+    "makespan": 9680,
+    "etapa_s": 0.974
+   }
+  ],
+  "base_makespan_h": 9344,
+  "base_hash": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+  "propuesta_id": "PR-243cf391",
+  "recomendada": "A1",
+  "pasivo_makespan_h": 9512,
+  "original_makespan_h": 9344,
+  "frente": {
+   "n_alternatives": 4,
+   "non_dominated": [
+    "A1"
+   ],
+   "exploratorio": []
+  },
+  "restricciones_activas": {
+   "length": 21,
+   "causes": {
+    "PRECEDENCE": 8,
+    "RESOURCE": 10,
+    "PHYSICAL_WAIT": 1,
+    "CALENDAR_WINDOW": 1,
+    "UNKNOWN": 1
+   },
+   "resources": {
+    "mol": 3,
+    "hor": 4,
+    "enf": 2,
+    "grua": 1
+   },
+   "lots": {},
+   "unavailability_hits": 0
+  },
+  "ofrecidas": [
+   "A1",
+   "A0"
+  ],
+  "descartadas": [],
+  "nota_calculo": "La reprogramación no encontró un programa que termine antes que mantener el orden vigente (en 6 s de cálculo). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo podría aparecer una mejora.",
+  "alternativas": [
+   {
+    "id": "A0",
+    "nombre": "Mantener orden vigente (pasivo)",
+    "metodo": "pasivo:mantener_orden",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 214,
+    "disruption": 6496,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": null,
+    "brecha": null,
+    "huella": "b9eb94496b4397b0",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "A1",
+    "nombre": "Reprogramación verificada",
+    "metodo": "CP-SAT",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 209,
+    "disruption": 6393,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": true,
+    "dominated": false,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0555,
+    "huella": "2639916b0fa566c1",
+    "motivo_no_ofrecida": null
+   },
+   {
+    "id": "S1",
+    "nombre": "Menor perturbacion (plazo <= optimo + 24 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 209,
+    "disruption": 6393,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0555,
+    "huella": "2639916b0fa566c1",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   },
+   {
+    "id": "S2",
+    "nombre": "Menor perturbacion (plazo <= optimo + 72 h)",
+    "metodo": "semilla:CP-SAT",
+    "makespan_h": 9512,
+    "cost_clp": 0,
+    "n_changes": 209,
+    "disruption": 6393,
+    "recovered_h": 0,
+    "residual_delay_h": 168,
+    "verification": "PASSED",
+    "approvable": false,
+    "dominated": true,
+    "missing_evidence": [],
+    "cota_h": 8984,
+    "brecha": 0.0555,
+    "huella": "2639916b0fa566c1",
+    "motivo_no_ofrecida": "mismo programa (huella) que A1: no es una decisión distinta"
+   }
+  ]
+ }
+]

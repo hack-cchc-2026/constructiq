@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from constructiq.domain.models import DisruptionEvent, EventType
 from .api import crear_app_demo, crear_router, nueva_sesion
 from .canal import SesionTerreno, SolicitudAprobacion
-from .config import ConfigTerreno
+from .config import ConfigCalculo, ConfigTerreno
 from .normalizador import fecha_corta
 from .reporte import MensajeTerreno
 
@@ -226,6 +226,7 @@ DOCE_PISOS = dict(motor_cfg=dict(cp_time_s=60, hypothesis_cp_time_s=2, max_hypot
                                  fast_recovery_stop=True),
                   baseline_s=120, time_budget_s=120)
 ATRASO_DEMO = 5
+FRASE_DEMO_12_PISOS = f"El hormigón del piso 6 viene atrasado {ATRASO_DEMO} días"
 
 
 @pytest.mark.slow
@@ -238,8 +239,7 @@ def test_demo_ho_p6_con_doce_pisos():
 
     sesion = nueva_sesion(**DOCE_PISOS)
     inicio = time.perf_counter()
-    chat = sesion.recibir(MensajeTerreno(mensaje_id="HO-P6-demo", remitente="jefe_obra",
-                                         texto=f"El hormigón del piso 6 viene atrasado {ATRASO_DEMO} días"))
+    chat = sesion.recibir(MensajeTerreno(mensaje_id="HO-P6-demo", remitente="jefe_obra", texto=FRASE_DEMO_12_PISOS))
     print(f"propuesta HO-P6 en {time.perf_counter() - inicio:.1f} s (informativo, no se exige)")
     assert chat.estado == "propuesta" and chat.lote_id == "HO-P6"
     assert chat.descartadas == []                                              # sin vetos
@@ -251,6 +251,8 @@ def test_demo_ho_p6_con_doce_pisos():
     o = chat.alternativas[0]
     assert o.recomendada and o.alternativa_id == rec.id and rec.id != "A0"
     assert rec.schedule.method.startswith("CP-SAT")
+    if rec.id == "A1" and rec.schedule.method.endswith("recuperacion_rapida"):   # se explica como tal
+        assert "búsqueda rápida" in chat.nota_calculo and "sin tiempo" not in chat.nota_calculo
     # recuperación efectiva, costo incremental cero, verificación independiente, sin evidencia pendiente
     assert rec.makespan_h <= propuesta.baseline_makespan_h and rec.recovered_h >= impacto
     assert o.dias_atraso == 0 and rec.cost_clp == 0 and o.costo_clp == 0
@@ -274,7 +276,7 @@ def test_chat_web_se_sirve(cliente):
     r = cliente.get("/terreno/chat")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
     html = r.text
-    for esperado in ("Analizando el impacto en la obra", "/terreno/mensaje", "/terreno/aprobar",
+    for esperado in ("El agente está evaluando alternativas y verificando que se puedan ejecutar", "/terreno/mensaje", "/terreno/aprobar",
                      "/terreno/demo/reiniciar", "#FF6B1A", "#43C6DB", "#050607", "Mona Sans"):
         assert esperado in html
 

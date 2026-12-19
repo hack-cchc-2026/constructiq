@@ -1,9 +1,11 @@
 """Configuración del canal de terreno: quién puede reportar y aprobar."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 
+log = logging.getLogger(__name__)
 VARIABLE_REMITENTES = "CONSTRUCTIQ_TERRENO_REMITENTES"
 REMITENTES_DEMO = {"jefe_obra": "Jefe de obra (demo)"}
 
@@ -30,14 +32,19 @@ class ConfigTerreno:
         return cls(remitentes)
 
 
-# Tiempos de cálculo de la propuesta. time_budget_s es el plazo global de la corrida (también limita a
-# CP-SAT de A1). Con recuperación rápida, A1 primero busca un programa que no atrase el término a costo
-# 0 y, si lo encuentra y verifica, responde sin agotar el presupuesto; si no, sigue la búsqueda general
-# con el tiempo que quede. Medición en docs/motor/rendimiento_demo.md (scripts/benchmark_demo.py).
+# Tiempos de cálculo de la propuesta. time_budget_s es el plazo global de la corrida y limita todo,
+# también a CP-SAT de la reprogramación principal (A1): A1 recibe min(cp_time_s, lo que quede).
+# Antes de CP-SAT de A1 corren el corte, el pasivo y el portafolio heurístico (~1,2 s con 12 pisos),
+# de ahí MARGEN_PREVIO_A1_S. Con recuperación rápida, A1 primero busca un programa que no atrase el
+# término a costo 0 (fast_recovery_share de su tiempo de CP-SAT) y, si lo encuentra y verifica,
+# responde sin agotar el presupuesto; si no, sigue la búsqueda general con el tiempo que quede.
+# Medición en docs/motor/rendimiento_demo.md (scripts/benchmark_demo.py). Los tiempos 10,5 / 7 / 2
+# que midió Ignacio sin recuperación rápida quedan como referencia de benchmark (README).
 VARIABLE_TIEMPO = "CONSTRUCTIQ_TERRENO_TIEMPO_S"
 VARIABLE_CP = "CONSTRUCTIQ_TERRENO_CP_S"
 VARIABLE_HIPOTESIS = "CONSTRUCTIQ_TERRENO_HIPOTESIS_S"
 VARIABLE_RAPIDA = "CONSTRUCTIQ_TERRENO_RECUPERACION_RAPIDA"  # 0 la desactiva
+MARGEN_PREVIO_A1_S = 1.5
 
 
 @dataclass(frozen=True)
@@ -46,6 +53,16 @@ class ConfigCalculo:
     cp_time_s: float = 8
     hypothesis_cp_time_s: float = 1
     recuperacion_rapida: bool = True
+
+    @property
+    def a1_recibe_cp_time(self) -> bool:
+        """A1 corre primero: recibe cp_time_s completo si el plazo global cubre lo previo a CP-SAT.
+
+        Con recuperación rápida ese tiempo se reparte: la búsqueda dirigida usa fast_recovery_share y
+        la general lo que quede (si la rápida recupera todo y fast_recovery_stop, la general no corre).
+        Es una condición nominal: no garantiza el tiempo efectivo, que se registra en la traza
+        (limit_s de run_cp_sat y la decisión reprogramacion_resultado)."""
+        return self.time_budget_s >= self.cp_time_s + MARGEN_PREVIO_A1_S
 
     def motor_cfg(self) -> dict:
         cfg = dict(cp_time_s=self.cp_time_s, hypothesis_cp_time_s=self.hypothesis_cp_time_s)
@@ -74,4 +91,9 @@ class ConfigCalculo:
                 raise ValueError(f"{variable} debe ser mayor que cero")
             valores[campo] = valor
         valores["recuperacion_rapida"] = os.environ.get(VARIABLE_RAPIDA, "1").strip() not in ("0", "no", "false")
-        return cls(**valores)
+        c = cls(**valores)
+        if not c.a1_recibe_cp_time:
+            log.warning("time_budget_s=%s no cubre cp_time_s=%s + %s s previos: CP-SAT de la reprogramación "
+                        "recibirá menos tiempo y puede no mejorar el programa pasivo",
+                        c.time_budget_s, c.cp_time_s, MARGEN_PREVIO_A1_S)
+        return c
