@@ -28,6 +28,7 @@ class ServicioAbastecimiento:
     def __init__(self, proveedores: list[Proveedor], lotes: list[Lote],
                  hoy: Optional[date] = None, auto_avance: bool = True):
         self.precios_unitarios_uf = {}
+        self.cantidades_por_piso_tipo = {}
         self.lock = RLock()
         self.inventario = Inventario()
         self.proveedores = {p.id: p for p in proveedores}

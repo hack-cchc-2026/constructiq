@@ -33,6 +33,7 @@
   "precios_unitarios_uf": {
     "hormigon_muros_m3": 3.50,
     "hormigon_losas_m3": 3.46,
+    "hormigon_vigas_m3": 3.50,
     "moldaje_muros_m2": 0.42,
     "moldaje_losas_m2": 0.40,
     "acero_kg": 0.0368,

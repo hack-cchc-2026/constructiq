@@ -478,7 +478,9 @@ function presupuesto(p) {
   const cifra = (rotulo, valor, nota, sem = "") =>
     `<div class="cifra"${sem ? ` data-semaforo="${sem}"` : ""}><div class="r">${rotulo}</div>` +
     `<div class="v${valor === null ? " sin" : ""}">${valor === null ? "Sin dato" : valor}</div><div class="n">${escapar(nota)}</div></div>`;
-  $("sub-presupuesto").textContent = "Costo base de la obra contra el costo estimado vigente.";
+  $("sub-presupuesto").textContent = p.referencia
+    ? "Simulación de seis partidas de obra gruesa en pesos de referencia."
+    : "Costo base de la obra contra el costo estimado vigente.";
   $("cifras").innerHTML =
     cifra("Base", p.base_clp === null ? null : clp(p.base_clp), p.base_fuente) +
     cifra("Vigente estimado", p.vigente_clp === null ? null : clp(p.vigente_clp), "Base más la desviación") +
@@ -487,6 +489,12 @@ function presupuesto(p) {
       p.atraso_clp === null ? "Falta valorizar el atraso" : `Cambios aprobados más atraso valorizado (${clp(p.atraso_clp)})`, p.semaforo) +
     cifra("Cambios aprobados", clp(p.cambios_aprobados_clp), "Suma del costo de las alternativas aprobadas");
   const notas = [...p.notas];
+  if (p.referencia) {
+    const fmt = n => Number(n).toLocaleString("es-CL", {maximumFractionDigits: 4});
+    for (const x of p.referencia.partidas) {
+      notas.push(`${x.nombre} (${x.codigo}) · ${fmt(x.cantidad)} ${x.unidad} × ${fmt(x.precio_uf)} UF/${x.unidad} = ${fmt(x.subtotal_uf)} UF`);
+    }
+  }
   if (p.materiales_base_uf !== null) {
     notas.unshift(`Materiales del alcance logístico: ${num(Number(p.materiales_base_uf).toFixed(0))} UF` +
       (Number(p.materiales_en_riesgo_uf) > 0 ? `, de ellos ${num(Number(p.materiales_en_riesgo_uf).toFixed(0))} UF en lotes en riesgo` : "") +

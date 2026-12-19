@@ -33,7 +33,7 @@ from .analisis import Analisis
 from .canal import (Conflicto, NoAutorizado, RespuestaAprobacion, RespuestaChat, SesionTerreno,
                     SolicitudAjuste, SolicitudAmpliado, SolicitudAprobacion, SolicitudHipotesis)
 from .config import ConfigCalculo, ConfigTerreno
-from .gerencia import costo_diario_desde_entorno, crear_router_gerencia
+from .gerencia import costo_diario_desde_entorno, crear_router_gerencia, valor_uf_desde_entorno
 from .msproject import crear_router_msproject
 from .nombres import presentar, presentar_chat
 from .reporte import MensajeTerreno
@@ -168,7 +168,10 @@ def nueva_sesion(pisos: Optional[int] = None, fecha: Optional[date] = None,
             raise ValueError(f"La sesión parte el {svc.hoy}: la fecha no puede ser anterior")
         svc.avanzar_hasta(fecha)
     _corte_demo(svc)
-    svc.escenario_ahorro = EscenarioAhorro.desde_entorno()
+    diario = costo_diario_desde_entorno()
+    svc.escenario_ahorro = EscenarioAhorro.desde_entorno(
+        valor_uf=valor_uf_desde_entorno(),
+        diario=diario if diario is not None else proyecto.budget.daily_avoidable_cost_clp)
     return SesionTerreno(Integracion(motor, svc, caso), config, time_budget_s=time_budget_s)
 
 
@@ -191,7 +194,7 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
     app.state.sesion = lambda: estado["sesion"]  # sesión vigente (pruebas y herramientas de la demo)
     app.include_router(crear_router(lambda: estado["sesion"]))
     app.include_router(crear_router_msproject(lambda: estado["sesion"]))
-    app.include_router(crear_router_gerencia(lambda: estado["sesion"]))
+    app.include_router(crear_router_gerencia(lambda: estado["sesion"], presupuesto_demo=True))
 
     @app.post("/terreno/demo/reiniciar", tags=["terreno"])
     def reiniciar(body: Optional[Reinicio] = None):
