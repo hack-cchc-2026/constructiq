@@ -43,6 +43,7 @@ class ServicioAbastecimiento:
         self._ultima_alerta: dict[str, tuple[Optional[Motivo], Optional[date]]] = {}
         # Suscriptores opcionales: reciben cada novedad ya aplicada (p.ej. reevaluación).
         self.al_registrar: list = []
+        self.al_corte_inventario: list = []
 
     # ---------- consultas ----------
     def lote(self, lote_id: str) -> Lote:

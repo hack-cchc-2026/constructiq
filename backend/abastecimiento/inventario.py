@@ -69,6 +69,8 @@ class Inventario:
             if por_lote[lote_id] > demanda(svc.lote(lote_id)):
                 raise ValueError(f"Reservas combinadas superiores a la demanda de {lote_id}")
         self.historial.append(corte.model_copy(deep=True))
+        for suscriptor in list(svc.al_corte_inventario):
+            suscriptor(corte)
 
     def informe(self, svc):
         corte = self.historial[-1] if self.historial else None

@@ -179,6 +179,8 @@ Cálculo: se congela el avance al corte, se aplica la fecha al inicio de las par
 
 ### Reevaluación automática
 
+Con `reevaluar=True`, el puente conserva en memoria la última solicitud que espera el inventario de acero, incluso antes de tener una propuesta. Cuando bodega registra un corte válido del día, reintenta el cálculo con las evidencias, cotizaciones y el límite de tiempo originales. Un corte incompleto mantiene la espera. Si falta el respaldo del imprevisto, hay que aportarlo para calcular. El reintento nunca aprueba el programa.
+
 Cuando hay una propuesta vigente, el puente vigila los lotes que la condicionan: los lotes en riesgo, la reposición de un lote sin fecha y la llegada de una entrega vencida. Al registrar una novedad de esos lotes, vuelve a calcular con las mismas evidencias, en segundo plano en `crear_integrada`. La ficha nueva empieza con "Recalculado porque llegó: …" e informa si cambió la opción del orquestador. `GET /abastecimiento/reevaluacion` muestra el estado y qué se está vigilando. Si el dato nuevo deja un lote sin respaldo, la respuesta es `requiere_confirmacion` y la vigilancia sigue. Ejemplo: AC-P1 llega, queda retenido hasta su certificado y, al emitirse el certificado, la propuesta se recalcula sola. La aprobación sigue siendo del jefe de obra.
 
 Corrección asociada: los despachos de acero por ciclo que se entregan al motor ahora toman el estado real del lote. Un lote liberado o retenido ya no aparece como "entrega vencida sin recepción".

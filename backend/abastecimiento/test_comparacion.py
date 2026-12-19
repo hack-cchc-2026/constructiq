@@ -1,6 +1,7 @@
 """Ficha de alternativas: programa, presupuesto y plan de acción sobre propuestas del orquestador."""
 from datetime import timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -53,6 +54,26 @@ def _caso():
     r = puente.proponer({"AC-P2": ["SIM-despacho"]}, time_budget_s=15)
     assert r["estado"] == "PROPOSED"
     return puente, r, reservado, kg
+
+
+@pytest.mark.parametrize("fallo", ["inventario_incompleto", "asignacion_invalida"])
+def test_veto_directo_sin_cobertura_comprobable(caso, monkeypatch, fallo):
+    from . import integracion
+
+    puente, _, reservado, _ = caso
+    svc = puente.abastecimiento
+    if fallo == "inventario_incompleto":
+        monkeypatch.setattr(svc.inventario, "informe", lambda svc: {"faltantes": ["corte"]})
+
+    def sin_asignacion(*args):
+        assert fallo == "asignacion_invalida"
+        raise ValueError("Reservas incompatibles")
+
+    monkeypatch.setattr(integracion, "asignar_ciclos", sin_asignacion)
+    with svc.lock:
+        filas = puente._fuera_de_plazo(SimpleNamespace(id="directa"),
+                                      SimpleNamespace(schedule=puente.motor.ws.approved))
+    assert reservado in {fila["partida"] for fila in filas if fila["lote"] == "AC-P2"}
 
 
 def test_ficha_por_kpi(caso):
@@ -204,7 +225,6 @@ def test_propuestas_sucesivas_tras_aprobar(caso):
 def test_veto_directo_respeta_ciclos_cubiertos_por_bodega():
     """Una propuesta enviada directo al motor (grúa, clima) no tiene ficha: el veto calcula la
     asignación de bodega con el corte vigente y no veta el ciclo que sale del stock."""
-    from types import SimpleNamespace
     from .comparacion import material_fuera_de_plazo
     puente, _, reservado, _ = _caso()  # escenario propio: otras pruebas aprueban sobre `caso`
     svc, ws = puente.abastecimiento, puente.motor.ws
