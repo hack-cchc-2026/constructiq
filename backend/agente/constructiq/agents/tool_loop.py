@@ -30,6 +30,16 @@ class LoopResult:
     tool_calls: list[dict] = field(default_factory=list)
     fell_back: bool = False
     error: str | None = None
+    # Medido por llamada al proveedor (vacio si el proveedor no lo informa).
+    llm_calls: list[dict] = field(default_factory=list)
+
+    @property
+    def llm_latency_ms(self) -> float:
+        return round(sum(c.get("latency_ms") or 0 for c in self.llm_calls), 1)
+
+    @property
+    def llm_tokens(self) -> int:
+        return sum((c.get("usage") or {}).get("total_tokens") or 0 for c in self.llm_calls)
 
 
 def _to_jsonable(out: Any) -> Any:
@@ -63,14 +73,16 @@ def run_tool_loop(llm: LLMProvider, registry: ToolRegistry, agent: str, permissi
     allowed = {t["function"]["name"] for t in tools}
     messages: list[dict] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     calls: list[dict] = []
+    metered: list[dict] = []
     for step in range(1, max_steps + 1):
         try:
             out = llm.chat(messages, tools=tools or None, timeout_s=timeout_s)
         except LLMError as exc:
-            return LoopResult(None, step, calls, fell_back=True, error=str(exc))
+            return LoopResult(None, step, calls, fell_back=True, error=str(exc), llm_calls=metered)
+        metered.append({k: out[k] for k in ("model", "latency_ms", "usage") if k in out})
         tcs = out.get("tool_calls") or []
         if not tcs:
-            return LoopResult(out.get("content"), step, calls)
+            return LoopResult(out.get("content"), step, calls, llm_calls=metered)
         messages.append({"role": "assistant", "content": out.get("content") or "",
                          "tool_calls": [{"id": tc.get("id") or f"call_{step}_{k}", "type": "function",
                                          "function": {"name": tc["name"],
@@ -95,7 +107,7 @@ def run_tool_loop(llm: LLMProvider, registry: ToolRegistry, agent: str, permissi
             calls.append(rec)
             messages.append({"role": "tool", "tool_call_id": tc.get("id") or f"call_{step}_{k}",
                              "content": _dump(result)})
-    return LoopResult(None, max_steps, calls, fell_back=True, error="limite de pasos alcanzado")
+    return LoopResult(None, max_steps, calls, fell_back=True, error="limite de pasos alcanzado", llm_calls=metered)
 
 
 def parse_json_answer(content: str | None) -> Any:

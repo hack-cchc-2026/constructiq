@@ -8,7 +8,7 @@ ver `backend/motor/README.md`.
 | `constructiq/agents/orchestrator.py` | Orquestador: monitoreo → logística → matemático → verificador → investigador → Pareto → recomendación → comunicación |
 | `constructiq/agents/tools.py` | Herramientas con permisos por agente, validación de argumentos, límite de llamadas y traza |
 | `constructiq/agents/tool_loop.py` | Bucle de herramientas del LLM (opcional), con respaldo determinista |
-| `constructiq/agents/llm.py` | Proveedores intercambiables: ninguno (por defecto), Groq u Ollama, por variables de entorno |
+| `constructiq/agents/llm.py` | Proveedores intercambiables: ninguno (por defecto), NVIDIA (Nemotron vía NIM), Groq u Ollama, por variables de entorno |
 | `constructiq/agents/logistics_port.py` | Contrato con abastecimiento (Alexis) y adaptador simulado |
 | `constructiq/storage/service.py` | `ReplanningService`: programa base, eventos, propuestas, aprobación con control de versión (SQLite) |
 
@@ -32,8 +32,23 @@ print(proposal.summary)  # proposal.model_dump(mode="json") para la interfaz
 
 | Variable | Uso |
 |---|---|
-| `CONSTRUCTIQ_LLM` | `none` (defecto), `groq` u `ollama` |
-| `GROQ_API_KEY`, `GROQ_MODEL` | credencial y modelo de Groq |
+| `CONSTRUCTIQ_LLM` | `none` (defecto), `nvidia`, `groq` u `ollama` |
+| `NVIDIA_API_KEY` | credencial de NVIDIA NIM (build.nvidia.com) |
+| `NVIDIA_BASE_URL` | opcional; defecto `https://integrate.api.nvidia.com/v1` (o un NIM propio) |
+| `NVIDIA_CHAT_MODEL` | modelo del rol `chat`: interpretación, consultas, explicación (fase 1) |
+| `NVIDIA_DECISION_MODEL` | modelo del rol `decision`: clasificación y enrutamiento (fase 2, aún sin conectar) |
+| `NVIDIA_REASONING_MODEL` | modelo del rol `reasoning`: investigación compleja y multimodal (fase 3, aún sin conectar) |
+| `GROQ_API_KEY`, `GROQ_MODEL` | credencial y modelo de Groq (se conserva para comparar) |
 | `OLLAMA_HOST`, `OLLAMA_MODEL` | servidor y modelo de Ollama |
+
+El proveedor NVIDIA no trae un modelo por defecto: el identificador se lee de la variable del rol.
+Los nombres propuestos (por ejemplo, `nvidia/nemotron-3-nano-30b-a3b` para `chat`) hay que
+confirmarlos en el catálogo de NVIDIA antes de usarlos. Si falta la clave o el modelo, el sistema
+vuelve al respaldo determinista. Cada llamada real registra en la traza (`llm_medicion`) la latencia
+y los tokens que informa el proveedor. Esas cifras son medidas, no estimadas, y todavía no hay
+ninguna medición de Nemotron en este repositorio.
+
+El LLM solo interpreta, prioriza y redacta. CP-SAT, la verificación independiente, el Pareto, la
+disponibilidad de materiales y la aprobación humana siguen siendo deterministas.
 
 Las credenciales se leen solo de variables de entorno; nunca van en el código.

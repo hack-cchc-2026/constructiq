@@ -1,0 +1,80 @@
+"""Proveedor NVIDIA (Nemotron via NIM) sin red: httpx.post se reemplaza por un doble local.
+
+Estas pruebas no miden calidad ni latencia de un modelo real; solo el contrato del adaptador.
+"""
+
+import httpx
+import pytest
+
+from constructiq.agents import llm
+from constructiq.agents.llm import LLMError, NullProvider, NvidiaProvider, provider_from_env
+
+FAKE_KEY = "clave-de-prueba"  # valor ficticio, no es una credencial
+
+
+class _Resp:
+    def __init__(self, payload, status=200):
+        self.payload, self.status_code = payload, status
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise httpx.HTTPStatusError("error", request=httpx.Request("POST", "http://x"), response=None)
+
+    def json(self):
+        return self.payload
+
+
+@pytest.fixture()
+def env(monkeypatch):
+    for v in ("NVIDIA_API_KEY", "NVIDIA_BASE_URL", *llm.NVIDIA_ROLES.values()):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("CONSTRUCTIQ_LLM", "nvidia")
+    monkeypatch.setenv("NVIDIA_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("NVIDIA_CHAT_MODEL", "modelo-chat")
+    return monkeypatch
+
+
+def test_sin_clave_o_sin_modelo_vuelve_al_respaldo_determinista(env):
+    env.delenv("NVIDIA_API_KEY")
+    assert isinstance(provider_from_env(), NullProvider)
+    env.setenv("NVIDIA_API_KEY", FAKE_KEY)
+    assert isinstance(provider_from_env("decision"), NullProvider)  # NVIDIA_DECISION_MODEL no definida
+    with pytest.raises(LLMError):
+        NvidiaProvider("rol-inexistente")
+
+
+def test_rol_elige_modelo_y_url(env):
+    env.setenv("NVIDIA_DECISION_MODEL", "modelo-decision")
+    env.setenv("NVIDIA_BASE_URL", "https://nim.local/v1/")
+    p = provider_from_env("decision")
+    assert isinstance(p, NvidiaProvider) and p.model == "modelo-decision"
+    assert p.base_url == "https://nim.local/v1"
+    assert provider_from_env().model == "modelo-chat"
+
+
+def test_chat_envia_contrato_openai_y_mide_latencia_y_tokens(env):
+    seen = {}
+
+    def fake_post(url, json, headers, timeout):
+        seen.update(url=url, body=json, headers=headers)
+        return _Resp({"choices": [{"message": {"content": None, "tool_calls": [
+            {"id": "c1", "function": {"name": "consultar_lote", "arguments": '{"lot_id": "L1"}'}}]}}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 5, "total_tokens": 17}})
+
+    env.setattr(httpx, "post", fake_post)
+    out = provider_from_env().chat([{"role": "user", "content": "hola"}], tools=[{"type": "function"}])
+    assert seen["url"] == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert seen["body"]["model"] == "modelo-chat" and seen["body"]["temperature"] == 0
+    assert seen["headers"]["Authorization"] == f"Bearer {FAKE_KEY}"
+    assert out["tool_calls"] == [{"id": "c1", "name": "consultar_lote", "arguments": {"lot_id": "L1"}}]
+    assert out["usage"]["total_tokens"] == 17 and out["latency_ms"] >= 0 and out["model"] == "modelo-chat"
+
+
+def test_error_del_proveedor_no_expone_la_clave(env):
+    def fake_post(url, json, headers, timeout):
+        raise httpx.ConnectError(f"fallo con {headers['Authorization']}")
+
+    env.setattr(httpx, "post", fake_post)
+    with pytest.raises(LLMError) as exc:
+        provider_from_env().chat([{"role": "user", "content": "hola"}])
+    assert FAKE_KEY not in str(exc.value)
