@@ -397,6 +397,7 @@ function acciones(lista) {
       <div class="cab"><span class="chip ${a.estado}">${ESTADO_ACCION[a.estado]}</span><span class="chip tipo">${TIPO_ACCION[a.tipo]}</span>
         <b>${escapar(a.titulo)}</b></div>
       ${a.detalle ? `<div class="det">${escapar(a.detalle)}</div>` : ""}
+      ${a.estimacion_gg ? `<div class="det">${escapar(a.estimacion_gg.resumen)}</div>` : ""}
       <div class="datos">
         <div><span>Impacto</span>${escapar(a.impacto_texto || "Sin dato")}</div>
         <div><span>Costo</span>${escapar(a.costo_texto || "Sin dato")}</div>

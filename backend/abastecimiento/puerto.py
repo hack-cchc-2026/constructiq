@@ -55,9 +55,21 @@ class PuertoAbastecimiento(SimulatedLogisticsAdapter):
     def supply_context(self) -> dict:
         """Contrato opcional propuesto: lotes en riesgo, ciclos, disponibilidad certificada,
         presupuesto y gestiones del día, sobre el programa vigente del workspace."""
-        from .comparacion import contexto
-        with self.servicio.lock:
-            return contexto(self.servicio, self.project, self.workspace.approved)
+        from .comparacion import _hora, contexto
+        from .ciclos import asignar_ciclos
+        svc = self.servicio
+        with svc.lock:
+            proyecto, programa = self.project, self.workspace.approved
+            asignacion = None
+            if programa is not None and getattr(svc, "ciclos_acero", None):
+                corte = max(proyecto.status_h, _hora(proyecto, svc.hoy))
+                try:
+                    asignacion = asignar_ciclos(svc, proyecto, programa, corte)
+                except ValueError:
+                    # Sin corte válido se mantienen desconocidas las cantidades por ciclo.
+                    pass
+            return contexto(svc, proyecto, programa, asignacion=asignacion,
+                            evidencias=getattr(svc, "evidencias_vigentes", dict)())
 
 
     def minimum_dispatch(self, lot_id: str) -> dict:
@@ -92,13 +104,21 @@ class PuertoAbastecimiento(SimulatedLogisticsAdapter):
                 estado = "sin_partidas_pendientes"
             else:
                 estado = "requiere_anticipo" if d["requiere_anticipo"] else "no_requiere_anticipo"
+                if d["requiere_anticipo"] is None:
+                    estado = "sin_verificar"
+            gestion = reglas.estado_gestion_despacho(d, lote, svc.hoy) if d else estado
+            if gestion == "sin_verificar":
+                pendientes.append(dict(dato="motor", motivo="Revisar el impacto y la verificación del programa"))
+            elif gestion == "requiere_inventario":
                 pendientes += [dict(dato="inventario", motivo=m) for m in d["pendientes"]]
+            elif gestion == "plazo_vencido":
+                pendientes.append(dict(dato="stock_certificado", motivo="Confirmar acero ya certificado"))
             if en_riesgo and reglas.estado(lote, svc.hoy).value != "liberado" and not evidencias:
                 pendientes.append(dict(dato="evidencia", motivo=f"Falta respaldo del atraso de {lot_id} "
                                                                 "(referencia del proveedor o de bodega)"))
             filas = (d or {}).get("filas", [])
             return dict(
-                lot_id=lot_id, material=lote.material.value, estado=estado, en_riesgo=en_riesgo,
+                lot_id=lot_id, material=lote.material.value, estado=estado, estado_gestion=gestion, en_riesgo=en_riesgo,
                 fecha_disponible=disponible,
                 fecha_disponible_confirmada=reglas.fecha_disponible_confirmada(lote),
                 impacto_sin_intervencion_h=(d or {}).get("impacto_sin_intervencion_h"),
@@ -106,7 +126,7 @@ class PuertoAbastecimiento(SimulatedLogisticsAdapter):
                 kg_anticipados=(d or {}).get("kg_anticipados"),
                 ciclos_anticipados=(d or {}).get("ciclos_anticipados"),
                 porcentaje_anticipado=(d or {}).get("porcentaje"),
-                inventario_conocido=bool(d) and d["deficit_kg"] is not None,
+                inventario_conocido=bool(d) and not svc.inventario.informe(svc)["faltantes"],
                 deficit_tras_bodega_kg=(d or {}).get("deficit_kg"),
                 fechas_limite=[dict(partida=f["partida"], kg=f["demanda_kg"], uso=f["uso"],
                                     entrega_limite=f["entrega_limite"],
