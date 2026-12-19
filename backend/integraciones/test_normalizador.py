@@ -163,3 +163,25 @@ def test_resultado_se_serializa_para_la_api(svc):
     copia = Resultado.model_validate_json(r.model_dump_json())
     assert copia == r and copia.novedad.tipo == "atraso_despacho"
     assert r.novedad.lote_id == "HO-P6" and svc.lote("HO-P6").material == TipoMaterial.hormigon
+
+
+# ---- Segundo caso de demo: "No llegó el hormigón" (sin piso) -------------------------------
+def test_no_llego_sin_piso_sin_entregas_en_transito_pregunta(svc):
+    r = normalizar(svc, "No llegó el hormigón")
+    assert r.estado == E.falta_dato and r.lote_id is None and r.novedad is None
+    assert "¿De qué piso" in r.preguntas[0] and "HO-P6" in r.preguntas[0]
+
+
+def test_no_llego_sin_piso_una_entrega_en_transito_la_usa(svc):
+    svc.avanzar_hasta(date(2027, 2, 15))  # HO-P6 (17 feb) queda en tránsito
+    r = normalizar(svc, "No llegó el hormigón")
+    assert r.lote_id == "HO-P6" and any("única entrega" in e for e in r.evidencia)
+    assert r.estado == E.falta_dato and "17 feb" in r.preguntas[0]  # aún no vence: no se inventa atraso
+
+
+def test_no_llego_sin_piso_varias_entregas_en_transito_pregunta_cual(svc):
+    svc.lote("HO-P7").fecha_entrega = date(2027, 2, 14)  # dos entregas de hormigón en tránsito
+    svc.lote("HO-P6").fecha_entrega = date(2027, 2, 15)
+    r = normalizar(svc, "No llegó el hormigón")
+    assert r.estado == E.falta_dato and r.lote_id is None
+    assert "HO-P6" in r.preguntas[0] and "HO-P7" in r.preguntas[0]
