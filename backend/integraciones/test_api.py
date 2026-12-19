@@ -141,8 +141,13 @@ def test_mismo_id_con_otro_texto(cliente):
 
 def test_propuesta_reemplazada_no_se_aprueba(cliente):
     primera = enviar(cliente, FRASE_DEMO, mid="WA-1").json()
-    segunda = enviar(cliente, "El acero del piso 2 viene atrasado 3 días", mid="WA-2").json()
-    assert segunda["estado"] == "propuesta"
+    assert primera["estado"] == "propuesta"
+    # Segundo imprevisto, de hormigón de otro piso (el acero exigirá un corte de bodega con el
+    # PR #8 de abastecimiento): basta con que deje una propuesta nueva que reemplace la primera.
+    texto, _, _ = aviso_de_planta(cliente, "HO-P1")
+    segunda = enviar(cliente, texto, mid="WA-2").json()
+    assert segunda["estado"] == "propuesta" and segunda["lote_id"] == "HO-P1"
+    assert segunda["propuesta_id"] != primera["propuesta_id"]
     toque = dict(propuesta_id=primera["propuesta_id"],
                  alternativa_id=primera["alternativas"][0]["alternativa_id"], remitente="jefe_obra")
     r = cliente.post("/terreno/aprobar", json=toque)
