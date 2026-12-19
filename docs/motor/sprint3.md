@@ -205,8 +205,12 @@ Suite completa (`pytest -m "not benchmark"`): 403 pasaron, 2 fallaron y 1 se omi
 
 1. Un límite de 600 caracteres del chat que rompió mi línea de sugerencia. Corregido; tras el
    arreglo, `backend/integraciones/` da 134 pasaron y 1 omitida.
-2. `test_sensibilidad::test_restricciones_del_jefe_de_obra…` (de Alexis), inestable: falló 2 veces
-   y pasó 3/3 en esta rama y 3/3 en la base. Su resultado depende del tiempo de CP-SAT.
+2. `test_sensibilidad::test_restricciones_del_jefe_de_obra…` (de Alexis), intermitente, también
+   en el CI de #25. Causa encontrada: en la ficha (`comparacion._ejecucion`), una hipótesis sin
+   cotización que además excedía el tope del jefe de obra mostraba solo «Falta …» y perdía el motivo
+   del tope. Que quedara sobre el tope dependía del término que CP-SAT encontrara con tiempo
+   limitado. Corregido (se informan ambos motivos), con una prueba determinista que falla sin el
+   arreglo.
 
 ## Riesgos
 
@@ -216,8 +220,7 @@ Suite completa (`pytest -m "not benchmark"`): 403 pasaron, 2 fallaron y 1 se omi
   dejar el LLM desactivado en la demo.
 - **P1:** la latencia depende de la máquina, con ruido de ~1 s entre corridas. Hay que medir en el
   equipo de la demo.
-- **P1:** prueba inestable de sensibilidad. Coordinar con Alexis: fijar el tiempo determinista o
-  relajar el supuesto sobre qué alternativas quedan fuera.
+- **P2:** avisar a Alexis del arreglo mínimo en `comparacion._ejecucion` (su archivo).
 - **P2:** la sensibilidad cuesta ~1,4 s por propuesta. Contrato de interfaz y SSE pendientes.
 
 ## Guion de demo (HO-P6, 12 pisos)
