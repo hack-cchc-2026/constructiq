@@ -82,9 +82,13 @@ veces.
 
 La falla de la prueba de 12 pisos (5 días residuales) es un efecto del **presupuesto**, no del
 modelo: con unos 10–15 s se recupera el atraso completo en las 3 corridas. Recomendación: usar un
-presupuesto de unos 30 s en la demo de terreno (la prueba lenta de 12 pisos ya lo usa), o responder primero con la propuesta rápida y
+presupuesto de unos 30 s en la demo de terreno, o responder primero con la propuesta rápida y
 refinarla después (anytime).
 
 El presupuesto alto no mejora el atraso, pero estabiliza el mejor programa aprobable: 9224 h en las
 3 corridas, contra 9224–9344 h con el presupuesto medio. n=3 no permite garantizar latencias: son medianas observadas en esta
 máquina, con 4 hilos.
+
+**Actualización (PR #7):** la configuración de tiempos de Ignacio (`ConfigCalculo`: CP de 6 s,
+presupuesto de 5 s) recupera el atraso completo de HO-P6 en unos 5,3 s, 3 de 3 corridas. La
+configuración "demo" de la tabla (CP de 1,5 s) era la anterior.

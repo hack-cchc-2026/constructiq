@@ -148,7 +148,8 @@ ELEMENTOS = [
     (Elemento.escalera, r"\bescaleras?\b"),
 ]
 PISOS = [
-    r"\bpiso\s+(?:n[o°]?\.?\s*)?" + _NUM + r"\b",
+    r"\bpiso:?\s+(?:el\s+|del\s+)?(?:n[o°]?\.?\s*)?" + _NUM + r"\b",
+    r"\bpiso:?\s+(?:el\s+|del\s+)?" + _ORD + r"\b",
     r"\b(\d{1,2})\s*(?:°|o|er|ro|do|to|vo|no|mo)?\s+piso\b",
     r"\b" + _ORD + r"\s+piso\b",
     r"\b(?:losas?|muros?|vigas?|nivel)\s+(?:del?\s+)?(?:piso\s+)?(\d{1,2})\b(?!\s*(?:de\s+" + _MES + r"|[:.]\d))",
@@ -175,7 +176,7 @@ CATEGORIAS = [
      r"\b(llego|llegaron|recibimos|descargamos|ya esta en obra|ya llego|ya llegaron)\b"),
 ]
 # Verbos de llegada futura: la fecha o la hora que viene después es la nueva entrega.
-ANCLA_ENTREGA = (r"\b(llega|llegan|llegaria|llegarian|llegara|llegaran|viene|vienen|vendria|"
+ANCLA_ENTREGA = (r"\b(nueva entrega:?|llega|llegan|llegaria|llegarian|llegara|llegaran|viene|vienen|vendria|"
                  r"entregan|entregaran|entregarian|despachan|despacharan|reprogram\w*|"
                  r"queda para|quedo para|confirmaron para|confirmo para|para el)\b")
 

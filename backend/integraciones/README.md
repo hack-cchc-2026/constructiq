@@ -13,7 +13,8 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `normalizador.py` | De `ReporteTerreno` a una novedad. Devuelve `listo`, `falta_dato` con la pregunta, o `sin_cambios` |
 | `canal.py` | `SesionTerreno`: remitentes autorizados, un solo procesamiento por mensaje, propuesta y aprobación |
 | `api.py` | Router de FastAPI y app de demo con reinicio |
-| `config.py` | Remitentes autorizados |
+| `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
+| `config.py` | Remitentes autorizados y tiempos de cálculo |
 
 ## Demo
 
@@ -23,7 +24,9 @@ Desde la raíz, con el motor y el agente instalados (`requirements.txt`) y las d
 .venv\Scripts\python.exe -m uvicorn backend.integraciones.api:crear_app_demo --factory --port 8732
 ```
 
-La app parte con el caso base de 12 pisos y el programa verificado del motor. El perfil de demo asigna 10 s al solver de línea base y un presupuesto de búsqueda de 5 s por propuesta. La compilación, las heurísticas y la verificación pueden añadir tiempo. El CI mide ambos recorridos por separado. `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes.
+Abrir http://127.0.0.1:8732/terreno/chat (desde el celular, con la IP del computador en la misma red y `--host 0.0.0.0`). Es un solo archivo HTML, sin frameworks ni build: burbujas, botones grandes para aprobar, ejemplos de la demo con un toque y un botón para reiniciar. La fuente Mona Sans se carga desde Google Fonts y, sin internet, se usa la del sistema.
+
+La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y cada propuesta unos 8 s (ver [Tiempos de cálculo](#tiempos-de-cálculo)). `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes.
 
 **Caso 1: imprevisto con propuesta.** El reloj de la sesión es el 1 de marzo de 2027 y HO-P6 está comprometido para el 6 de agosto.
 
@@ -34,7 +37,7 @@ POST /terreno/mensaje
 
 ```text
 HO-P6: entrega del 6 ago pasa al 8 ago (2 días de atraso). Sin reorganizar, el término se atrasa 12 días.
-1) Reprogramación verificada: 0 días de atraso, $0, 3 cambios (recomendada)
+1) Reprogramacion optima sin costo adicional: 0 días de atraso, $0, 3 cambios (recomendada)
 2) Mantener orden vigente (pasivo): 12 días de atraso, $0, 226 cambios
 Toca una opción para aprobarla.
 ```
@@ -60,6 +63,8 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 ¿De qué piso es? Las próximas entregas son: piso 1 (HO-P1, entrega 8 mar), piso 2 (HO-P2, entrega 2 abr), piso 3 (HO-P3, entrega 10 may).
 ```
 
+**Responder la pregunta.** Si el siguiente mensaje del mismo remitente no es un reporte por sí solo, se suma al anterior con un rótulo y se analiza el conjunto: «El hormigón viene atrasado 2 días» → «¿De qué piso?» → «6» se analiza como «El hormigón viene atrasado 2 días. Piso: 6» y sale la propuesta. La respuesta trae ese texto en `interpretado`, y el chat lo muestra como «Entendí: …». En el caso 2, «No llegó el hormigón» → «6» identifica HO-P6, pero como la entrega aún no vence, vuelve a preguntar (pendiente 1 para Alexis).
+
 **Escenario verificado de Alexis.** `test_normalizador.py` reproduce el escenario `alertas` (13 de febrero de 2027): el aviso de terreno sobre HO-P6 deja la entrega el 19 y los mismos 2 días de impacto que `simular("alertas")`.
 
 ## Reglas
@@ -72,15 +77,35 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 - **Mensajes.** Cada `mensaje_id` se procesa una sola vez. Un reintento devuelve la misma respuesta con `repetido: true`, y el mismo id con otro texto da 409.
 - **Remitentes.** Solo los autorizados reportan y aprueban; el resto recibe 403. La lista se define en `CONSTRUCTIQ_TERRENO_REMITENTES="+569…=Ana Pérez;jefe_obra=Jefe de obra"`, y sin esa variable vale `jefe_obra`.
 - **Propuestas vencidas.** Si llegó otra novedad desde que se calculó la propuesta, `Integracion.aprobar` la rechaza y el chat pide reenviar el reporte (409).
-- **Disponibilidad.** El chat filtra las opciones mediante la ficha de abastecimiento antes de ordenar. Al aprobar se revisa de nuevo la disponibilidad de los lotes modelados bajo bloqueo, incluso en la ruta directa del motor.
+- **Material antes de su llegada.** Abastecimiento restringe cada partida pendiente a la disponibilidad de su lote antes de llamar al motor, y `Integracion.aprobar` veta la alternativa que use material antes de llegar (commit 7a2bc2e). El chat usa el mismo veto (`material_fuera_de_plazo`): una alternativa vetada no se ofrece como botón y queda en `descartadas`, porque tocarla terminaría en 409. Con la prevención activa no debería ocurrir, así que es solo un resguardo.
+
+## Tiempos de cálculo
+
+`time_budget_s` solo corta las variantes de estabilidad y las hipótesis del orquestador. La reprogramación principal (A1) la limita `cp_time_s` del motor, que por defecto es 20 s. Por eso la demo ajusta los dos:
+
+| Variable | Qué controla | Demo |
+|---|---|---|
+| `CONSTRUCTIQ_TERRENO_TIEMPO_S` | `time_budget_s` de la propuesta | 5 |
+| `CONSTRUCTIQ_TERRENO_CP_S` | `cp_time_s`: tiempo de CP-SAT para A1 | 6 |
+| `CONSTRUCTIQ_TERRENO_HIPOTESIS_S` | `hypothesis_cp_time_s`: variantes e hipótesis | 2 |
+
+Medición con 12 pisos y «El hormigón del piso 6 viene atrasado 2 días». Se considera correcto si A1 recupera todo el atraso (0 días):
+
+| `time_budget_s` / `cp_time_s` / hipótesis | Tiempo | A1 con 0 días |
+|---|---|---|
+| 30 / 20 / 8 (motor por defecto) | 22 a 25 s | 2 de 2 |
+| 1 / 20 / 8 | 16 a 18 s | 2 de 2 |
+| 5 / 4 / 2 | 6 s | 5 de 5 |
+| 5 / 5 / 2 | 7 a 10 s | 2 de 3 (una vez quedó con 6 días) |
+| **5 / 6 / 2** | **8 s** | **9 de 9** |
+| 5 / 7 / 2 | 9 s | 6 de 6 |
+| 1 / 2 o 3 / 8 | 9 a 12 s | 0 de 4 (8 días; además activa las hipótesis) |
+
+CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista: bajo 6 s puede perder la solución óptima. En un computador más lento conviene subir `CONSTRUCTIQ_TERRENO_CP_S` a 7 u 8. `test_demo_ho_p6_con_doce_pisos` (slow) imprime el tiempo y exige que la recomendada tenga 0 días.
 
 ## Aprobación de eventos que no son de material
 
-Las propuestas de material salen de `Integracion.proponer` y se aprueban con `Integracion.aprobar`, que comprueba que el corte de abastecimiento siga vigente. Los eventos de grúa o clima (`RESOURCE_UNAVAILABLE`, `WEATHER`) irán directo al motor con `ReplanningService.submit_events`, así que `Integracion` no conoce esas propuestas. `SesionTerreno.aprobar` las aprueba con `motor.approve` y luego llama a `Integracion.conciliar()` con el candado de abastecimiento, para que los lotes y los ciclos sigan el programa nuevo. `test_aprobar_evento_directo_al_motor_y_conciliar` cubre ese camino. Si abastecimiento expone un método para esto, se reemplaza esa rama.
-
-## Cómo interpretar la demo
-
-Los ejemplos de fechas y costos son ilustrativos. Para cada piso se mide el primer inicio y el último término en horas desde el origen del proyecto. El desfase entre inicios consecutivos puede diferir de la duración de un piso. El objetivo de 8 días se debe contrastar con las capacidades y el calendario. No se impone ajustando fechas en el chat. El lote HO agrupa hormigón de muros. La cobertura de losas requiere mapear sus propios suministros.
+Las propuestas de material salen de `Integracion.proponer` y se aprueban con `Integracion.aprobar`, que comprueba que el corte de abastecimiento siga vigente. Los eventos de grúa o clima (`RESOURCE_UNAVAILABLE`, `WEATHER`) irán directo al motor con `ReplanningService.submit_events`, así que `Integracion` no conoce esas propuestas. `ReplanningService.approve` no consulta el veto de abastecimiento (pendiente con el motor en el README de abastecimiento), así que `SesionTerreno.aprobar` revisa `material_fuera_de_plazo` antes de aprobar, aprueba con `motor.approve` y luego llama a `Integracion.conciliar()` con el candado de abastecimiento, para que los lotes y los ciclos sigan el programa nuevo. Lo cubren `test_aprobar_evento_directo_al_motor_y_conciliar` y `test_aprobacion_directa_respeta_el_veto_de_abastecimiento`. Si abastecimiento expone un método para esto, se reemplaza esa rama.
 
 ## Pendientes
 
@@ -88,6 +113,9 @@ Los ejemplos de fechas y costos son ilustrativos. Para cada piso se mide el prim
 
 1. **Novedad de «no recibido».** Con el reloj en la fecha de entrega, la simulación marca el lote como recibido automáticamente (`auto_avance`). Un «no llegó el hormigón, llega en 2 días» dicho ese día choca con ese estado, y el normalizador pregunta «¿confirmas que no llegó?». Hace falta una novedad que revierta la llegada simulada (entrega vencida no es entrega recibida). Por eso la demo usa «viene atrasado 2 días».
 
+**Resuelto**
+
+- **Partidas del lote agregado** (antes pendiente 2). `Integracion.preparar` restringía solo las partidas que empezaban antes de la nueva disponibilidad, y con 2 pisos el motor adelantaba MUR4 de HO-P2 antes de que llegara el hormigón. Lo resolvió 7a2bc2e (prevención y veto). `test_demo_de_punta_a_punta` ahora exige que, tras aprobar, HO-P2 no quede en riesgo.
 
 **De este módulo**
 
@@ -95,3 +123,7 @@ Los ejemplos de fechas y costos son ilustrativos. Para cada piso se mide el prim
 - Extractor con LLM que implemente el protocolo `Extractor`, con `ExtractorReglas` como respaldo sin red.
 - Audio con Whisper y conector de MS Project con `mspdi`.
 - La sesión vive en la memoria de un proceso: los ids procesados y las aprobaciones se pierden al reiniciar.
+
+## Pruebas y no determinismo
+
+Las fechas de los lotes salen de la línea base del motor, que CP-SAT calcula con límite de tiempo. Con el CPU cargado la línea base cambia (con 2 pisos se midieron 1592, 1616 y 1640 h), y con ella pueden moverse las fechas de entrega. Por eso las pruebas de la API leen las fechas de la sesión (`GET /terreno/demo/lotes`) en vez de suponerlas. `test_sin_piso_usa_la_entrega_en_transito` suponía que HO-P1 se entregaba el 8 de marzo, y eso la volvía inestable.

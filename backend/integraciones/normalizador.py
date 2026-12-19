@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from enum import Enum
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -60,6 +60,8 @@ class Resultado(BaseModel):
     novedad: Optional[Annotated[Novedad, Field(discriminator="tipo")]] = None
     evento: Optional[DisruptionEvent] = None
     preguntas: list[str] = Field(default_factory=list)
+    falta: Optional[Literal["piso", "material", "fecha"]] = Field(
+        None, description="Dato que se preguntó, para combinar la respuesta del jefe de obra")
     evidencia: list[str] = Field(default_factory=list,
                                  description="Fuente de cada dato: el mensaje y lo consultado")
 
@@ -104,7 +106,8 @@ class Normalizador:
                                f"del piso {r.piso or '?'}?")
         lote, consulta, pregunta = self._lote(r)
         if lote is None:
-            return self._falta(r, base, "Falta identificar el lote.", pregunta)
+            falta = "material" if r.material is None and r.piso is not None else "piso"
+            return self._falta(r, base, "Falta identificar el lote.", pregunta, falta=falta)
         evidencia = base + consulta
         return self._por_categoria(r, lote, evidencia)
 
@@ -227,7 +230,8 @@ class Normalizador:
         else:
             return self._falta(r, evidencia, "Falta la nueva fecha de entrega.",
                                f"¿El proveedor confirmó una nueva fecha de entrega para {lote.id}? "
-                               f"Estaba comprometido para el {fecha_corta(comprometida)}.", lote=lote)
+                               f"Estaba comprometido para el {fecha_corta(comprometida)}.", lote=lote,
+                               falta="fecha")
 
         if mismo_dia:
             previo = mismo_dia[-1]
@@ -274,10 +278,10 @@ class Normalizador:
                          lote_id=lote.id, evidencia=evidencia)
 
     @staticmethod
-    def _falta(r, evidencia, resumen, *preguntas, lote=None) -> Resultado:
+    def _falta(r, evidencia, resumen, *preguntas, lote=None, falta=None) -> Resultado:
         return Resultado(estado=EstadoNormalizacion.falta_dato, reporte_id=r.reporte_id, resumen=resumen,
                          lote_id=lote.id if lote else None, preguntas=[p for p in preguntas if p],
-                         evidencia=evidencia)
+                         falta=falta, evidencia=evidencia)
 
 
 def procesar(mensaje: MensajeTerreno, svc: ServicioAbastecimiento,

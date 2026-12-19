@@ -28,3 +28,40 @@ class ConfigTerreno:
             if rid.strip():
                 remitentes[rid.strip()] = nombre.strip() or rid.strip()
         return cls(remitentes)
+
+
+# Tiempos de cálculo de la propuesta. time_budget_s solo corta las variantes de estabilidad y las
+# hipótesis; la reprogramación principal (A1) la limita cp_time_s del motor. Valores medidos con el
+# caso base de 12 pisos y HO-P6 (ver README): unos 8 s, y A1 recuperó todo el atraso en 9 de 9 corridas.
+VARIABLE_TIEMPO = "CONSTRUCTIQ_TERRENO_TIEMPO_S"
+VARIABLE_CP = "CONSTRUCTIQ_TERRENO_CP_S"
+VARIABLE_HIPOTESIS = "CONSTRUCTIQ_TERRENO_HIPOTESIS_S"
+
+
+@dataclass(frozen=True)
+class ConfigCalculo:
+    time_budget_s: float = 5
+    cp_time_s: float = 6
+    hypothesis_cp_time_s: float = 2
+
+    def motor_cfg(self) -> dict:
+        return dict(cp_time_s=self.cp_time_s, hypothesis_cp_time_s=self.hypothesis_cp_time_s)
+
+    @classmethod
+    def desde_entorno(cls) -> "ConfigCalculo":
+        base = cls()
+        valores = {}
+        for campo, variable in (("time_budget_s", VARIABLE_TIEMPO), ("cp_time_s", VARIABLE_CP),
+                                ("hypothesis_cp_time_s", VARIABLE_HIPOTESIS)):
+            texto = os.environ.get(variable, "").strip()
+            if not texto:
+                valores[campo] = getattr(base, campo)
+                continue
+            try:
+                valor = float(texto.replace(",", "."))
+            except ValueError:
+                raise ValueError(f"{variable} debe ser un número de segundos, no {texto!r}") from None
+            if valor <= 0:
+                raise ValueError(f"{variable} debe ser mayor que cero")
+            valores[campo] = valor
+        return cls(**valores)
