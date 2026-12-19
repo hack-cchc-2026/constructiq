@@ -73,6 +73,9 @@ def test_caso_base_conectado():
                                                       max_hypotheses=1))
     aprobado = motor.generate_baseline(time_s=2)
     svc = desde_programa(motor.ws, datos)
+    from .presupuesto import presupuesto
+    costos = presupuesto(svc, {})
+    assert len(costos["lotes"]) == 4 and not costos["excluidos"]
     puente = Integracion(motor, svc)
     acero = svc.lote('AC-P2')
     assert set(acero.partidas) <= set(aprobado.by_id())
