@@ -1,5 +1,6 @@
 """Un documento de calidad no acredita la recepción física."""
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -79,3 +80,38 @@ def test_rechazo_invalida_certificado_y_reposicion_requiere_otro():
     svc.registrar(Llegada(lote_id=lote.id, fecha=lote.fecha_entrega))
     assert reglas.estado(lote, svc.hoy) == EstadoLote.retenido
     assert reglas.fecha_liberacion(lote) is None
+
+
+def test_acero_recibido_con_plazo_de_certificacion_vencido():
+    from .comparacion import material_fuera_de_plazo
+
+    svc = servicio_base()
+    svc.auto_avance = False
+    lote = svc.lote("AC-P2")
+    prov = svc.proveedores[lote.proveedor_id]
+    svc.registrar(Llegada(lote_id=lote.id, fecha=svc.hoy))
+    prevista = reglas.fecha_certificado_estimada(lote, prov)
+    svc.avanzar_hasta(prevista)
+    assert reglas.fecha_disponible(lote, prov, svc.hoy) == prevista + USO
+    svc.avanzar_hasta(prevista + timedelta(days=1))
+    assert reglas.estado(lote, svc.hoy) == EstadoLote.retenido
+    assert reglas.fecha_disponible(lote, prov, svc.hoy) is None
+    assert reglas.en_riesgo(lote, prov, svc.hoy)
+
+    partida = lote.partidas[0]
+    proyecto = SimpleNamespace(start=datetime.combine(svc.hoy, time.min))
+    tramo = SimpleNamespace(start_h=10, fixed=False)
+    programa = SimpleNamespace(by_id=lambda: {partida: tramo})
+
+    def vetada(pendiente):
+        asignacion = {"ciclos": [{"partida": partida, "pendiente_despacho_kg": pendiente}]}
+        with svc.lock:
+            filas = material_fuera_de_plazo(svc, proyecto, programa, asignacion)
+        return any(f["lote"] == lote.id for f in filas)
+
+    assert vetada(1)
+    assert not vetada(0)
+    svc.registrar(CertificadoEmitido(lote_id=lote.id, fecha=svc.hoy))
+    assert vetada(1)
+    tramo.start_h = 24
+    assert not vetada(1)

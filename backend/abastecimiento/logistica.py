@@ -31,6 +31,10 @@ def gestionar(lote, proveedor, estado, hoy):
     if estado == EstadoLote.rechazado:
         return ("Solicitar reposición", proveedor.nombre,
                 "Confirmen el reemplazo del lote rechazado, su fecha de entrega y el nuevo ensayo.")
+    if estado == EstadoLote.liberado:
+        uso = reglas.fecha_disponible(lote, proveedor, hoy)
+        return ("Programar uso", "Bodega de obra",
+                f"El lote está liberado y se puede usar desde el {uso}. Confirmen el traslado a terreno para esa fecha.")
     if estado == EstadoLote.retenido:
         return ("Verificar certificado", "Control de calidad",
                 "Confirmen el estado del ensayo y la fecha de emisión del certificado. Mantener el lote retenido hasta su liberación.")
@@ -52,6 +56,17 @@ def gestionar(lote, proveedor, estado, hoy):
                 "Confirmen el stock compatible ya liberado y el faltante para informar a planificación.")
     return ("Confirmar entrega", proveedor.nombre,
             f"¿Pueden entregar a más tardar el {limite} para dejar {proveedor.dias_certificado} días de certificación? Confirmen la fecha comprometida.")
+
+
+def _borrador_parcial(svc, tarea, d):
+    """Pide solo el acero que evita mover el término; el resto mantiene su nueva fecha."""
+    lote = svc.lote(tarea["lote"])
+    primera = d["filas"][0]
+    kg = d["kg_anticipados"] if d["deficit_kg"] is None else d["deficit_kg"]
+    return (f"Hola, por el atraso del lote {lote.id} necesitamos un despacho parcial de {kg} kg "
+            f"({d['ciclos_anticipados']} de {d['ciclos_totales']} ciclos de enfierradura). ¿Pueden entregar a más "
+            f"tardar el {primera['entrega_limite']} para certificar y usarlo el {primera['uso']}? El resto puede "
+            f"llegar el {d['disponible']}. Confirmen fecha y costo del despacho extraordinario.")
 
 
 def _borrador_con_limite(svc, tarea, curva):
@@ -84,7 +99,9 @@ def informe(svc: ServicioAbastecimiento):
         estado = reglas.estado(lote, hoy)
         if estado == EstadoLote.liberado:
             liberados += 1
-            continue
+            # Liberado no basta: el acero liberado hoy se usa desde mañana y sigue en seguimiento.
+            if reglas.utilizable(lote, proveedor, hoy):
+                continue
         disponible = reglas.fecha_disponible(lote, proveedor, hoy)
         atraso = reglas.dias_atraso(lote, disponible)
         riesgo = reglas.en_riesgo(lote, proveedor, hoy)
@@ -115,6 +132,10 @@ def informe(svc: ServicioAbastecimiento):
             t["fecha_limite_llegada"] = None if curva is None else curva["fecha_limite_sin_impacto"]
             if curva and curva["fecha_limite_sin_impacto"] and curva["escalones"]:
                 t["borrador"] = _borrador_con_limite(svc, t, curva)
+            despacho = getattr(svc, "despacho_minimo", None)
+            t["despacho_minimo"] = despacho(t["lote"]) if despacho and t["prioridad"] != "preventiva" else None
+            if t["despacho_minimo"] and t["despacho_minimo"]["requiere_anticipo"]:
+                t["borrador"] = _borrador_parcial(svc, t, t["despacho_minimo"])
 
         def clave(t):
             # Impacto en el término primero; sin fecha cuenta como el peor caso.

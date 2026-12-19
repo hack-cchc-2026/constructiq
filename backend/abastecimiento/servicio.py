@@ -61,6 +61,7 @@ class ServicioAbastecimiento:
                 "partidas": l.partidas, "estado": reglas.estado(l, self.hoy).value,
                 "fecha_necesaria": l.fecha_necesaria, "fecha_entrega": l.fecha_entrega,
                 "fecha_disponible_estimada": disp,
+                "fecha_disponible_confirmada": reglas.fecha_disponible_confirmada(l),
                 "en_riesgo": reglas.en_riesgo(l, prov, self.hoy),
             })
         return out
@@ -168,6 +169,8 @@ class ServicioAbastecimiento:
         if mot == Motivo.ensayo_rechazado:
             return f"{lote.id} no pasó el ensayo; no se puede usar y la reposición no tiene fecha"
         if mot == Motivo.certificado_pendiente:
+            if disp is None:
+                return f"{lote.id} espera certificado sin fecha de uso confirmada para {partidas}"
             return f"{lote.id} espera certificado hasta {disp}; {partidas} parte {lote.fecha_necesaria}"
         return f"{lote.id} estará disponible {disp}; {partidas} parte {lote.fecha_necesaria}"
 

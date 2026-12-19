@@ -36,8 +36,10 @@ def estado(lote: Lote, hoy: date) -> EstadoLote:
 def fecha_disponible(lote: Lote, proveedor: Proveedor, hoy: date) -> Optional[date]:
     """Primer día en que el lote se puede usar. None si no hay forma de saberlo.
 
-    Con certificado, el día siguiente a la liberación (real o estimada); una estimación vencida
-    sigue el supuesto de "a lo más hoy"."""
+    Con certificado, el día siguiente a la liberación (real o estimada). Si el acero recibido sigue
+    sin certificado tras la fecha prevista, su disponibilidad es desconocida (regla del PR #20).
+    Entrega vencida sin llegada: a lo más hoy. `fecha_disponible_confirmada` separa la fecha
+    confirmada de la estimada."""
     if lote.rechazado:
         return None
     liberacion = fecha_liberacion(lote)
@@ -46,10 +48,21 @@ def fecha_disponible(lote: Lote, proveedor: Proveedor, hoy: date) -> Optional[da
     if lote.requiere_certificado and lote.fecha_certificado:
         # Solo falta la recepción. Una entrega ya exigible sin llegada no acredita stock.
         return _uso(lote, lote.fecha_entrega) if lote.fecha_entrega > hoy else None
-    est = _uso(lote, fecha_certificado_estimada(lote, proveedor))
+    estimada = fecha_certificado_estimada(lote, proveedor)
+    # Una recepción física no sustituye el certificado. Si su fecha ya pasó,
+    # el despacho no puede respaldar partidas hasta actualizar la evidencia.
+    if lote.requiere_certificado and lote.fecha_llegada and estimada < hoy:
+        return None
+    est = _uso(lote, estimada)
     if estado(lote, hoy) != EstadoLote.liberado:
         est = max(est, hoy)  # si ya pasó la fecha estimada y no está liberado, a lo más hoy
     return est
+
+
+def fecha_disponible_confirmada(lote: Lote) -> Optional[date]:
+    """Fecha de uso solo con recepción y certificado registrados; None mientras sea estimación."""
+    liberacion = fecha_liberacion(lote)
+    return None if liberacion is None else _uso(lote, liberacion)
 
 
 def fecha_certificado_estimada(lote: Lote, proveedor: Proveedor) -> date:

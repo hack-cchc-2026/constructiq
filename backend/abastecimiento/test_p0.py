@@ -116,3 +116,35 @@ def test_acero_liberado_hoy_se_usa_desde_manana():
     # Al día siguiente ya se puede usar y deja de condicionar.
     svc.avanzar_hasta(svc.hoy + timedelta(days=1))
     assert reglas.utilizable(lote, proveedor, svc.hoy) and not reglas.en_riesgo(lote, proveedor, svc.hoy)
+
+
+def test_certificado_vencido_sin_emitir_no_habilita_hoy():
+    """Revisión PR #15 con la regla del #20: acero recibido hace cinco días con el certificado
+    vencido y sin emitir. La fecha de uso es desconocida (veto) hasta registrar el certificado;
+    emitido hoy, se usa mañana y la partida de hoy sigue vetada."""
+    from .comparacion import material_fuera_de_plazo
+    from .logistica import informe
+    from .modelos import CertificadoEmitido, EstadoLote
+    from . import reglas
+    puente = _puente(pisos=2)
+    svc, ws = puente.abastecimiento, puente.motor.ws
+    lote = svc.lote("AC-P1")
+    proveedor = svc.proveedores[lote.proveedor_id]
+    lote.fecha_llegada, lote.fecha_certificado = svc.hoy - timedelta(days=5), None
+    assert reglas.fecha_certificado_estimada(lote, proveedor) < svc.hoy
+    assert reglas.estado(lote, svc.hoy) == EstadoLote.retenido
+    manana = svc.hoy + timedelta(days=1)
+    assert reglas.fecha_disponible(lote, proveedor, svc.hoy) is None
+    assert reglas.fecha_disponible_confirmada(lote) is None
+    with svc.lock:
+        assert any(f["lote"] == "AC-P1" for f in material_fuera_de_plazo(svc, ws.project, ws.approved))
+    svc.registrar(CertificadoEmitido(lote_id="AC-P1", fecha=svc.hoy))
+    assert reglas.fecha_disponible(lote, proveedor, svc.hoy) == manana
+    assert reglas.fecha_disponible_confirmada(lote) == manana
+    with svc.lock:
+        assert any(f["lote"] == "AC-P1" for f in material_fuera_de_plazo(svc, ws.project, ws.approved))
+    # Liberado pero aún no utilizable: sigue en la lista de gestiones del día.
+    tarea = next(t for t in informe(svc)["tareas"] if t["lote"] == "AC-P1")
+    assert tarea["accion"] == "Programar uso" and str(manana) in tarea["dato_pendiente"]
+    svc.avanzar_hasta(manana)
+    assert all(t["lote"] != "AC-P1" for t in informe(svc)["tareas"])
