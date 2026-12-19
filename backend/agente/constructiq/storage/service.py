@@ -35,6 +35,7 @@ from constructiq.agents.orchestrator import Orchestrator
 from constructiq.agents.tools import Workspace
 from constructiq.agents.harness import RunState, RunTracker
 from constructiq.domain.exceptions import PermissionDeniedError, StaleProposalError
+from constructiq.domain.integrity import proposal_hash, schedule_hash, sha256_hex
 from constructiq.domain.models import ApprovalStatus, DisruptionEvent, Project, Proposal, Schedule
 from constructiq.planning.replanning import EngineConfig, optimize_scenario
 
@@ -53,9 +54,19 @@ class EventRecord(BaseModel):
 
 
 def fingerprint(ev: DisruptionEvent) -> str:
-    """Huella del contenido del evento (sin la hora de recepcion)."""
+    """Huella SHA-256 completa del contenido del evento (sin la hora de recepcion)."""
+    payload = ev.model_dump(mode="json", exclude={"received_at"})
+    return sha256_hex(payload)
+
+
+def _legacy_fingerprint(ev: DisruptionEvent) -> str:
     payload = ev.model_dump(mode="json", exclude={"received_at"})
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _same_event(stored: str, ev: DisruptionEvent, fp: str) -> bool:
+    """Compatibilidad: los registros guardados antes usaban 16 hex de otro JSON."""
+    return stored == fp or (len(stored) == 16 and stored == _legacy_fingerprint(ev))
 
 
 class ReplanningService:
@@ -187,7 +198,7 @@ class ReplanningService:
                 rec = EventRecord(id=e.id, fingerprint=fp, event=e, received_order=len(self.events))
                 self.events[e.id] = rec
                 news += 1
-            elif rec.fingerprint == fp:
+            elif _same_event(rec.fingerprint, e, fp):
                 if rec.state == "APPLIED":
                     dup.append(e.id)
                 continue
@@ -270,6 +281,7 @@ class ReplanningService:
                     self._save_proposal(other)
             if prop.status == ApprovalStatus.PROPOSED:
                 self._mark(prop, RunState.PENDING_APPROVAL, "esperar_decision_humana")
+            prop.content_hash = proposal_hash(prop)
             self.proposals[prop.id] = prop
             self._proposal_projects[prop.id] = {a.id: self.ws.scenario_projects.get(a.id) for a in prop.alternatives}
             used = set(prop.event_ids) if prop.status not in (ApprovalStatus.NEEDS_EVIDENCE,
@@ -322,12 +334,35 @@ class ReplanningService:
         run = self.runs.get(proposal_id)
         return run.dump() if run else [t for t in self.proposals[proposal_id].trace if t.get("type") == "transition"]
 
-    def approve(self, proposal_id: str, alternative_id: str, user: str) -> Schedule:
+    def register_external_proposal(self, proposal: Proposal, scenario_projects: dict[str, Project]) -> Proposal:
+        """Registra una propuesta calculada fuera de este servicio (p.ej. el puente de abastecimiento).
+
+        Fija su huella de contenido y los proyectos por alternativa, sin tocar atributos privados.
+        """
+        with self.lock:
+            proposal.content_hash = proposal_hash(proposal)
+            self.proposals[proposal.id] = proposal
+            self._proposal_projects[proposal.id] = dict(scenario_projects)
+        self._save_proposal(proposal)
+        return proposal
+
+    def approve(self, proposal_id: str, alternative_id: str, user: str,
+                expected_hash: str | None = None) -> Schedule:
+        """Aplica la alternativa elegida por un humano.
+
+        ``expected_hash``: huella que vio quien aprueba (``Proposal.content_hash``). Si se entrega y
+        no coincide, o si el contenido guardado ya no corresponde a su huella, se rechaza.
+        """
         actor = human_actor(user)  # un agente o el modelo de lenguaje no pueden aprobar
         with self.approval_context(), self.lock:
             prop = self.proposals[proposal_id]
             if prop.status != ApprovalStatus.PROPOSED:
                 raise StaleProposalError(f"propuesta en estado {prop.status.value}")
+            actual = proposal_hash(prop)
+            if prop.content_hash is not None and actual != prop.content_hash:
+                raise StaleProposalError("el contenido de la propuesta cambio desde que se calculo: recalcular")
+            if expected_hash is not None and expected_hash != (prop.content_hash or actual):
+                raise StaleProposalError("la propuesta aprobada no es la que se mostro (huella distinta)")
             if prop.source_version != self.ws.project.version:
                 prop.status = ApprovalStatus.EXPIRED
                 self._mark(prop, RunState.EXPIRED, "version_proyecto_cambio")
@@ -359,7 +394,9 @@ class ReplanningService:
             self._refresh_logistics()
             prop.status = ApprovalStatus.APPROVED
             prop.decided_by = user
-            self._mark(prop, RunState.APPROVED, "aprobar", actor, result=alternative_id)
+            sched_hash = schedule_hash(self.ws.approved)
+            self._mark(prop, RunState.APPROVED, "aprobar", actor,
+                       result=f"{alternative_id} propuesta={prop.content_hash or actual} programa={sched_hash}")
             self._mark(prop, RunState.APPLIED, "aplicar_programa", result=f"version {new_version}")
             if self.approval_listeners:
                 self._mark(prop, RunState.SYNC_PENDING, "notificar_suscriptores",
@@ -371,7 +408,8 @@ class ReplanningService:
                 rec.state = "APPLIED"
                 self._save_event(rec)
             self.history.append({"version": new_version, "action": "approve", "proposal": proposal_id,
-                                 "alternative": alternative_id, "user": user, "makespan_h": alt.makespan_h})
+                                 "alternative": alternative_id, "user": user, "makespan_h": alt.makespan_h,
+                                 "proposal_hash": prop.content_hash or actual, "schedule_hash": sched_hash})
             if self.db:
                 self.db.execute("INSERT INTO decisions VALUES (?,?,?,?,?)",
                                 (proposal_id, alternative_id, "APPROVED", user, _now()))

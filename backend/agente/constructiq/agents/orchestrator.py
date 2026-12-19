@@ -73,11 +73,33 @@ AGENT_PERMISSIONS = {
 
 
 _NUM = re.compile(r"\d+(?:[.,]\d+)*")
+# Cifras sueltas (no las de identificadores como A1, S1 o HO-P6, pegadas a una letra o guion).
+_QTY = re.compile(r"(?<![A-Za-z\-])\d+(?:[.,]\d+)*")
 _DECISION_WORDS = re.compile(r"\b(aprob(?:ad[oa]|e|o|ar)|autoriz\w*|approve\w*|descimbr\w*|liberad[oa])\b", re.I)
 
 
 def _norm_num(tok: str) -> str:
-    return tok.replace(".", "").replace(",", "").lstrip("0") or "0"
+    """Valor de una cifra escrita en espanol o en ingles, como texto canonico.
+
+    Un separador seguido de exactamente 3 digitos es de miles ("1.500.000", "1,500"); otro
+    final es decimal ("1,5", "0.99"). Asi "1,5" y "15" ya no se confunden.
+    """
+    from decimal import Decimal, InvalidOperation
+
+    parts = re.split(r"([.,])", tok)
+    digits, seps = parts[0::2], parts[1::2]
+    entero, decimal = digits[0], ""
+    for k, (sep, grupo) in enumerate(zip(seps, digits[1:])):
+        if len(grupo) == 3 and not (k == len(seps) - 1 and sep in seps[:-1] and len(set(seps)) > 1):
+            entero += grupo
+        else:
+            decimal = grupo
+            break
+    try:
+        v = Decimal(entero + ("." + decimal if decimal else ""))
+    except InvalidOperation:
+        return tok
+    return format(v.normalize(), "f")
 
 
 def ungrounded_claims(draft: str, verified: str) -> list[str]:
@@ -85,6 +107,19 @@ def ungrounded_claims(draft: str, verified: str) -> list[str]:
     (aprobar/autorizar) que el texto verificado no contiene."""
     known = {_norm_num(t) for t in _NUM.findall(verified)}
     bad = [t for t in _NUM.findall(draft) if _norm_num(t) not in known]
+    if not _DECISION_WORDS.search(verified):
+        bad += [m.group(0) for m in _DECISION_WORDS.finditer(draft)]
+    return bad
+
+
+def qualitative_violations(draft: str, verified: str) -> list[str]:
+    """La redaccion del LLM es solo cualitativa: cualquier cifra o lenguaje de decision la descarta.
+
+    Comprobar que una cifra aparezca en el texto verificado no basta: el modelo podria cambiar
+    las horas recuperadas por el atraso residual usando solo numeros existentes. Las cifras se
+    muestran siempre desde Python, en el bloque verificado.
+    """
+    bad = _QTY.findall(draft)
     if not _DECISION_WORDS.search(verified):
         bad += [m.group(0) for m in _DECISION_WORDS.finditer(draft)]
     return bad
@@ -179,6 +214,16 @@ class Orchestrator:
     # ------------------------------------------------------------------ flujo principal
     def _solve(self, *args, **kwargs):
         return optimize_scenario(*args, **kwargs, deadline=self._deadline)
+
+    def _llm_timeout(self, default_s: float = 20.0) -> float:
+        """Tiempo para una llamada al LLM dentro del plazo global de la corrida.
+
+        Sin plazo: ``default_s``. Con plazo: lo que queda, con tope ``default_s``; 0 si ya se acabo
+        (la llamada se omite y rige el respaldo determinista).
+        """
+        if self._deadline is None:
+            return default_s
+        return max(0.0, min(default_s, self._deadline - time.perf_counter()))
 
     def handle(self, events: list[DisruptionEvent], cut_h: int | None = None,
                time_budget_s: float | None = None, constraints: FeedbackConstraints | None = None) -> Proposal:
@@ -411,16 +456,13 @@ class Orchestrator:
 
         # pareto (las alternativas de hipotesis se verificaron al evaluarlas)
         self._go(RunState.VERIFYING, "verificar_alternativas", "agent:verificador", result=f"{len(alts)} alternativa(s)")
-        verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED]
-        pts = [(a.makespan_h, a.cost_clp, a.disruption or 0) for a in verified]
-        nd = set(non_dominated(pts))
-        for k, a in enumerate(verified):
-            a.dominated = k not in nd
         for a in alts:
             if a.schedule.verification_status != VerificationStatus.PASSED:
                 a.approvable = False
                 a.risks.append("VETO del verificador independiente")
-        self._d("pareto", "frente", n_alternatives=len(alts), non_dominated=[verified[k].id for k in sorted(nd)])
+        ejecutable, exploratorio = self.mark_pareto(alts)
+        self._d("pareto", "frente", n_alternatives=len(alts), non_dominated=ejecutable,
+                exploratorio=exploratorio)
 
         rec_id = self.recommend(alts, daily)
         prop = Proposal(id=f"PR-{uuid.uuid4().hex[:8]}", project_id=ws.project.id, source_version=base_version,
@@ -517,8 +559,12 @@ class Orchestrator:
                   "No inventes hipotesis ni cifras; no apruebas nada, solo priorizas. Responde al final SOLO con "
                   'JSON: {"seleccion": ["id", ...], "motivo": "texto breve"}.')
         user = json.dumps({"cadena_critica": summ, "catalogo": catalog}, ensure_ascii=False, default=str)
+        if self._llm_timeout() <= 0:
+            self._d("investigador", "llm_omitido_sin_tiempo", provider=self.llm.name)
+            return default
         res = run_tool_loop(self.llm, self.reg, "investigador", {"read"}, system, user,
-                            max_steps=self.cfg.llm_max_steps, timeout_s=20)
+                            max_steps=self.cfg.llm_max_steps, timeout_s=self._llm_timeout(),
+                            deadline=self._deadline)
         for c in res.tool_calls:
             self._d("investigador", "llm_herramienta", **c)
         if res.llm_calls:  # latencia y tokens medidos del proveedor real; nunca estimados
@@ -600,6 +646,29 @@ class Orchestrator:
 
     # ------------------------------------------------------------------ recomendacion / comunicacion
     @staticmethod
+    def mark_pareto(alts: list[Alternative]) -> tuple[list[str], list[str]]:
+        """Dos frentes separados; devuelve los ids no dominados de cada uno.
+
+        - Ejecutable: verificadas, aprobables y con costo conocido; dominancia en (plazo, costo,
+          perturbacion). Solo este frente compite por la recomendacion.
+        - Exploratorio: el resto de las verificadas (evidencia pendiente, costo no cotizado o fuera
+          de las restricciones del jefe de obra); dominancia en (plazo, perturbacion), porque su
+          costo puede no ser real. Un "0 CLP" no cotizado ya no domina a una alternativa ejecutable.
+        """
+        verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED]
+        ejec = [a for a in verified if a.approvable and a.economics.get("cost_known", True) is not False]
+        expl = [a for a in verified if a not in ejec]
+        for a in alts:
+            a.dominated = True
+        nd_e = set(non_dominated([(a.makespan_h, a.cost_clp, a.disruption or 0) for a in ejec]))
+        nd_x = set(non_dominated([(a.makespan_h, a.disruption or 0) for a in expl]))
+        for k, a in enumerate(ejec):
+            a.dominated = k not in nd_e
+        for k, a in enumerate(expl):
+            a.dominated = k not in nd_x
+        return [ejec[k].id for k in sorted(nd_e)], [expl[k].id for k in sorted(nd_x)]
+
+    @staticmethod
     def recommend(alts: list[Alternative], daily_cost: int | None) -> str | None:
         ok = [a for a in alts if a.approvable and not a.dominated]
         if not ok:
@@ -635,15 +704,22 @@ class Orchestrator:
                          f"{', '.join(overdue)}. Confirmar con bodega.")
         lines.append("La decision final corresponde al jefe de obra.")
         text = "\n".join(lines)
-        if not isinstance(self.llm, NullProvider):
+        if not isinstance(self.llm, NullProvider) and self._llm_timeout() <= 0:
+            self._d("comunicador", "llm_omitido_sin_tiempo", provider=self.llm.name)
+        elif not isinstance(self.llm, NullProvider):
             try:
                 out = self.llm.chat([
-                    {"role": "system", "content": "Reescribe en espanol claro para un jefe de obra. No agregues cifras "
-                                                  "ni hechos que no esten en el texto. Maximo 8 lineas."},
-                    {"role": "user", "content": text}], timeout_s=20)
+                    {"role": "system", "content": "Explica en espanol claro, para un jefe de obra, que significa este "
+                                                  "resultado y que decision le toca. NO escribas numeros, fechas ni "
+                                                  "montos: las cifras verificadas se muestran aparte. No apruebes ni "
+                                                  "autorices nada. Maximo 5 lineas."},
+                    {"role": "user", "content": text}], timeout_s=self._llm_timeout())
+                if out.get("latency_ms") is not None or out.get("usage"):
+                    self._d("comunicador", "llm_medicion", provider=self.llm.name, llamadas=1,
+                            latencia_ms=out.get("latency_ms"), tokens=(out.get("usage") or {}).get("total_tokens"))
                 if out.get("content"):
-                    bad = ungrounded_claims(out["content"], text)
-                    if bad:  # cifras o decisiones que no estan en el texto verificado: se descarta
+                    bad = qualitative_violations(out["content"], text)
+                    if bad:  # cifras o decisiones en la redaccion: se descarta y queda solo lo verificado
                         self._d("comunicador", "redaccion_llm_descartada", provider=self.llm.name, motivo=bad[:8])
                         return text
                     self._d("comunicador", "redaccion_llm", provider=self.llm.name)

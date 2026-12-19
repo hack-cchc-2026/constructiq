@@ -249,10 +249,16 @@ def verify_schedule(project: Project, schedule: Schedule, reference: Schedule | 
         for h, q in events.get(rid, []):
             ev.append((h, q))
             ev.append((h + 1, -q))
+        # Indisponibilidad por hora: suma de eventos con tope en la capacidad maxima (dos eventos
+        # sobre la misma grua no bloquean dos gruas). Implementacion propia, sin usar el compilado.
+        bloqueadas: dict[int, int] = {}
         for u in r.unavailability:
             for h in clock.working_hours(max(u.start_h, cut), u.end_h):
-                ev.append((h, u.units))
-                ev.append((h + 1, -u.units))
+                bloqueadas[h] = bloqueadas.get(h, 0) + u.units
+        for h, q in bloqueadas.items():
+            q = min(q, r.capacity + r.extra_units_max)
+            ev.append((h, q))
+            ev.append((h + 1, -q))
         if not ev:
             continue
         ev.sort()

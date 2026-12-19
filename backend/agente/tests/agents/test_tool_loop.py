@@ -110,3 +110,22 @@ def test_loop_acumula_latencia_y_tokens_medidos():
     r = LoopResult("ok", 2, llm_calls=[{"latency_ms": 120.5, "usage": {"total_tokens": 30}},
                                        {"latency_ms": 80.0, "usage": {}}])
     assert r.llm_latency_ms == 200.5 and r.llm_tokens == 30
+
+
+def test_plazo_global_limita_cada_paso_y_corta_sin_llamar():
+    import time
+    reg = _reg()
+    llm = Scripted([call("get_project_state")] * 5)
+    r = run_tool_loop(llm, reg, "x", {"read"}, "s", "u", deadline=time.perf_counter() - 1)
+    assert r.fell_back and "plazo" in r.error and llm.seen == []
+
+    pasos = []
+
+    class Medido(Scripted):
+        def chat(self, messages, tools=None, timeout_s=30.0):
+            pasos.append(timeout_s)
+            return super().chat(messages, tools, timeout_s)
+
+    run_tool_loop(Medido([{"content": "{}", "tool_calls": []}]), reg, "x", {"read"}, "s", "u",
+                  timeout_s=20, deadline=time.perf_counter() + 3)
+    assert pasos and 0 < pasos[0] <= 3
