@@ -1,0 +1,1290 @@
+{
+"huella_base": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+"orden": "por_recurso",
+"piso": 6,
+"material": "acero",
+"filas": [
+{
+"dias": 1,
+"texto": "El acero del piso 6 viene atrasado 1 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-07-28",
+"disponible_efectiva": "2027-07-31",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3640,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3640,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3640,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3640,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3640,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3640,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3640,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3640,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 2,
+"texto": "El acero del piso 6 viene atrasado 2 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-07-29",
+"disponible_efectiva": "2027-08-01",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3664,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3664,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3664,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3664,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3664,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3664,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3664,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3664,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 3,
+"texto": "El acero del piso 6 viene atrasado 3 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-07-30",
+"disponible_efectiva": "2027-08-02",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3688,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3688,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3688,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3688,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3688,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3688,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3688,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3688,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 4,
+"texto": "El acero del piso 6 viene atrasado 4 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-07-31",
+"disponible_efectiva": "2027-08-03",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3712,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3712,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3712,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3712,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3712,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3712,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3712,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3712,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 5,
+"texto": "El acero del piso 6 viene atrasado 5 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-01",
+"disponible_efectiva": "2027-08-04",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3736,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3736,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3736,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3736,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3736,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3736,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3736,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3736,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 6,
+"texto": "El acero del piso 6 viene atrasado 6 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-02",
+"disponible_efectiva": "2027-08-05",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3760,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3760,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3760,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3760,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3760,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3760,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3760,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3760,
+"corte_h": 0
+}
+],
+"C_pasivo": 9512,
+"C_ref": 9344,
+"impacto_h": 168,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 7,
+"texto": "El acero del piso 6 viene atrasado 7 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-03",
+"disponible_efectiva": "2027-08-06",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3784,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3784,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3784,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3784,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3784,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3784,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3784,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3784,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 8,
+"texto": "El acero del piso 6 viene atrasado 8 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-04",
+"disponible_efectiva": "2027-08-07",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3808,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3808,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 9,
+"texto": "El acero del piso 6 viene atrasado 9 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-05",
+"disponible_efectiva": "2027-08-08",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3832,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3832,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 10,
+"texto": "El acero del piso 6 viene atrasado 10 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-06",
+"disponible_efectiva": "2027-08-09",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3856,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3856,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 11,
+"texto": "El acero del piso 6 viene atrasado 11 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-07",
+"disponible_efectiva": "2027-08-10",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3880,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3880,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 12,
+"texto": "El acero del piso 6 viene atrasado 12 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-08",
+"disponible_efectiva": "2027-08-11",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3904,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3904,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 13,
+"texto": "El acero del piso 6 viene atrasado 13 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-09",
+"disponible_efectiva": "2027-08-12",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3928,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3928,
+"corte_h": 0
+}
+],
+"C_pasivo": 9680,
+"C_ref": 9344,
+"impacto_h": 336,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 14,
+"texto": "El acero del piso 6 viene atrasado 14 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-10",
+"disponible_efectiva": "2027-08-13",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3952,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3952,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 15,
+"texto": "El acero del piso 6 viene atrasado 15 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-11",
+"disponible_efectiva": "2027-08-14",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 3976,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 3976,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 16,
+"texto": "El acero del piso 6 viene atrasado 16 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-12",
+"disponible_efectiva": "2027-08-15",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 4000,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 4000,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 17,
+"texto": "El acero del piso 6 viene atrasado 17 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-13",
+"disponible_efectiva": "2027-08-16",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 4024,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 4024,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 18,
+"texto": "El acero del piso 6 viene atrasado 18 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-14",
+"disponible_efectiva": "2027-08-17",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 4048,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 4048,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 19,
+"texto": "El acero del piso 6 viene atrasado 19 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-15",
+"disponible_efectiva": "2027-08-18",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 4072,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 4072,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 20,
+"texto": "El acero del piso 6 viene atrasado 20 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-16",
+"disponible_efectiva": "2027-08-19",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 4096,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 4096,
+"corte_h": 0
+}
+],
+"C_pasivo": 9848,
+"C_ref": 9344,
+"impacto_h": 504,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+},
+{
+"dias": 21,
+"texto": "El acero del piso 6 viene atrasado 21 días",
+"huella_base": "b2a699c42133",
+"estado_normalizacion": "listo",
+"lote": "AC-P6",
+"hoy": "2027-03-01",
+"entrega_original": "2027-07-27",
+"disponible_original": "2027-07-30",
+"entrega_modificada": "2027-08-17",
+"disponible_efectiva": "2027-08-20",
+"estado": "PROPOSED",
+"pendientes": [],
+"eventos": [
+{
+"activity_id": "P06-MUR1-enfierradura_muros",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR2-enfierradura_muros",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR3-enfierradura_muros",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR4-enfierradura_muros",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-MUR5-enfierradura_muros",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS1-enfierradura_losa",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS2-enfierradura_losa",
+"not_before_h": 4120,
+"corte_h": 0
+},
+{
+"activity_id": "P06-LOS3-enfierradura_losa",
+"not_before_h": 4120,
+"corte_h": 0
+}
+],
+"C_pasivo": 10016,
+"C_ref": 9344,
+"impacto_h": 672,
+"metodo": "pasivo:mantener_orden",
+"actividades_movidas": 234
+}
+],
+"hallazgos": []
+}

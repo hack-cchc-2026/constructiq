@@ -48,6 +48,7 @@ from constructiq.agents.tool_loop import parse_json_answer, run_tool_loop
 from constructiq.planning.events import (
     apply_event,
     detect_contradictions,
+    reconcile_activity_delays,
     freeze_progress,
     overdue_lots,
     validate_event,
@@ -171,6 +172,38 @@ class Orchestrator:
     def _d(self, agent: str, action: str, **detail):
         self.log.append(Decision(agent, action, detail))
 
+    def _consultar_abastecimiento(self, events) -> None:
+        """Agente logistico: si un evento trae ``supply_lot_id`` (contrato de abastecimiento), consulta
+        el contexto de suministro una vez y el despacho minimo una vez por lote. Solo lectura: lo que
+        devuelven queda en la traza para la explicacion; no cambia restricciones ni cifras del calculo.
+        Si el puerto no implementa el contrato, la herramienta lo dice (disponible=false); si falla, se
+        registra y el calculo sigue."""
+        lotes = list(dict.fromkeys(e.magnitude["supply_lot_id"] for e in events
+                                   if e.magnitude.get("supply_lot_id")))
+        if not lotes:
+            return
+        try:
+            c = self._tool("logistico", "get_supply_context")
+            self._d("logistico", "contexto_abastecimiento", disponible=c.get("disponible", True),
+                    motivo=c.get("motivo"), lotes=lotes)
+        except Exception as exc:
+            self._d("logistico", "consulta_fallida", herramienta="get_supply_context", error=repr(exc)[:200])
+        for lote in lotes:
+            try:
+                d = self._tool("logistico", "get_minimum_dispatch", {"supply_lot_id": lote})
+            except Exception as exc:
+                self._d("logistico", "consulta_fallida", herramienta="get_minimum_dispatch", lote=lote,
+                        error=repr(exc)[:200])
+                continue
+            if d.get("disponible") is False:
+                self._d("logistico", "despacho_minimo", lote=lote, disponible=False, motivo=d.get("motivo"))
+                continue
+            self._d("logistico", "despacho_minimo", lote=lote, estado=d.get("estado"),
+                    kg_anticipados=d.get("kg_anticipados"), deficit_tras_bodega_kg=d.get("deficit_tras_bodega_kg"),
+                    inventario_conocido=d.get("inventario_conocido"), verificado=d.get("verificado"),
+                    pendientes=[x.get("dato") for x in d.get("pendientes") or []],
+                    decision="solo consulta: la aprobacion es del jefe de obra")
+
     def _tool(self, agent: str, name: str, args: dict | None = None):
         return self.reg.call(name, args or {}, agent=agent, agent_permissions=AGENT_PERMISSIONS[agent])
 
@@ -178,7 +211,7 @@ class Orchestrator:
         ws, ctx, cfg = self.ws, self.ctx, self.cfg
 
         def passive(_ws, _a):
-            s, rep = passive_impact(ctx.disrupted, ws.approved)
+            s, rep = passive_impact(ctx.disrupted, ws.approved, self.cfg.passive_order)
             if s is not None:
                 ws.schedules["passive"] = s
                 ws.scenario_projects["passive"] = ctx.disrupted
@@ -312,17 +345,26 @@ class Orchestrator:
                 self._d("monitoreo", "evento_duplicado_ignorado", event_id=ev.id)
                 continue
             fresh.append(ev)
+        # orden: contradicciones sobre los eventos tal como llegaron, y solo despues conciliacion
+        # (actualizaciones, duplicados, proveedores alternativos). Conciliar primero podia borrar una
+        # contradiccion: dos reportes incompatibles de un lote quedaban como "alternativas" y regia el minimo.
         contradictions = detect_contradictions(fresh)
         for c in contradictions:
             self._d("monitoreo", "contradiccion", detail=c)
+        tokens = {tok for c in contradictions for tok in c.split()}
+        conflictivos = {e.id for e in fresh if e.id in tokens}
+        conciliables, conciliacion = reconcile_activity_delays([e for e in fresh if e.id not in conflictivos])
+        vigentes = {id(e) for e in conciliables}
+        fresh = [e for e in fresh if id(e) in vigentes or e.id in conflictivos]
+        for c in conciliacion:
+            self._d("monitoreo", "conciliacion_evento", **c)
         ready, pending = [], []
         for ev in fresh:
             v = validate_event(ws.project, ev, ws.approved)
             self._d("monitoreo", "validacion", event_id=ev.id, status=v.status.value, issues=v.issues)
             (ready if v.status == DataStatus.READY else pending).append((ev, v))
         if contradictions:
-            tokens = {tok for c in contradictions for tok in c.split()}
-            bad = {e.id for e in fresh if e.id in tokens}
+            bad = conflictivos
             pending += [(e, v) for e, v in ready if e.id in bad]
             ready = [(e, v) for e, v in ready if e.id not in bad]
         if not ready:
@@ -359,6 +401,7 @@ class Orchestrator:
                 self._tool("logistico", "get_material_stock", {"material_id": info.material_id, "at_h": ctx.cut_h})
             if rid:
                 self._tool("logistico", "get_resource_availability", {"resource_id": rid, "from_h": ctx.cut_h})
+        self._consultar_abastecimiento(ctx.events)
 
         self._etapa("logistica_s")
         # matematico: corte, eventos, impacto pasivo, optimizacion
@@ -445,7 +488,13 @@ class Orchestrator:
         alts.append(mk_alt("A1", "Reprogramación verificada", r.schedule, ctx.disrupted,
                            r.schedule.cost_clp, "Reordena actividades futuras respetando restricciones duras."))
         # variantes de estabilidad (epsilon sobre plazo, minimizando perturbacion)
-        for k, eps in enumerate(cfg.epsilon_steps_h):
+        diferir = (cfg.defer_variants and C0 <= C_ref
+                   and r.schedule.verification_status == VerificationStatus.PASSED)
+        if diferir:
+            self._d("pareto", "variantes_diferidas", n=len(cfg.epsilon_steps_h),
+                    reason="la reprogramacion verificada recupera el termino vigente; las variantes de "
+                           "menor perturbacion quedan para el analisis ampliado")
+        for k, eps in enumerate(() if diferir else cfg.epsilon_steps_h):
             if self._time_left(t_start, time_budget_s) <= 0:
                 break
             rr = self._solve(ctx.disrupted, ws.approved, cfg, label=f"estable_{eps}",

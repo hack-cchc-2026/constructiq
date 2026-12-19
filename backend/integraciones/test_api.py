@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from constructiq.domain.models import DisruptionEvent, EventType
 from .api import crear_app_demo, crear_router, nueva_sesion
-from .canal import SesionTerreno, SolicitudAprobacion
+from .canal import NOMBRE_MANTENER, SesionTerreno, SolicitudAprobacion
 from .config import ConfigCalculo, ConfigTerreno
 from .normalizador import fecha_corta
 from .reporte import MensajeTerreno
@@ -57,6 +57,15 @@ def entrega(cliente, lote_id) -> date:
     return date.fromisoformat(next(l for l in lotes if l["id"] == lote_id)["fecha_entrega"])
 
 
+def opcion_a_aprobar(chat):
+    """La recomendada o, si nada gana días al pasivo, la única opción: «Mantener el programa actual»."""
+    recomendada = next((o for o in chat["alternativas"] if o["recomendada"]), None)
+    if recomendada is not None:
+        return recomendada
+    assert [o["nombre"] for o in chat["alternativas"]] == [NOMBRE_MANTENER]
+    return chat["alternativas"][0]
+
+
 def test_demo_de_punta_a_punta(cliente):
     r = enviar(cliente, FRASE_PROPUESTA)
     assert r.status_code == 200
@@ -65,7 +74,7 @@ def test_demo_de_punta_a_punta(cliente):
     assert f"{ATRASO_CON_IMPACTO} días de atraso" in chat["resumen"]
     assert 1 <= len(chat["alternativas"]) <= 3
     primera = chat["alternativas"][0]
-    assert primera["recomendada"] and primera["opcion"] == 1
+    assert primera["opcion"] == 1 and primera is opcion_a_aprobar(chat)
     assert all({"dias_atraso", "costo_clp", "alternativa_id"} <= set(o) for o in chat["alternativas"])
     assert len(chat["texto"]) < 600 and "Toca una opción" in chat["texto"]
 

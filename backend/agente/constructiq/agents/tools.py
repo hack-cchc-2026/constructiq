@@ -236,6 +236,50 @@ def _affected(ws: Workspace, a: CompareArgs):
     return {"n_affected": len(aff), "top": aff[:15]}
 
 
+# ------------------------------------------------------------------ puerto logistico (solo lectura)
+class SupplyLotArgs(BaseModel):
+    supply_lot_id: str = Field(description="Lote del modulo de abastecimiento (p. ej. AC-P6), no el lot_id del motor")
+
+
+def _clave_logistica(ws: Workspace, *partes) -> tuple | None:
+    """Clave de cache: obra, version, programa vigente y revision del estado logistico.
+
+    Sin ``state_version`` del puerto no hay forma de saber si el estado cambio: no se cachea.
+    """
+    estado = getattr(ws.logistics, "state_version", None)
+    if ws.logistics is None or estado is None:
+        return None
+    from constructiq.domain.integrity import schedule_hash
+    huella = schedule_hash(ws.approved) if ws.approved is not None else None
+    return (ws.project.id, ws.project.version, huella, estado(), *partes)
+
+
+def _consulta_logistica(ws: Workspace, metodo: str, *args):
+    puerto = ws.logistics
+    fn = getattr(puerto, metodo, None) if puerto is not None else None
+    if fn is None:
+        # Sin el contrato opcional no se inventa contexto: se informa que falta.
+        return {"disponible": False, "motivo": f"el puerto logistico no implementa {metodo}"}
+    clave = _clave_logistica(ws, metodo, *args)
+    cache = ws.notes.setdefault("_cache_logistica", {})
+    if clave is not None and clave in cache:
+        return cache[clave]
+    out = fn(*args)
+    if clave is not None:
+        cache[clave] = out
+    return out
+
+
+def _supply_context(ws: Workspace, _: NoArgs):
+    return _consulta_logistica(ws, "supply_context")
+
+
+def _minimum_dispatch(ws: Workspace, a: SupplyLotArgs):
+    """Despacho minimo de Alexis: minimo bajo su politica de ciclos completos consecutivos, no un
+    optimo global. Un lote inexistente lo rechaza el propio modulo (error de la herramienta)."""
+    return _consulta_logistica(ws, "minimum_dispatch", a.supply_lot_id)
+
+
 def build_registry(ws: Workspace, max_calls: int = 200) -> ToolRegistry:
     reg = ToolRegistry(ws, max_calls=max_calls)
     for spec in [
@@ -253,6 +297,10 @@ def build_registry(ws: Workspace, max_calls: int = 200) -> ToolRegistry:
                  "compute"),
         ToolSpec("identify_affected_activities", "Actividades cuyo inicio/termino cambia entre dos programas",
                  CompareArgs, _affected, "compute"),
+        ToolSpec("get_supply_context", "Abastecimiento: lotes en riesgo, ciclos, disponibilidad certificada, "
+                 "presupuesto y gestiones del dia (solo lectura)", NoArgs, _supply_context),
+        ToolSpec("get_minimum_dispatch", "Abastecimiento: despacho minimo urgente de un lote (kg, ciclos, "
+                 "fechas limite, deficit tras bodega, pendientes; solo lectura)", SupplyLotArgs, _minimum_dispatch),
     ]:
         reg.register(spec)
     return reg

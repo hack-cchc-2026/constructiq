@@ -137,10 +137,92 @@ def validate_event(project: Project, ev: DisruptionEvent, schedule: Schedule | N
 _CUMULATIVE = (EventType.RESOURCE_UNAVAILABLE, EventType.WEATHER)
 
 
+def _logical_key(ev: DisruptionEvent) -> tuple:
+    """Identidad logica de un hecho. ACTIVITY_DELAY: (tipo, actividad, lote de suministro).
+
+    Dos lotes que restringen la misma actividad son restricciones independientes (rige el maximo),
+    no hechos contradictorios. Sin ``supply_lot_id`` se conserva la identidad anterior.
+    """
+    mg = ev.magnitude
+    if ev.type == EventType.ACTIVITY_DELAY:
+        return (ev.type, mg.get("activity_id"), mg.get("supply_lot_id"))
+    obj = mg.get("lot_id") or mg.get("activity_id")
+    return (ev.type, obj) if ev.type != EventType.PROGRESS_UPDATE else (ev.type, obj, ev.effective_h)
+
+
+def reconcile_activity_delays(events: list[DisruptionEvent]) -> tuple[list[DisruptionEvent], list[dict]]:
+    """Ordena los ACTIVITY_DELAY antes de aplicarlos. Devuelve (eventos que rigen, decisiones).
+
+    - duplicado exacto (misma identidad, mismo ``not_before_h``): rige el primero;
+    - actualizacion posterior (misma identidad, ``effective_h`` mayor): rige la mas reciente, aunque
+      adelante la fecha (el maximo de ``apply_event`` no puede bajar una restriccion ya aplicada);
+    - hechos incompatibles (misma identidad y ``effective_h``, distinto valor): quedan ambos, y
+      ``detect_contradictions`` los envia a revision;
+    - lotes distintos sobre una actividad (materiales obligatorios): quedan todos y rige el maximo;
+    - proveedores alternativos (mismo ``alternative_group``, mutuamente excluyentes): basta el
+      primero que llegue, asi que rige el MENOR ``not_before_h`` del grupo, no el maximo.
+    Los demas tipos de evento pasan sin cambios.
+    """
+    otros, por_clave = [], {}
+    decisiones: list[dict] = []
+    for ev in events:
+        if ev.type != EventType.ACTIVITY_DELAY:
+            otros.append(ev)
+            continue
+        por_clave.setdefault(_logical_key(ev), []).append(ev)
+    vigentes: list[DisruptionEvent] = []
+    for clave, evs in por_clave.items():
+        unicos: list[DisruptionEvent] = []
+        for ev in evs:
+            igual = next((u for u in unicos if u.magnitude.get("not_before_h") == ev.magnitude.get("not_before_h")
+                          and u.effective_h == ev.effective_h), None)
+            if igual is not None:
+                decisiones.append(dict(tipo="duplicado_exacto", evento=ev.id, igual_a=igual.id))
+            else:
+                unicos.append(ev)
+        ultimo = max(u.effective_h for u in unicos)
+        recientes = [u for u in unicos if u.effective_h == ultimo]
+        for u in unicos:
+            if u.effective_h < ultimo:
+                decisiones.append(dict(tipo="actualizacion_posterior", reemplazado=u.id,
+                                       por=[r.id for r in recientes]))
+        vigentes += recientes
+    grupos: dict[tuple, list[DisruptionEvent]] = {}
+    finales: list[DisruptionEvent] = []
+    for ev in vigentes:
+        g = ev.magnitude.get("alternative_group")
+        (grupos.setdefault((ev.magnitude.get("activity_id"), g), []) if g is not None else finales).append(ev)
+    for (aid, g), evs in grupos.items():
+        if len({_logical_key(e) for e in evs}) < len(evs):
+            # dos hechos del mismo lote en el grupo (incompatibles): no son proveedores alternativos;
+            # quedan todos para que detect_contradictions los envie a revision
+            decisiones.append(dict(tipo="grupo_alternativo_con_hechos_incompatibles", actividad=aid, grupo=g,
+                                   eventos=[e.id for e in evs]))
+            finales += evs
+            continue
+        rige = min(evs, key=lambda e: int(e.magnitude["not_before_h"]))
+        if len(evs) > 1:
+            decisiones.append(dict(tipo="proveedores_alternativos", actividad=aid, grupo=g, rige=rige.id,
+                                   descartados=[e.id for e in evs if e is not rige]))
+        finales.append(rige)
+    por_actividad = {}
+    for ev in finales:
+        por_actividad.setdefault(ev.magnitude.get("activity_id"), []).append(ev)
+    for aid, evs in por_actividad.items():
+        lotes = {e.magnitude.get("supply_lot_id") for e in evs}
+        if len(lotes) > 1:
+            decisiones.append(dict(tipo="materiales_obligatorios", actividad=aid,
+                                   lotes=sorted(str(x) for x in lotes),
+                                   release_h=max(int(e.magnitude["not_before_h"]) for e in evs)))
+    orden = {id(e): k for k, e in enumerate(events)}
+    return sorted(otros + finales, key=lambda e: orden[id(e)]), decisiones
+
+
 def detect_contradictions(events: list[DisruptionEvent]) -> list[str]:
     """Mensajes contradictorios: el mismo hecho sobre el mismo objeto con valores incompatibles.
 
-    - atraso de un mismo lote con distinta llegada; misma actividad con distinto inicio minimo;
+    - atraso de un mismo lote con distinta llegada; misma actividad y mismo lote de suministro con
+      distinto inicio minimo en el mismo instante (otro instante es una actualizacion);
     - avance distinto de una actividad informado para el mismo instante;
     - certificado faltante y recibido para el mismo lote y certificado en el mismo instante.
     Varias ventanas de indisponibilidad de un recurso no son contradictorias.
@@ -161,11 +243,13 @@ def detect_contradictions(events: list[DisruptionEvent]) -> list[str]:
                 out.append(f"eventos {prev.id} y {ev.id} contradictorios sobre {obj}")
             seen[key] = ev
             continue
-        key = (ev.type, obj) if ev.type != EventType.PROGRESS_UPDATE else (ev.type, obj, ev.effective_h)
+        key = _logical_key(ev)
         if key in seen:
             a, b = seen[key].magnitude, mg
-            comparable = {k for k in a if k in b and k not in ("lot_id", "resource_id", "activity_id")}
-            if any(a[k] != b[k] for k in comparable):
+            comparable = {k for k in a if k in b and k not in ("lot_id", "resource_id", "activity_id",
+                                                                 "supply_lot_id", "alternative_group")}
+            mismo_instante = ev.type != EventType.ACTIVITY_DELAY or seen[key].effective_h == ev.effective_h
+            if mismo_instante and any(a[k] != b[k] for k in comparable):
                 out.append(f"eventos {seen[key].id} y {ev.id} contradictorios sobre {obj}")
         seen[key] = ev
     return out
