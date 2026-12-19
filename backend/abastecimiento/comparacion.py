@@ -150,10 +150,11 @@ def contexto(svc, proyecto, programa, evidencias=None, cotizaciones=None, asigna
 def _ejecucion(alt):
     if alt.schedule.verification_status.value != "PASSED":
         return "vetada", ["El verificador independiente rechazó el programa"]
+    # el tope del jefe de obra se informa también cuando además falta evidencia (antes se perdía)
+    jefe = [r for r in alt.risks if r.startswith("Fuera de las restricciones del jefe de obra")]
     if alt.missing_evidence:
-        return "condicionada", [f"Falta {e}" for e in alt.missing_evidence]
+        return "condicionada", [f"Falta {e}" for e in alt.missing_evidence] + jefe
     if not alt.approvable:
-        jefe = [r for r in alt.risks if r.startswith("Fuera de las restricciones del jefe de obra")]
         return "condicionada", jefe or ["El orquestador no la marcó como aprobable"]
     return "ejecutable", []
 
