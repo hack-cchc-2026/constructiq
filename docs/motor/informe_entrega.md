@@ -56,3 +56,16 @@ Actions pasa en verde.
   - `Integracion` modifica `motor.proposals` y `motor._proposal_projects` directamente;
   - cualquier cambio de nombres en `ReplanningService` rompe el puente, aunque las pruebas
     conjuntas en `backend/abastecimiento` lo detectan.
+
+## Actualización tras la auditoría independiente (19-dic-2026)
+
+| Problema | Archivo | Severidad | Corrección | Evidencia | Riesgo residual |
+|---|---|---|---|---|---|
+| Rama desactualizada respecto de main (PR #6) y del PR #7 | merge | Alta | Merge de `main` y de `integracion/harness-terreno` (PR #7 más el guardia de aprobación y el presupuesto compartido) | 240 pruebas pasan, más la prueba lenta de 12 pisos | El PR #7 de Ignacio sigue abierto: al fusionarlo hay que cerrarlo o rebasarlo |
+| Las cuadrillas del JSON no cambiaban las capacidades | `adapters/caso_base_adapter.py` | Alta | Se interpretan como total o por especialidad; el supuesto explícito tiene prioridad | `test_calibracion.py` | — |
+| Desfase entre pisos incompatible con los datos (19 días contra 8) | Datos y supuestos | Alta | `capacity_cycle_bound`, `crews_needed` y el script de calibración. Se encontró además la cota de grúa: 10 días | `docs/motor/calibracion_constructiva.md` | **Requiere a los mentores**: no se cambió ningún dato |
+| Prueba de 12 pisos con 5 días residuales | Presupuesto de la demo | Media | Se midió: con 5 s quedan 5 días (3 de 3); con 30 s, 0 días (3 de 3). La prueba lenta usa presupuesto medio | `tiempo_vs_calidad.json` | El default de la demo de Ignacio sigue en 5 s |
+| Veto logístico solo en la ruta del puente | `service.py`, `integracion.py` | Alta | `register_approval_guard` (tu rama experimental) | `test_comparacion.py::test_veto_material_antes_de_su_llegada` | El guardia es uno solo por servicio |
+
+Sigue pendiente, y es del equipo: `data/caso_base.json` declara que conserva cantidades y duraciones
+del edificio real. Hay que reemplazarlas por valores sintéticos antes de la entrega.
