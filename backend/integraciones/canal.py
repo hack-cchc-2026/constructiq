@@ -447,8 +447,14 @@ class SesionTerreno:
                 raise Conflicto(f"La propuesta {original.id} está {original.status.value}: envía de nuevo el reporte")
             tb, cfg = ConfigCalculo.desde_entorno().exhaustivo()
             base = dict(mensaje_id=f"ampliado-{original.id}", lote_id=r.lote_id, novedad_registrada=False)
-            calculo = self.integracion.proponer(dict(self.evidencias), time_budget_s=tb,
-                                                cfg=self.motor.cfg.model_copy(update=cfg), reemplazar=False)
+            motor_cfg = self.motor.cfg.model_copy(update=cfg)
+            if r.evento is not None:  # grúa o clima: se recalcula el mismo evento en el motor
+                propuesta = self.motor.submit_events([r.evento], cut_h=r.evento.effective_h, time_budget_s=tb,
+                                                     cfg=motor_cfg, supersede_previous=False, recompute=True)
+                calculo = dict(estado=propuesta.status.value, propuesta=propuesta, comparacion=None)
+            else:
+                calculo = self.integracion.proponer(dict(self.evidencias), time_budget_s=tb, cfg=motor_cfg,
+                                                    reemplazar=False)
             return self._con_calculo(r, calculo, base, modo="exhaustivo", mejora_de=original.id)
 
     # ------------------------------------------------------------------ aprobación

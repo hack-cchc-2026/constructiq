@@ -223,9 +223,15 @@ class ReplanningService:
                 if r.state in OPEN_STATES]
 
     def submit_events(self, events: list[DisruptionEvent], cut_h: int | None = None,
-                      time_budget_s: float | None = None, constraints=None) -> Proposal:
+                      time_budget_s: float | None = None, constraints=None, *, cfg: EngineConfig | None = None,
+                      supersede_previous: bool = True, recompute: bool = False) -> Proposal:
         """Replanifica con los eventos nuevos MAS los eventos abiertos anteriores.
-        ``constraints``: restricciones del jefe de obra (FeedbackConstraints)."""
+        ``constraints``: restricciones del jefe de obra (FeedbackConstraints).
+        ``cfg``: configuracion del motor para este calculo (None = la del servicio).
+        ``recompute``: recalcula aunque los eventos ya tengan una propuesta vigente (analisis ampliado
+        pedido por el jefe de obra), en vez de la respuesta idempotente de un reenvio.
+        ``supersede_previous=False``: la propuesta nueva no deja SUPERSEDED a las vigentes; aprobar
+        cualquiera deja vencidas a las demas por version."""
         if self.db:
             for e in events:
                 self.db.execute("INSERT OR IGNORE INTO events VALUES (?,?,?,?)",
@@ -236,7 +242,7 @@ class ReplanningService:
         with self.lock:
             dup, blocked, news = self._register(events)
             batch = self.open_events()
-            if events and news == 0 and not blocked:
+            if events and news == 0 and not blocked and not recompute:
                 # reenvio sin informacion nueva (p.ej. reintento de red): respuesta idempotente
                 active = next((p for p in self.proposals.values() if p.status == ApprovalStatus.PROPOSED
                                and set(e.id for e in events) <= set(p.event_ids)), None)
@@ -257,7 +263,7 @@ class ReplanningService:
             return prop
         version_at_start = self.ws.project.version
         snap_at_start = self._snapshot()
-        orch = Orchestrator(self.ws, self.cfg, llm=self.llm, processed_event_ids=self.processed_events)
+        orch = Orchestrator(self.ws, cfg or self.cfg, llm=self.llm, processed_event_ids=self.processed_events)
         try:
             prop = orch.handle(batch, cut_h=cut_h, time_budget_s=time_budget_s, constraints=constraints)
         except Exception as exc:
@@ -277,7 +283,7 @@ class ReplanningService:
                 prop.status = ApprovalStatus.SUPERSEDED  # cambio el estado externo durante el calculo
                 prop.summary += "\nEl estado externo cambio durante el calculo: recalcular."
                 self._mark(prop, RunState.SUPERSEDED, "estado_externo_cambio_durante_calculo")
-            for other in self.proposals.values():
+            for other in self.proposals.values() if supersede_previous else ():
                 if other.status == ApprovalStatus.PROPOSED and prop.status == ApprovalStatus.PROPOSED:
                     other.status = ApprovalStatus.SUPERSEDED
                     self._mark(other, RunState.SUPERSEDED, f"reemplazada_por_{prop.id}")

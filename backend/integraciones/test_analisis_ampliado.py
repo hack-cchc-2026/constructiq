@@ -95,3 +95,29 @@ def test_sin_diferir_no_hay_decision_de_diferimiento():
     sesion = nueva_sesion(**SEIS_PISOS, time_budget_s=10)
     _, _, diferidas = _variantes(sesion, False)
     assert not diferidas
+
+
+def test_ampliado_de_un_evento_de_grua_recalcula_el_mismo_evento_en_el_motor(monkeypatch):
+    """Grúa o clima no pasan por abastecimiento: el ampliado vuelve a calcular ese evento en el motor
+    (no las evidencias de abastecimiento) y no reemplaza a la propuesta interactiva."""
+    from .test_api import RAPIDO
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_TIEMPO_S", "5")
+    sesion = nueva_sesion(**RAPIDO)
+    novedades = len(sesion.svc.novedades)
+    r = sesion.recibir(MensajeTerreno(mensaje_id="WA-g1", remitente="jefe_obra",
+                                      texto="La grúa no funciona por 10 días"))
+    assert r.estado == "propuesta", r.texto
+    amp = sesion.analisis_ampliado(SolicitudAmpliado(propuesta_id=r.propuesta_id, remitente="jefe_obra"))
+    original, nueva = sesion.motor.proposals[r.propuesta_id], sesion.motor.proposals[amp.propuesta_id]
+    assert amp.propuesta_id != r.propuesta_id and amp.mejora_de == r.propuesta_id
+    assert nueva.event_ids == original.event_ids and "EV-WA-g1" in nueva.event_ids
+    assert original.status == ApprovalStatus.PROPOSED and nueva.status == ApprovalStatus.PROPOSED
+    assert nueva.id not in sesion.integracion.revisiones_propuestas  # no salió de Integracion.proponer
+    assert len(sesion.svc.novedades) == novedades
+    assert any(t.get("tool") == "run_cp_sat" for t in nueva.trace)
+    # aprobar la ampliada deja vencida la interactiva
+    sesion.aprobar(SolicitudAprobacion(propuesta_id=amp.propuesta_id,
+                                       alternativa_id=amp.alternativas[0].alternativa_id, remitente="jefe_obra"))
+    with pytest.raises(Conflicto):
+        sesion.aprobar(SolicitudAprobacion(propuesta_id=r.propuesta_id,
+                                           alternativa_id=r.alternativas[0].alternativa_id, remitente="jefe_obra"))
