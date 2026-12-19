@@ -387,7 +387,10 @@ def test_chat_con_nombres_amigables_y_ids_con_codigos(cliente):
     """La capa HTTP traduce los textos; los ids y el glosario conservan los códigos."""
     chat = enviar(cliente, FRASE_PROPUESTA).json()
     assert chat["lote_id"] == "HO-P2" and chat["lote_nombre"] == "Hormigón de muros, piso 2"
-    assert "Hormigón de muros, piso 2" in chat["texto"] and "HO-P2" not in chat["texto"]
+    # Nombre completo o, si el texto con nombres completos pasa de 600 caracteres (depende del
+    # diagnóstico del cálculo), el abreviado; nunca el código.
+    assert ("Hormigón de muros, piso 2" in chat["texto"] or "Hormigón muros P2" in chat["texto"])
+    assert "HO-P2" not in chat["texto"]
     assert chat["codigos"]["Hormigón de muros, piso 2"] == "HO-P2"
     assert "pasivo" not in chat["texto"] and len(chat["texto"]) <= 600
     assert all(o["alternativa_id"].startswith(("A", "S", "H")) for o in chat["alternativas"])
