@@ -39,6 +39,9 @@ from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, ex
 
 log = logging.getLogger(__name__)
 MAX_OPCIONES = 3
+# Largo máximo del texto del chat (un mensaje de WhatsApp legible). Las líneas opcionales que no
+# caben se omiten del texto; su información sigue en los campos estructurados de RespuestaChat.
+MAX_TEXTO_CHAT = 600
 # Rótulo con que se suma la respuesta del jefe de obra al mensaje que quedó con una pregunta.
 ROTULOS = {"piso": "Piso:", "material": "Material:", "fecha": "Nueva entrega:", "inicio": "Desde:",
            "fin": "Hasta:"}
@@ -415,12 +418,14 @@ class SesionTerreno:
             lineas.append(nota)
         politica = politica_adaptativa(propuesta)
         sugerir = politica["sugerir"] and modo == "interactivo"
-        if sugerir:
-            # breve para el chat: los motivos completos van en motivos_ampliado
-            lineas.append("Puedes pedir un análisis ampliado (más tiempo de cálculo); no reemplaza esta propuesta.")
         if mejora_de:
             lineas.append(f"Análisis ampliado de la propuesta {mejora_de}: no la reemplaza; aprueba la que prefieras.")
-        lineas.append("Toca una opción para aprobarla.")
+        cierre = "Toca una opción para aprobarla."
+        sugerencia = "Puedes pedir un análisis ampliado (más tiempo de cálculo); no reemplaza esta propuesta."
+        # la sugerencia va en el texto solo si cabe; siempre va en analisis_ampliado_sugerido y motivos_ampliado
+        if sugerir and len("\n".join([*lineas, sugerencia, cierre])) < MAX_TEXTO_CHAT:
+            lineas.append(sugerencia)
+        lineas.append(cierre)
         self._resultados[propuesta.id] = r
         return RespuestaChat(estado="propuesta", resumen=resumen, propuesta_id=propuesta.id,
                              alternativas=alternativas, descartadas=descartadas, nota_calculo=nota,

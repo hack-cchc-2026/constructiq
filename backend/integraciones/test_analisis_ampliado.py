@@ -121,3 +121,13 @@ def test_ampliado_de_un_evento_de_grua_recalcula_el_mismo_evento_en_el_motor(mon
     with pytest.raises(Conflicto):
         sesion.aprobar(SolicitudAprobacion(propuesta_id=r.propuesta_id,
                                            alternativa_id=r.alternativas[0].alternativa_id, remitente="jefe_obra"))
+
+
+def test_la_sugerencia_no_alarga_el_chat_sobre_el_limite(sesion_con_propuesta):
+    """La sugerencia es opcional en el texto: nunca lo deja sobre MAX_TEXTO_CHAT; el campo estructurado
+    la lleva siempre."""
+    from .canal import MAX_TEXTO_CHAT
+    _, r = sesion_con_propuesta
+    assert len(r.texto) < MAX_TEXTO_CHAT and r.texto.endswith("Toca una opción para aprobarla.")
+    if "análisis ampliado" in r.texto:
+        assert r.analisis_ampliado_sugerido
