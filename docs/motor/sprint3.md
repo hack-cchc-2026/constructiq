@@ -37,12 +37,12 @@ estructurales.
 
 ## F1–F3: consolidación
 
-| PR | Head | CI | Estado |
+| PR | Head | CI | Fusión en main |
 |---|---|---|---|
-| #23 HO-P6 | cf081d5 (merge de main con #19 y #22) | verde | listo; la fusión espera autorización |
-| #24 perf | 82bb207 (merge de #23) | verde | listo tras #23 |
-| #18 Nemotron | 6c3d749 (merge de #24) | verde | listo tras #24 |
-| #21 abastecimiento | b03c9a5 (incluye #20) | verde | sin conflictos con esta rama |
+| #23 HO-P6 | cf081d5 (merge de main con #19 y #22) | verde | 7c7c316 |
+| #24 perf | 82bb207 (merge de #23) | verde | f12b347 |
+| #18 Nemotron | 6c3d749 (merge de #24) | verde | fbb78ff |
+| #21 abastecimiento | b03c9a5 (incluye #20, que GitHub cerró como fusionado) | verde; la combinación con main se verificó en el CI de #25 (mismo árbol) | b665c3b |
 
 Conflictos semánticos resueltos en esas fusiones:
 
@@ -210,7 +210,6 @@ Suite completa (`pytest -m "not benchmark"`): 403 pasaron, 2 fallaron y 1 se omi
 
 ## Riesgos
 
-- **P0:** fusionar en orden #23 → #24 → #18 → #21 → esta rama. Requiere autorización.
 - **P0:** decidir la política del pasivo (serial frente a `por_recurso`), porque cambia las cifras de
   referencia de abastecimiento.
 - **P1:** el modelo Nemotron configurado en el entorno no responde. Hay que cambiar la variable o
