@@ -1,0 +1,434 @@
+[
+  {
+    "paso": 1,
+    "titulo": "Programa base verificado",
+    "actividades": 384,
+    "pisos": 12,
+    "termino_h": 9224,
+    "verificacion": "PASSED"
+  },
+  {
+    "paso": 2,
+    "titulo": "Abastecimiento informa atraso de acero",
+    "lote": "AC-P2",
+    "dias": 10,
+    "partidas": 8
+  },
+  {
+    "paso": 3,
+    "titulo": "Sin respaldo del imprevisto: el agente pide evidencia (no calcula)",
+    "estado": "requiere_confirmacion",
+    "pendientes": [
+      "Falta respaldo del imprevisto"
+    ]
+  },
+  {
+    "paso": 4,
+    "titulo": "Con evidencia: impacto pasivo, optimizacion, verificacion y Pareto",
+    "id": "PR-a627a70e",
+    "estado": "PROPOSED",
+    "eventos": [
+      "AB-733d66f28b2a4dd2bd32aeb28eee08d4-P02-MUR3-enfierradura_muros",
+      "AB-733d66f28b2a4dd2bd32aeb28eee08d4-P02-MUR4-enfierradura_muros"
+    ],
+    "base_h": 9224,
+    "pasivo_h": 9728,
+    "recomendada": "S1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9728,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
+        "termino_h": 9632,
+        "costo_clp": 0,
+        "recupera_h": 96,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9536,
+        "costo_clp": 0,
+        "recupera_h": 192,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "H1",
+        "etiqueta": "Turno extendido (L-V +2 h, sab 08-13)",
+        "termino_h": 7450,
+        "costo_clp": 0,
+        "recupera_h": 2278,
+        "aprobable": false,
+        "dominada": false,
+        "falta_evidencia": [
+          "acuerdo_trabajadores",
+          "autorizacion_horario_municipal"
+        ],
+        "costo_cotizado": false
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 8,
+    "tiempo_solver_s": 74.316
+  },
+  {
+    "paso": 5,
+    "titulo": "Bodega registra un corte de inventario antes de aprobar",
+    "resultado": "bloqueada: La propuesta venció: actualizar datos y volver a calcular"
+  },
+  {
+    "paso": 6,
+    "titulo": "Recalculo con el inventario vigente",
+    "id": "PR-46b177a1",
+    "estado": "PROPOSED",
+    "eventos": [
+      "AB-8d9c379f984248a08aba4eefdc2b6367-P02-MUR3-enfierradura_muros",
+      "AB-8d9c379f984248a08aba4eefdc2b6367-P02-MUR4-enfierradura_muros"
+    ],
+    "base_h": 9224,
+    "pasivo_h": 9728,
+    "recomendada": "S1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9728,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
+        "termino_h": 9536,
+        "costo_clp": 0,
+        "recupera_h": 192,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9536,
+        "costo_clp": 0,
+        "recupera_h": 192,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 7,
+    "tiempo_solver_s": 54.018
+  },
+  {
+    "paso": 7,
+    "titulo": "Aprobacion humana y conciliacion con abastecimiento",
+    "version": 2,
+    "termino_h": 9536,
+    "decidido_por": "jefe_obra"
+  },
+  {
+    "paso": 8,
+    "titulo": "Falla de grua (120 h)",
+    "id": "PR-43949ffb",
+    "estado": "PROPOSED",
+    "eventos": [
+      "EV-GRUA-1"
+    ],
+    "base_h": 9536,
+    "pasivo_h": 9896,
+    "recomendada": "S1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9896,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
+        "termino_h": 9800,
+        "costo_clp": 0,
+        "recupera_h": 96,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9728,
+        "costo_clp": 0,
+        "recupera_h": 168,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 8,
+    "tiempo_solver_s": 46.173
+  },
+  {
+    "paso": 9,
+    "titulo": "Jefe de obra rechaza con restricciones",
+    "categoria": "RESOURCE",
+    "interpretado": [
+      "sin add_crew",
+      "costo incremental <= 500,000 CLP"
+    ],
+    "no_interpretado": []
+  },
+  {
+    "paso": 10,
+    "titulo": "Nueva propuesta bajo las restricciones",
+    "id": "PR-c9988708",
+    "estado": "PROPOSED",
+    "eventos": [
+      "EV-GRUA-1"
+    ],
+    "base_h": 9536,
+    "pasivo_h": 9896,
+    "recomendada": "S1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9896,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
+        "termino_h": 9800,
+        "costo_clp": 0,
+        "recupera_h": 96,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9728,
+        "costo_clp": 0,
+        "recupera_h": 168,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 8,
+    "tiempo_solver_s": 46.216
+  },
+  {
+    "paso": 11,
+    "titulo": "Aprobada",
+    "version": 3,
+    "termino_h": 9728
+  },
+  {
+    "paso": 12,
+    "titulo": "Evento sin impacto en el programa vigente",
+    "estado": "NO_ACTION_NEEDED"
+  },
+  {
+    "paso": 13,
+    "titulo": "Segunda contingencia con el LLM caido: respaldo determinista",
+    "id": "PR-db8450b4",
+    "estado": "PROPOSED",
+    "eventos": [
+      "EV-GRUA-2",
+      "EV-GRUA-3"
+    ],
+    "base_h": 9728,
+    "pasivo_h": 10136,
+    "recomendada": "S1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 10136,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramacion optimizada sin costo adicional (CP-SAT)",
+        "termino_h": 9704,
+        "costo_clp": 0,
+        "recupera_h": 432,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9704,
+        "costo_clp": 0,
+        "recupera_h": 432,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 7,
+    "tiempo_solver_s": 32.021,
+    "falla_llm_registrada": true
+  },
+  {
+    "paso": 14,
+    "titulo": "Historial",
+    "acciones": [
+      [
+        1,
+        "baseline"
+      ],
+      [
+        2,
+        "approve"
+      ],
+      [
+        2,
+        "reject"
+      ],
+      [
+        3,
+        "approve"
+      ]
+    ]
+  },
+  {
+    "paso": 15,
+    "titulo": "Registro de eventos",
+    "eventos": {
+      "EV-GRUA-1": "APPLIED",
+      "EV-GRUA-2": "OPEN",
+      "EV-GRUA-3": "OPEN"
+    }
+  },
+  {
+    "paso": 16,
+    "titulo": "Transiciones auditadas de la propuesta aprobada (falla de grua)",
+    "transiciones": [
+      "MONITORING->EVENT_DETECTED (system)",
+      "EVENT_DETECTED->INTERPRETING (agent:monitoreo)",
+      "INTERPRETING->READY (agent:monitoreo)",
+      "READY->SIMULATING (agent:matematico)",
+      "SIMULATING->OPTIMIZING (agent:matematico)",
+      "OPTIMIZING->VERIFYING (agent:verificador)",
+      "VERIFYING->INVESTIGATING (agent:investigador)",
+      "INVESTIGATING->VERIFYING (agent:verificador)",
+      "VERIFYING->PROPOSED (agent:comunicador)",
+      "PROPOSED->PENDING_APPROVAL (system)",
+      "PENDING_APPROVAL->APPROVED (human:jefe_obra)",
+      "APPROVED->APPLIED (system)",
+      "APPLIED->MONITORING (system)"
+    ]
+  },
+  {
+    "paso": 17,
+    "titulo": "Fin",
+    "tiempo_total_s": 364.7
+  }
+]

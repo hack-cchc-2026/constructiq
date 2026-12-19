@@ -28,7 +28,7 @@ Salidas: `eval_report.md` (tablas) y `eval_results.json` (todas las ejecuciones,
 
 ## Resultados medidos (19-dic-2026, k=3, 48 ejecuciones)
 
-- TSR, Pass@3 y Pass^3: **1.0**, con 717 chequeos de invariantes y 0 violaciones.
+- TSR, Pass@3 y Pass^3: **1.0**, con 720 chequeos de invariantes y 0 violaciones.
 - 153 alternativas aprobables re-verificadas, 0 inválidas.
 - Llamadas redundantes: había 3. Venían de consultar dos veces la misma grúa cuando dos eventos
   la afectan. Se corrigió y quedaron en 0.
