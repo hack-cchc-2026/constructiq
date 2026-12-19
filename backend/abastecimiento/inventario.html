@@ -1,0 +1,105 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ConstructIQ · Bodega de acero</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f5f6;font:15px/1.45 system-ui;color:#163344;margin:0}
+header{background:#112f40;color:white;padding:18px 5%;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header b{letter-spacing:.5px}main{margin:30px auto;width:90%;max-width:1170px}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-1.5px;margin:0}
+p{margin:5px 0 20px;color:#516779}article,form{background:white;border:1px solid #dbe3e7;border-radius:15px;padding:21px;min-width:0}
+.layout{display:grid;grid-template-columns:330px 1fr;gap:18px}h2{font-size:19px;margin:0 0 15px}
+input,select,button{font:inherit;width:100%;padding:9px;border:1px solid #cbd7db;border-radius:7px;color:inherit;background:white}
+label{display:block;margin:10px 0 5px;font-size:13px;font-weight:600}
+button{cursor:pointer;background:#096957;color:white;font-weight:650;border:none;margin-top:14px}button:disabled{opacity:.6}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:0 0 24px}
+.grid div{padding:14px 12px;background:#f0f6f6;border-radius:9px}strong{display:block;font-size:19px;margin-top:6px}
+small{color:#536b7b}table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:12px 8px;border-bottom:1px solid #dce5e8}th:first-child,td:first-child{text-align:left}th{font-size:13px}
+aside{background:#e2f4ed;border-left:4px solid #098268;padding:16px;margin:20px 0}
+.warn{background:#fff1dd;border-color:#d68727;color:#844000}#msg{display:block;margin-top:10px;font-size:14px}
+.row{display:flex;gap:6px;margin-top:6px}.row button{width:36px;margin:0;background:#ebf1f4;color:#203d4e}
+.secondary{background:#e7f1f2;color:#155653;margin-top:7px}summary{cursor:pointer;font-weight:600}details{margin-top:18px}
+@media(max-width:850px){.layout{grid-template-columns:1fr}article{grid-row:1}main{width:95%}article,form{padding:15px}}
+</style>
+<header><b>ConstructIQ &nbsp; / &nbsp; Abastecimiento</b><span id="estado">Consultando API…</span></header>
+<main><h1>Reservas de acero</h1><p id="fecha">Simulación local</p>
+<div class="layout"><form id="form"><h2>Actualizar bodega</h2>
+<small>Los cambios se guardan en la sesión simulada. Cada corte reemplaza las reservas anteriores.</small>
+<label for="fis">Stock físico (kg)</label><input required id="fis" type="number" min="0">
+<label for="cert">Certificado compatible (kg)</label><input required id="cert" type="number" min="0">
+<label>Reservas por piso o ciclo (kg)</label><div id="rows"></div><button type="button" class="secondary" id="add">+ Añadir reserva</button>
+<label for="bod">Referencia de bodega</label><input id="bod" maxlength="200">
+<label for="cal">Referencia de calidad</label><input id="cal" maxlength="200">
+<button id="save" disabled>Guardar y recalcular</button>
+<button type="button" class="secondary" id="reload">Descartar edición y actualizar</button>
+<output role="status" id="msg"></output></form>
+<article><h2>Saldo del último corte</h2><div class="grid" id="stats"></div>
+<h2>Cobertura de partidas en riesgo</h2><div style="overflow:auto"><table>
+<thead><tr><th>Lote</th><th>Demanda</th><th>Reserva propia</th><th>Cobertura</th><th>Déficit</th></tr></thead>
+<tbody id="datos"></tbody></table></div><aside id="accion">Esperando datos…</aside>
+<p>Las reservas futuras se protegen antes de repartir el saldo libre. La propuesta requiere revisión del jefe de obra.</p>
+<small id="fuente"></small><details><summary>Historial de bodega</summary><div id="hist"></div></details>
+<details><summary>Respuesta de la consulta logística</summary><pre style="overflow:auto;max-height:290px" id="raw"></pre></details>
+</article></div></main>
+<script>
+const $=id=>document.getElementById(id),kg=n=>n==null?'Sin confirmar':n.toLocaleString('es-CL')+' kg'
+let base,lotes=[],ciclos={},dirty=false,busy=false
+async function api(path,opts){
+ const r=await fetch('/abastecimiento/'+path,opts),d=await r.json()
+ if(!r.ok)throw Error(Array.isArray(d.detail)?d.detail.map(x=>x.msg).join(' · '):d.detail)
+ return d
+}
+function reserve(id,n){
+ const row=document.createElement('div');row.className='row'
+ row.innerHTML='<select aria-label="Lote"></select><input aria-label="Kilos reservados" type="number" required min="1"><button aria-label="Quitar reserva" type="button">×</button>'
+ const [s,v,x]=row.children
+ for(const l of lotes)s.add(new Option(l,l))
+ for(const [id,c] of Object.entries(ciclos))s.add(new Option(id+" · "+kg(c.demanda_kg),id))
+ if(id)s.value=id
+ v.value=n??'';x.onclick=()=>{dirty=true;row.remove()};$('rows').append(row)
+}
+function pintar(resp,hist){
+ const d=resp.cobertura_bodega
+ if(!d)throw Error('Sin cobertura para esta fecha o unidad. Revisar el corte del proyecto.')
+ $('estado').textContent=resp.estado_bodega==='local'?'API local · sin orquestador':'LogisticsPort · '+(d.faltantes.length?'Falta evidencia':'Corte disponible')
+ $('fecha').textContent='Simulación · '+d.hoy.split('-').reverse().join('/')+' · Versión '+d.version
+ $('stats').replaceChildren()
+ for(const [k,n] of Object.entries({'Físico':d.corte?.fisico_kg,'Retenido':d.retenido_kg,'Reservado':d.reservado_kg,'Libre':d.libre_kg})){
+ const box=document.createElement('div');box.textContent=k;box.append(document.createElement('strong'));box.lastChild.textContent=kg(n);$('stats').append(box)}
+ $('datos').replaceChildren()
+ for(const e of d.evaluaciones){
+ const tr=$('datos').insertRow()
+ for(const v of [e.lote_id,...[e.demanda_kg,e.reserva_propia_kg,e.cobertura_propuesta_kg,e.deficit_kg].map(kg)])tr.insertCell().textContent=v
+ }
+ const falta=d.evaluaciones.reduce((a,e)=>a+e.deficit_kg,0)
+ $('accion').className=d.faltantes.length||falta?'warn':''
+ $('accion').textContent=d.faltantes.length?'Pendiente · '+d.faltantes.join(' · '):!d.evaluaciones.length?'Sin lotes de acero en riesgo':falta?'Faltan '+kg(falta)+' en total. Evaluar replanificación.':'Cobertura suficiente. Proponer mantener el programa.'
+ $('fuente').textContent='Stock y referencias simulados. Las referencias se registran sin verificar los documentos.'
+ $('raw').textContent=JSON.stringify(resp,null,2)
+ $('hist').replaceChildren()
+ hist.reverse().forEach(c=>{const p=document.createElement('p');p.textContent='v'+(c.version_base+1)+' · '+c.fecha+' · Certificado '+kg(c.certificado_kg)+' · '+(c.evidencia_bodega||'Sin respaldo');$('hist').append(p)})
+ if(dirty){if(base.version!==d.version||base.hoy!==d.hoy)$('msg').textContent='Hay un corte nuevo. Actualiza antes de guardar.';return}
+ base=d;const c=d.corte
+ $('fis').value=c?.fisico_kg??'';$('cert').value=c?.certificado_kg??'';$('cal').value=c?.evidencia_calidad??'';$('bod').value=c?.evidencia_bodega??''
+ $('rows').replaceChildren();for(const [id,n] of Object.entries({...c?.reservas_kg,...c?.reservas_ciclo_kg}))reserve(id,n)
+ $('save').disabled=false
+}
+async function refresh(save=false){
+ if(busy)return
+ busy=true
+ try{
+ if(!lotes.length){lotes=(await api('lotes')).filter(x=>x.material==='acero').map(x=>x.id);try{ciclos=await api('ciclos')}catch{ciclos={}}}
+ if(save){
+ const reservas_kg={},reservas_ciclo_kg={}
+ for(const row of $('rows').children){const [s,v]=row.children;if(s.value in reservas_kg||s.value in reservas_ciclo_kg)throw Error('Hay una reserva repetida');(s.value in ciclos?reservas_ciclo_kg:reservas_kg)[s.value]=+v.value}
+ await api('inventario',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({version_base:base.version,fecha:base.hoy,fisico_kg:+$('fis').value,certificado_kg:+$('cert').value,reservas_kg,reservas_ciclo_kg,evidencia_bodega:$('bod').value.trim()||null,evidencia_calidad:$('cal').value.trim()||null})})
+ dirty=false;$('msg').textContent='Corte guardado.'
+ }
+ pintar(await api('consulta'),await api('inventario/historial'))
+ }catch(e){$('msg').textContent=e.message;if(!save){$('estado').textContent='Consulta pendiente';$('save').disabled=true;$('accion').textContent='Datos sin actualizar. '+e.message}}
+ finally{busy=false}
+}
+$('form').oninput=()=>dirty=true
+$('add').onclick=()=>{dirty=true;reserve()}
+$('reload').onclick=()=>{dirty=false;$('msg').textContent='';refresh()}
+$('form').onsubmit=e=>{e.preventDefault();refresh(true)}
+refresh();setInterval(()=>{if(!document.hidden)refresh()},15000)
+</script></html>

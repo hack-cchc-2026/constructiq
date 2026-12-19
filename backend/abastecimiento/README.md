@@ -1,0 +1,108 @@
+# Logística de obra gruesa
+
+Desde la raíz del repositorio, con Python 3.12 y PowerShell
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r backend/abastecimiento/requirements.txt
+.venv\Scripts\python.exe -m pytest -q backend/abastecimiento
+.venv\Scripts\python.exe -m uvicorn backend.abastecimiento.api:app
+```
+
+Abrir [la API interactiva](http://127.0.0.1:8000/docs). Para integrar la sesión, compartir una instancia de servicio_base() con crear_app(svc). GET /logistica sin parámetros consulta la sesión. Los modos siguientes crean simulaciones independientes, sin alterar la sesión.
+
+| GET /logistica?modo= | Fecha simulada | Resultado verificado |
+|---|---|---|
+| alertas | 13 feb 2027 | 24 lotes, 10 liberados. AC-P6 rechazado sin fecha, HO-P6 y AC-P7 con dos días de impacto cada uno |
+| reposicion | 14 feb | AC-P6 llega el 16, utilizable el 18. Consultar a Bodega por stock liberado. Cinco días de impacto |
+| certificado | 16 feb | AC-P6 en obra, retenido. Calidad debe confirmar el ensayo y la emisión |
+| cierre | 24 feb | Cero riesgos. HO-P7 preventivo. El historial conserva los cinco días de AC-P6 |
+
+Para HO-P6 confirmar hora y capacidad con la planta. La segunda planta es una alternativa sin disponibilidad confirmada. Para AC-P7 pedir al proveedor entrega a tiempo para certificar.
+
+## Datos y supuestos
+
+Se lee data/caso_base.json. GET /abastecimiento/caso expone las cantidades y sus fuentes. La torre de demostración tiene 12 pisos tipo. El inicio del 4 de enero de 2027 es ficticio. Se usan días corridos y el desfase de ocho días entre inicios. El primer hormigonado se deriva de las predecesoras del primer ciclo de muros. El motor del equipo conserva la planificación global.
+
+AC agrupa los 29 000 kg estimados por piso y toma como hito la primera enfierradura. HO agrupa los 141,6 m³ de muros por piso y toma como hito el primer vertido. Son cantidades agregadas, no cargas de un camión. Falta el programa de despachos por ciclo, losas, vigas y escaleras. Proveedores, eventos, entrega de acero tres días antes y certificación de dos días son supuestos del prototipo de Alexis (ConstructIQ-Prueba, e9928d2). El hormigón se libera al llegar en la simulación.
+
+## Sesión manual
+
+En una instancia nueva, enviar POST /abastecimiento/reloj con `{"fecha":"2027-01-12"}`. Luego enviar una vez a POST /abastecimiento/novedades
+
+```json
+{"tipo":"atraso_despacho","fecha":"2027-01-12","lote_id":"AC-P3","dias":3}
+```
+
+GET /abastecimiento/lotes muestra la entrega el 20 y disponibilidad el 22. Avanzar el reloj al 22 de enero. GET /abastecimiento/eventos?despues_de=EV-001 devuelve el cierre con dos días efectivos. GET /abastecimiento/estado muestra la fecha y el número de eventos.
+
+Sesión en memoria de un proceso. Avanzar el reloj antes de ingresar avisos del día. Repetir un aviso de demora suma días. Queda pendiente acordar un identificador único para reintentos. La simulación no valida documentos, envía mensajes ni autoriza materiales.
+
+## Inventario y reservas de acero
+
+GET /abastecimiento/inventario devuelve la versión, el último corte y la cobertura conjunta de lotes de acero en riesgo. GET /logistica incluye esa evaluación en cada tarea aplicable. EventoAbastecimiento conserva su contrato. La evaluación es una propuesta, no consume stock ni cierra alertas.
+
+Para reproducir el ejemplo en una sesión nueva, avanzar el reloj al 2027-02-13, registrar un ensayo_rechazado de AC-P6 ese día y enviar PUT /abastecimiento/inventario con el corte completo.
+
+```json
+{
+  "version_base": 0, "fecha": "2027-02-13",
+  "fisico_kg": 38000, "certificado_kg": 35000,
+  "reservas_kg": {"AC-P7": 12000},
+  "evidencia_bodega": "SIM-BOD-01", "evidencia_calidad": "SIM-CAL-01"
+}
+```
+
+Los 35 000 kg certificados incluyen las reservas. El resto del físico se considera retenido. Bodega declara solo acero alternativo compatible, sin duplicar el despacho afectado. Las referencias documentales son declaradas y no se comprueba su contenido. Cada corte reemplaza todas las reservas. Para modificar o liberar una, reenviar la lista completa con la versión vigente, omitiendo las liberadas. Reintentar con una versión anterior devuelve 409. GET /abastecimiento/inventario/historial conserva los cortes durante la sesión.
+
+El cálculo protege todas las reservas declaradas. A cada lote en riesgo le asigna su reserva y luego el saldo libre en orden de fecha de necesidad e identificador. No anticipa despachos ni infiere reservas futuras del programa. Un corte antiguo o incompleto deja el déficit en null. La cobertura describe cantidades al día del corte y no corrige atrasos anteriores. La decisión final corresponde al jefe de obra.
+
+GET /abastecimiento/inventario/demo?escenario=deficit admite también cubierto y sin_evidencia. Estas tres simulaciones independientes incluyen los riesgos de AC-P6 y AC-P7. El inventario es ficticio. Usar un solo proceso en entorno local, sin persistencia ni autenticación.
+
+## Panel interactivo y orquestador
+
+Desde la raíz con las dependencias instaladas, ejecutar
+`python -m uvicorn backend.abastecimiento.panel:crear_demo --factory --port 8731`
+y abrir http://127.0.0.1:8731/. La demo inicia un corte ficticio editable. Actualiza la vista cada 15 segundos y al guardar. Con 61 000 kg físicos y 58 000 certificados se cubren ambos lotes. Borrar la referencia de calidad deja la cobertura sin confirmar. Reiniciar borra la sesión.
+
+Para probar con el orquestador se necesita el paquete constructiq de la rama claude/cool-bell-gcgers (3bf2579) y sus dependencias. Si está en otra copia, incluir su raíz en PYTHONPATH. Sin ese paquete se usa el modo local y pytest omite las pruebas de integración. La demo alinea el día cero del proyecto sintético con la fecha de la simulación, sin importar el programa real.
+
+Para integrarlo en el mismo proceso con un proyecto aprobado y una sesión de abastecimiento existente:
+
+```python
+from backend.abastecimiento.api import crear_app
+from backend.abastecimiento.panel import montar_panel
+from backend.abastecimiento.puerto import conectar
+
+app = montar_panel(crear_app(abastecimiento), abastecimiento, replanificador.ws)
+# Tras cada aprobación, el motor limpia ws.logistics. Volver a conectar
+# antes de procesar nuevos eventos si no se consultó el panel.
+conectar(replanificador.ws, abastecimiento)
+```
+
+La herramienta get_material_stock mantiene StockInfo y añade estado_bodega y cobertura_bodega para acero en kg. GET /abastecimiento/consulta expone la misma lectura al panel. El saldo de bodega se informa por separado de las cantidades del proyecto para evitar sumarlas dos veces. Un corte en otra fecha no se usa. Las órdenes, proveedores y certificados provienen del adaptador de referencia del proyecto. El motor consulta la información, pero no descuenta reservas del modelo CP-SAT ni bloquea la aprobación por falta de evidencia de bodega. Para ello falta acordar la correspondencia de lotes agrupados y partidas con el equipo.
+
+### Conexión con el programa del caso base (motor 03a181a)
+
+En una copia que incluya las ramas del motor y abastecimiento, instalar las dependencias del equipo y las de `backend/abastecimiento/requirements.txt`. Para ejecutar con el motor y agente reorganizados:
+
+```bash
+python -m pip install -e ./backend/motor -e ./backend/agente
+python -m uvicorn backend.abastecimiento.panel:crear_integrada --factory --port 8731
+```
+
+`GET /abastecimiento/programa` entrega el programa verificado del motor. Los lotes se inicializan con fechas de inicio de ese programa, IDs de las actividades de cada ciclo y cantidades de sus modos de ejecución. El acero suma la demanda de muros y losas; el hormigón cubre los muros. Por los redondeos del motor, la demanda agregada de acero puede diferir levemente del valor estimado del JSON. La fecha de entrega y los proveedores siguen siendo supuestos.
+
+Registrar una novedad mediante `POST /abastecimiento/novedades` y consultar `GET /logistica`. Para calcular una propuesta, enviar `POST /abastecimiento/replanificacion` con las referencias de respaldo de los lotes en riesgo, por ejemplo `{"evidencias":{"AC-P2":["SIM-despacho"]}}`. Si existe una fecha confirmable y falta cobertura, se traducen los riesgos a eventos `ACTIVITY_DELAY` con los IDs canónicos y el límite de inicio correspondiente. Un riesgo sin fecha, sin respaldo o que afecte una actividad iniciada exige confirmación. El stock suficiente permite proponer mantener el programa. El motor evalúa y verifica las alternativas; el puente no las aprueba ni cambia el programa aprobado.
+
+Este cálculo conserva los lotes agregados y aplica una restricción conservadora a las actividades pendientes que necesitan material antes de la disponibilidad. El inventario no se suma a los lotes del motor y todavía no se asigna por ciclo en CP-SAT. Una aprobación externa que cambie la versión del programa exige conciliar las fechas y reservas antes de generar otra propuesta. La sesión integrada es local y simulada.
+
+### Reservas por ciclo y continuidad de la replanificación
+
+En la aplicación integrada, GET /abastecimiento/ciclos identifica las actividades de acero del programa y sus demandas. PUT /abastecimiento/inventario acepta además `reservas_ciclo_kg`, un diccionario de ID de actividad a kg enteros. Las reservas por piso y por ciclo comparten el mismo saldo certificado. Las reservas específicas se protegen primero; luego se distribuyen las de piso y finalmente el saldo libre entre los ciclos en riesgo.
+
+El escenario del motor recibe materiales exclusivos por ciclo, con dos aportes como máximo: stock certificado asignado y saldo pendiente del despacho. CP-SAT comprueba el balance por material y el verificador independiente rechaza consumos sin cobertura. Se conserva el consumo histórico y no se incorpora el inventario simulado a los lotes originales del motor. Los ciclos con cantidades variables entre modos requieren conciliar la demanda. Esta integración usa el caso base sin inventario canónico preexistente; combinarlo con otro inventario requiere verificar que no se duplique.
+
+POST /abastecimiento/replanificacion captura el programa, las novedades y el inventario del día y ejecuta el motor fuera del bloqueo de abastecimiento. Si los datos cambian durante el cálculo, la propuesta queda superada. POST /abastecimiento/aprobar recibe `propuesta_id`, `alternativa_id` y `responsable` y comprueba que el corte de origen sigue vigente antes de aprobar. Al aprobar se concilian los hitos y ciclos con el nuevo programa, conservando el historial de eventos, stock y entregas. Una demora de inicio aprobada sigue las reglas del motor; aún falta el evento de recuperación que permita reducir una restricción si llega antes el material.
+
+Validación con el caso base de 12 pisos (384 actividades y 96 consumos de acero): al retrasar 20 días el lote AC-P6, se reservaron 3.159 kg para un ciclo de muros. El programa base fue rechazado por balance de inventario y CP-SAT encontró un programa factible, verificado de forma independiente (9.488 horas de calendario frente a 9.368 del programa base en esa ejecución). Las fechas y cantidades de inventario de esa prueba son simuladas.

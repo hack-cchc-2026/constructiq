@@ -1,0 +1,84 @@
+"""Reglas puras (sin estado): estado de un lote, cuándo estará disponible y si es riesgo."""
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Optional
+
+from .modelos import EstadoLote, Lote, Motivo, Proveedor, Severidad
+
+DIAS_EN_TRANSITO = 2  # se considera en tránsito 2 días antes de la entrega
+
+
+def estado(lote: Lote, hoy: date) -> EstadoLote:
+    if lote.rechazado:
+        return EstadoLote.rechazado
+    if lote.fecha_llegada and lote.fecha_llegada <= hoy:
+        if not lote.requiere_certificado:
+            return EstadoLote.liberado
+        if lote.fecha_certificado and lote.fecha_certificado <= hoy:
+            return EstadoLote.liberado
+        return EstadoLote.retenido
+    if hoy >= lote.fecha_entrega - timedelta(days=DIAS_EN_TRANSITO):
+        return EstadoLote.en_transito
+    return EstadoLote.pedido
+
+
+def fecha_disponible(lote: Lote, proveedor: Proveedor, hoy: date) -> Optional[date]:
+    """Primer día en que el lote se puede usar. None si no hay forma de saberlo."""
+    if lote.rechazado:
+        return None
+    if lote.fecha_certificado:
+        return lote.fecha_certificado
+    est = fecha_certificado_estimada(lote, proveedor)
+    if estado(lote, hoy) != EstadoLote.liberado:
+        est = max(est, hoy)  # si ya pasó la fecha estimada y no está liberado, a lo más hoy
+    return est
+
+
+def fecha_certificado_estimada(lote: Lote, proveedor: Proveedor) -> date:
+    llegada = lote.fecha_llegada or lote.fecha_entrega
+    if not lote.requiere_certificado:
+        return llegada
+    return llegada + timedelta(days=proveedor.dias_certificado + lote.demora_certificado)
+
+
+def fecha_liberacion(lote: Lote) -> Optional[date]:
+    """Día real en que quedó liberado (None si aún no)."""
+    if lote.rechazado or not lote.fecha_llegada:
+        return None
+    if not lote.requiere_certificado:
+        return lote.fecha_llegada
+    return lote.fecha_certificado
+
+
+def motivo(lote: Lote, hoy: date) -> Motivo:
+    est = estado(lote, hoy)
+    if est == EstadoLote.rechazado:
+        return Motivo.ensayo_rechazado
+    if est == EstadoLote.retenido:
+        return Motivo.certificado_pendiente
+    if lote.demora_certificado > 0:
+        return Motivo.certificado_pendiente
+    return Motivo.atraso_despacho
+
+
+def dias_atraso(lote: Lote, disponible: Optional[date]) -> Optional[int]:
+    if disponible is None:
+        return None
+    return (disponible - lote.fecha_necesaria).days
+
+
+def severidad(atraso: Optional[int]) -> Severidad:
+    """Sin fecha o 5+ días = alta; 2 a 4 = media; menos = baja."""
+    if atraso is None or atraso >= 5:
+        return Severidad.alta
+    if atraso >= 2:
+        return Severidad.media
+    return Severidad.baja
+
+
+def en_riesgo(lote: Lote, proveedor: Proveedor, hoy: date) -> bool:
+    if estado(lote, hoy) == EstadoLote.liberado:
+        return False
+    disp = fecha_disponible(lote, proveedor, hoy)
+    return disp is None or disp > lote.fecha_necesaria
