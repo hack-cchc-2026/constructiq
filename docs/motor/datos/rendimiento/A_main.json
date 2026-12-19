@@ -1,0 +1,2540 @@
+{
+ "linea_base": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+ "corridas": {
+  "A_cp5|5": {
+   "variante": {
+    "time_budget_s": 10,
+    "cp_time_s": 5,
+    "hypothesis_cp_time_s": 2
+   },
+   "filas": [
+    {
+     "dias": 5,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 12.139,
+     "proponer_s": 12.135,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 302,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.21,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.546,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.546,
+        "value": 302,
+        "bound": 72
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 5,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 11.797,
+     "proponer_s": 11.796,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 300,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.18,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.54,
+        "hint_completed": true,
+        "value": 9511,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.554,
+        "value": 300,
+        "bound": 69
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 5,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 12.143,
+     "proponer_s": 12.142,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 306,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.18,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.548,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.534,
+        "value": 306,
+        "bound": 72
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 5,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 12.108,
+     "proponer_s": 12.107,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 300,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.18,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.538,
+        "hint_completed": true,
+        "value": 9488,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.549,
+        "value": 300,
+        "bound": 63
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 5,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 11.798,
+     "proponer_s": 11.797,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 300,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.2,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.539,
+        "hint_completed": true,
+        "value": 9488,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.558,
+        "value": 300,
+        "bound": 66
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 12.108,
+    "p95_s": 12.143,
+    "max_s": 12.143,
+    "desv_s": 0.163,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     168,
+     168,
+     168,
+     168,
+     168
+    ],
+    "perturbacion": [
+     302,
+     300,
+     306,
+     300,
+     300
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "A_cp10|5": {
+   "variante": {
+    "time_budget_s": 15,
+    "cp_time_s": 10,
+    "hypothesis_cp_time_s": 3
+   },
+   "filas": [
+    {
+     "dias": 5,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 16.681,
+     "proponer_s": 16.68,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 114,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03617294520547945,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.17,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.04,
+        "hint_completed": true,
+        "value": 9392,
+        "bound": 9006
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.037,
+        "value": 114,
+        "bound": 73
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 5,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 17.19,
+     "proponer_s": 17.189,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 96,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03724315068493151,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.2,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.053,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 8996
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.055,
+        "value": 96,
+        "bound": 72
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 5,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 17.318,
+     "proponer_s": 17.317,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 88,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03595890410958904,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.18,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.042,
+        "hint_completed": true,
+        "value": 9392,
+        "bound": 9008
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.036,
+        "value": 88,
+        "bound": 72
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 5,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 17.497,
+     "proponer_s": 17.496,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 94,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.24,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.046,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.081,
+        "value": 94,
+        "bound": 69
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 5,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 17.48,
+     "proponer_s": 17.479,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 94,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03617294520547945,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.25,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.05,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 9006
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.085,
+        "value": 94,
+        "bound": 69
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 17.318,
+    "p95_s": 17.497,
+    "max_s": 17.497,
+    "desv_s": 0.298,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     168,
+     168,
+     168,
+     168,
+     168
+    ],
+    "perturbacion": [
+     114,
+     96,
+     88,
+     94,
+     94
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "A_cp5|6": {
+   "variante": {
+    "time_budget_s": 10,
+    "cp_time_s": 5,
+    "hypothesis_cp_time_s": 2
+   },
+   "filas": [
+    {
+     "dias": 6,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 11.969,
+     "proponer_s": 11.964,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 294,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.23,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.554,
+        "hint_completed": true,
+        "value": 9488,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.568,
+        "value": 294,
+        "bound": 110
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 6,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 11.866,
+     "proponer_s": 11.864,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 428,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.21,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.542,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.555,
+        "value": 428,
+        "bound": 111
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 6,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 12.01,
+     "proponer_s": 12.009,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 314,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.19,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.542,
+        "hint_completed": true,
+        "value": 9488,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.542,
+        "value": 314,
+        "bound": 110
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 6,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 12.139,
+     "proponer_s": 12.138,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 412,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.21,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.553,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.55,
+        "value": 412,
+        "bound": 102
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 6,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 11.927,
+     "proponer_s": 11.926,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 314,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.18,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.538,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.545,
+        "value": 314,
+        "bound": 110
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 11.969,
+    "p95_s": 12.139,
+    "max_s": 12.139,
+    "desv_s": 0.092,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     168,
+     168,
+     168,
+     168,
+     168
+    ],
+    "perturbacion": [
+     294,
+     428,
+     314,
+     412,
+     314
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "A_cp5|10": {
+   "variante": {
+    "time_budget_s": 10,
+    "cp_time_s": 5,
+    "hypothesis_cp_time_s": 2
+   },
+   "filas": [
+    {
+     "dias": 10,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 11.495,
+     "proponer_s": 11.494,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 1022,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03356282271944923,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.21,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.542,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.556,
+        "value": 1022,
+        "bound": 288
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 12.528,
+     "proponer_s": 12.527,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 213,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.21,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.566,
+        "hint_completed": true,
+        "value": 9344,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.536,
+        "value": 213,
+        "bound": 209
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 12.07,
+     "proponer_s": 12.069,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9320,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 1126,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.036051502145922745,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9320,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.23,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.554,
+        "hint_completed": true,
+        "value": 9320,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.553,
+        "value": 1126,
+        "bound": 222
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 12.351,
+     "proponer_s": 12.349,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 227,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.26,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.558,
+        "hint_completed": true,
+        "value": 9344,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.552,
+        "value": 227,
+        "bound": 195
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 11.93,
+     "proponer_s": 11.929,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 227,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.22,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.55,
+        "hint_completed": true,
+        "value": 9344,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.547,
+        "value": 227,
+        "bound": 194
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 12.07,
+    "p95_s": 12.528,
+    "max_s": 12.528,
+    "desv_s": 0.357,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     48,
+     0,
+     24,
+     0,
+     0
+    ],
+    "perturbacion": [
+     1022,
+     213,
+     1126,
+     227,
+     227
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "A_cp5|20": {
+   "variante": {
+    "time_budget_s": 10,
+    "cp_time_s": 5,
+    "hypothesis_cp_time_s": 2
+   },
+   "filas": [
+    {
+     "dias": 20,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 13.326,
+     "proponer_s": 13.325,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6493,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.24,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.559,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.545,
+        "value": 6493,
+        "bound": 721
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 20,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 13.138,
+     "proponer_s": 13.137,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6493,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.19,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.544,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.533,
+        "value": 6493,
+        "bound": 721
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 20,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 12.975,
+     "proponer_s": 12.974,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6493,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.23,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.548,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.548,
+        "value": 6493,
+        "bound": 721
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 20,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 12.755,
+     "proponer_s": 12.754,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6493,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.2,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.548,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.533,
+        "value": 6493,
+        "bound": 721
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 20,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 12.699,
+     "proponer_s": 12.698,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6493,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 5.21,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.555,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 2.552,
+        "value": 6493,
+        "bound": 721
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 12.975,
+    "p95_s": 13.326,
+    "max_s": 13.326,
+    "desv_s": 0.234,
+    "recuperacion_completa": 0,
+    "rec_recupera": 0,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "perturbacion": [
+     6493,
+     6493,
+     6493,
+     6493,
+     6493
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "A_cp10|6": {
+   "variante": {
+    "time_budget_s": 15,
+    "cp_time_s": 10,
+    "hypothesis_cp_time_s": 3
+   },
+   "filas": [
+    {
+     "dias": 6,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 17.624,
+     "proponer_s": 17.623,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 132,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.29,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.056,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.095,
+        "value": 132,
+        "bound": 110
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 6,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 17.548,
+     "proponer_s": 17.547,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 126,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.24,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.047,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.079,
+        "value": 126,
+        "bound": 110
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 6,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 16.908,
+     "proponer_s": 16.908,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 132,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.28,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.05,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.089,
+        "value": 132,
+        "bound": 110
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 6,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 17.04,
+     "proponer_s": 17.039,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 126,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.27,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.062,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.071,
+        "value": 126,
+        "bound": 110
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 6,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 16.609,
+     "proponer_s": 16.609,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 314,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03595890410958904,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.23,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.046,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 9008
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.081,
+        "value": 314,
+        "bound": 102
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 17.04,
+    "p95_s": 17.624,
+    "max_s": 17.624,
+    "desv_s": 0.386,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     168,
+     168,
+     168,
+     168,
+     168
+    ],
+    "perturbacion": [
+     132,
+     126,
+     132,
+     126,
+     314
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "A_cp10|10": {
+   "variante": {
+    "time_budget_s": 15,
+    "cp_time_s": 10,
+    "hypothesis_cp_time_s": 3
+   },
+   "filas": [
+    {
+     "dias": 10,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 16.797,
+     "proponer_s": 16.795,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 931,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03119621342512909,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.24,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.045,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 9006
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.084,
+        "value": 931,
+        "bound": 298
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 16.902,
+     "proponer_s": 16.901,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 888,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.031303786574870915,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.25,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.066,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 9005
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.061,
+        "value": 888,
+        "bound": 296
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 16.908,
+     "proponer_s": 16.907,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 888,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03098106712564544,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0",
+      "A1"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.22,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.037,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 9008
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.063,
+        "value": 888,
+        "bound": 298
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 16.751,
+     "proponer_s": 16.75,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 901,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03356282271944923,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0",
+      "A1"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.21,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.046,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 8984
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.065,
+        "value": 901,
+        "bound": 290
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 16.777,
+     "proponer_s": 16.776,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 900,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03098106712564544,
+     "recuperacion_completa": true,
+     "recomendada": "S1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "S1",
+      "A0",
+      "A1"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.25,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.052,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 9008
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.09,
+        "value": 900,
+        "bound": 298
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 16.797,
+    "p95_s": 16.908,
+    "max_s": 16.908,
+    "desv_s": 0.065,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     48,
+     48,
+     48,
+     48,
+     48
+    ],
+    "perturbacion": [
+     931,
+     888,
+     888,
+     901,
+     900
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "A_cp10|20": {
+   "variante": {
+    "time_budget_s": 15,
+    "cp_time_s": 10,
+    "hypothesis_cp_time_s": 3
+   },
+   "filas": [
+    {
+     "dias": 20,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 17.823,
+     "proponer_s": 17.822,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9392,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6163,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.0409923339011925,
+     "recuperacion_completa": false,
+     "recomendada": "S1",
+     "rec_h": 9392,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.2,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.049,
+        "hint_completed": true,
+        "value": 9392,
+        "bound": 9007
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.051,
+        "value": 6163,
+        "bound": 736
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 20,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 17.64,
+     "proponer_s": 17.639,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9464,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6778,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.048288250211327134,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9464,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.2,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.038,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 9007
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.054,
+        "value": 6778,
+        "bound": 744
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 20,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 17.72,
+     "proponer_s": 17.719,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9464,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6402,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": false,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.04818258664412511,
+     "recuperacion_completa": false,
+     "recomendada": "S1",
+     "rec_h": 9464,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "S1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.2,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.044,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 9008
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.05,
+        "value": 6402,
+        "bound": 735
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 20,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 18.064,
+     "proponer_s": 18.063,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9392,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 5960,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.04109880749574105,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9392,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.21,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.04,
+        "hint_completed": true,
+        "value": 9392,
+        "bound": 9006
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.063,
+        "value": 5960,
+        "bound": 739
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 20,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 18.193,
+     "proponer_s": 18.192,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9392,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 5951,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.0409923339011925,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9392,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": null,
+     "etapas_a1": null,
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": null,
+      "time_s": 10.23,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 5.058,
+        "hint_completed": true,
+        "value": 9392,
+        "bound": 9007
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 5.053,
+        "value": 5951,
+        "bound": 739
+       }
+      ],
+      "timings": null
+     },
+     "recuperacion_rapida": null
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 17.823,
+    "p95_s": 18.193,
+    "max_s": 18.193,
+    "desv_s": 0.209,
+    "recuperacion_completa": 0,
+    "rec_recupera": 0,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     120,
+     48,
+     48,
+     120,
+     120
+    ],
+    "perturbacion": [
+     6163,
+     6778,
+     6402,
+     5960,
+     5951
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  }
+ }
+}

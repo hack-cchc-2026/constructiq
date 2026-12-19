@@ -517,6 +517,9 @@ class Alternative(_Base):
     exploratory: bool = False
     hypothesis_id: str | None = None
     dominated: bool = False
+    # id de una alternativa anterior con exactamente el mismo programa (misma huella): no es una
+    # decision distinta, no compite en Pareto ni se aprueba (se aprueba la original)
+    same_schedule_as: str | None = None
 
 
 class Proposal(_Base):

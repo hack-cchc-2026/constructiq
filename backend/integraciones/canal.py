@@ -5,11 +5,16 @@
 - Los mensajes se procesan de a uno (candado), así un reintento concurrente no duplica la novedad.
 - Las novedades de material se registran en abastecimiento y la propuesta la calcula
   ``Integracion.proponer``, con el mensaje como evidencia del lote.
-- Aprobar: si la propuesta salió de ``Integracion.proponer`` se usa ``Integracion.aprobar``, que
-  aplica el veto de abastecimiento. Si salió de un evento directo al motor (grúa, clima: aún por
-  hacer), se revisa el mismo veto, se aprueba con ``motor.approve`` y luego
-  ``Integracion.conciliar()`` (ver README).
-- Las alternativas vetadas (material antes de su llegada) no se ofrecen: van en ``descartadas``.
+- Veto logístico: una sola regla, ``Integracion.veto_logistico``. La usan el chat (qué se ofrece y
+  por qué se descarta), ``Integracion.aprobar`` y el guardián que ``Integracion`` registra en el
+  motor (``ReplanningService.approve`` lo ejecuta antes de aplicar cualquier alternativa).
+- Aprobar: si la propuesta salió de ``Integracion.proponer`` se usa ``Integracion.aprobar``. Si
+  salió de un evento directo al motor (grúa, clima) se revisan su estado y el veto (misma regla,
+  para responder con la razón), se aprueba con ``motor.approve``, cuyo guardián revalida el veto
+  con el estado vigente, y luego ``Integracion.conciliar()`` (ver README). La decisión final es
+  siempre del motor: el chat no tiene una copia propia de la regla.
+- Las alternativas vetadas (material antes de su llegada) no se ofrecen: van en ``descartadas``,
+  con la razón verificable (fechas, lote y cobertura de bodega), y en ``vetos`` con el detalle.
 """
 from __future__ import annotations
 
@@ -19,9 +24,9 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.abastecimiento.comparacion import material_fuera_de_plazo
-from backend.abastecimiento.integracion import Integracion
+from backend.abastecimiento.integracion import Integracion, mensaje_veto
 from constructiq.domain.exceptions import StaleProposalError
+from constructiq.domain.integrity import schedule_hash
 from constructiq.domain.models import ApprovalStatus, Proposal
 
 from .config import ConfigTerreno
@@ -54,6 +59,23 @@ class Opcion(_Base):
     costo_clp: int = Field(description="Costo incremental")
     cambios: Optional[int] = None
     recomendada: bool = False
+    perturbacion_h: Optional[int] = Field(None, description="Perturbación respecto del programa vigente")
+    huella: Optional[str] = Field(None, description="Inicio de la huella SHA-256 del programa")
+    optimo_demostrado: bool = Field(False, description="Plazo igual a una cota inferior válida (brecha 0)")
+
+
+class Veto(_Base):
+    """Por qué no se ofrece una alternativa: una partida parte antes de que su material esté disponible."""
+    alternativa_id: str
+    nombre: str
+    partida: str
+    lote: str
+    inicio: str = Field(description="Fecha de inicio de la partida en la alternativa")
+    disponible: Optional[str] = Field(None, description="Fecha de disponibilidad del lote; None si no es verificable")
+    faltan_h: Optional[int] = None
+    bodega_kg: Optional[int] = None
+    pendiente_despacho_kg: Optional[int] = None
+    motivo: str
 
 
 class RespuestaChat(_Base):
@@ -67,10 +89,14 @@ class RespuestaChat(_Base):
     alternativas: list[Opcion] = Field(default_factory=list)
     descartadas: list[str] = Field(default_factory=list,
                                    description="Alternativas no ofrecidas por el veto de abastecimiento")
+    vetos: list[Veto] = Field(default_factory=list, description="Detalle verificable de cada partida vetada")
+    criterio_veto: Optional[str] = Field(None, description="Criterio del veto (ver Integracion.veto_logistico)")
     texto: str = Field(description="Texto listo para mostrar en el chat")
     interpretado: Optional[str] = Field(
         None, description="Si el mensaje respondía una pregunta: el texto combinado que se analizó")
     repetido: bool = False
+    nota_calculo: Optional[str] = Field(
+        None, description="Qué tan buena es la reprogramación: sin mejora en el tiempo dado, o sin óptimo demostrado")
 
 
 class SolicitudAprobacion(_Base):
@@ -103,25 +129,65 @@ def _clp(monto: int) -> str:
 
 
 def opciones(propuesta: Proposal, vetos: Optional[dict[str, list[dict]]] = None) -> list[Opcion]:
-    """Hasta 3 alternativas aprobables, distintas y sin veto de abastecimiento: la recomendada primero."""
+    """Hasta 3 alternativas aprobables, distintas y sin veto de abastecimiento: la recomendada primero.
+
+    Distintas = programa distinto (huella SHA-256). Dos programas con el mismo plazo, costo y número
+    de cambios pero otra secuencia se ofrecen los dos (se distinguen por perturbación y huella); el
+    mismo programa repetido con otro nombre se ofrece una sola vez.
+    """
     vetos = vetos or {}
 
     def orden(a):
         return (a.id != propuesta.recommended_id, a.dominated, a.makespan_h, a.cost_clp, a.n_changes or 0)
 
     vistas, salida = set(), []
-    for a in sorted((a for a in propuesta.alternatives if a.approvable and a.id not in vetos), key=orden):
-        firma = (a.makespan_h, a.cost_clp, a.n_changes)
-        if firma in vistas:
+    for a in sorted((a for a in propuesta.alternatives if a.approvable and a.id not in vetos
+                     and a.same_schedule_as is None), key=orden):
+        huella = schedule_hash(a.schedule)
+        if huella in vistas:
             continue
-        vistas.add(firma)
+        vistas.add(huella)
+        gap = a.schedule.gap
         salida.append(Opcion(opcion=len(salida) + 1, alternativa_id=a.id, nombre=a.label,
                              dias_atraso=_dias(max(0, a.makespan_h - propuesta.baseline_makespan_h)),
                              costo_clp=a.cost_clp, cambios=a.n_changes,
-                             recomendada=a.id == propuesta.recommended_id))
+                             recomendada=a.id == propuesta.recommended_id, perturbacion_h=a.disruption,
+                             huella=huella[:12], optimo_demostrado=gap is not None and gap <= 0))
         if len(salida) == MAX_OPCIONES:
             break
     return salida
+
+
+def nota_calculo(propuesta: Proposal) -> Optional[str]:
+    """Lo que el chat debe decir sobre la calidad de la reprogramación (A1), desde la traza del motor.
+
+    Distingue: plazo óptimo demostrado (cota = plazo), mejor programa encontrado en el tiempo dado y
+    ninguna mejora sobre mantener el orden vigente. Falta de convergencia no es imposibilidad.
+    """
+    d = next((t.get("detail") or {} for t in propuesta.trace
+              if t.get("type") == "decision" and t.get("action") == "reprogramacion_resultado"), None)
+    if d is None:
+        return None
+    limite = d.get("limite_s")
+    tiempo = "sin tiempo para CP-SAT" if d.get("cp_sat_omitido") or not limite else f"en {limite:.0f} s de cálculo"
+    rr = d.get("recuperacion_rapida") or {}
+    if str(d.get("origen") or "").endswith("recuperacion_rapida"):
+        usado = rr.get("usado_s")
+        en = f" en {usado:.1f} s" if usado else ""
+        return (f"La reprogramación es la primera solución factible y verificada de la búsqueda rápida{en}: "
+                "no atrasa el término respecto del programa vigente y no agrega costo. No está demostrado que "
+                "sea la de menor perturbación ni el plazo mínimo.")
+    if d.get("optimo_demostrado"):
+        return ("Con los recursos y restricciones del modelo no hay un programa que termine antes: "
+                "el plazo de la reprogramación es óptimo demostrado.")
+    if (d.get("mejora_vs_pasivo_h") or 0) <= 0:
+        if propuesta.passive_makespan_h <= propuesta.baseline_makespan_h:
+            return (f"Mantener el orden vigente ya cumple el término; la reprogramación no encontró un programa "
+                    f"que termine antes ({tiempo}).")
+        return (f"La reprogramación no encontró un programa que termine antes que mantener el orden vigente "
+                f"({tiempo}). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo "
+                "podría aparecer una mejora.")
+    return f"La reprogramación es el mejor programa encontrado {tiempo}; no está demostrado que sea el plazo mínimo."
 
 
 class SesionTerreno:
@@ -203,24 +269,12 @@ class SesionTerreno:
         return self._con_calculo(resultado, calculo, base)
 
     def _vetos(self, propuesta: Proposal) -> dict[str, list[dict]]:
-        """Alternativas que usan material antes de su llegada, según el veto de abastecimiento.
+        """Alternativas vetadas por abastecimiento: id -> filas con ``motivo``.
 
-        Integracion.proponer ya restringe cada partida a la disponibilidad de su lote y
-        Integracion.aprobar rechaza estas alternativas: aquí solo se evita ofrecerlas en el chat.
+        No hay regla propia aquí: es ``Integracion.veto_logistico``, la misma que revalida el motor
+        al aprobar. Así lo que el chat descarta y lo que el motor rechaza no pueden divergir.
         """
-        guardada = self.integracion.fichas.get(propuesta.id)
-        proyectos = getattr(self.motor, "_proposal_projects", {}).get(propuesta.id, {})
-        salida = {}
-        with self.svc.lock:
-            for a in propuesta.alternatives:
-                proyecto = guardada["proyecto"] if guardada else proyectos.get(a.id)
-                if proyecto is None:
-                    continue
-                fuera = material_fuera_de_plazo(self.svc, proyecto, a.schedule,
-                                                guardada["asignacion"] if guardada else None)
-                if fuera:
-                    salida[a.id] = fuera
-        return salida
+        return self.integracion.veto_logistico(propuesta)["alternativas"]
 
     @staticmethod
     def _sin_novedad(mensaje: MensajeTerreno, r: Resultado) -> RespuestaChat:
@@ -245,38 +299,54 @@ class SesionTerreno:
             resumen = f"{r.resumen} No hay una propuesta aprobable ({propuesta.status.value}). {detalle}".strip()
             return RespuestaChat(estado="sin_propuesta", resumen=resumen, propuesta_id=propuesta.id,
                                  texto=resumen, **base)
-        # Filtro por la ficha de abastecimiento (considera todos los lotes y las reservas por ciclo)
-        # y, para explicar en el chat lo que no se ofrece, el detalle del veto por material.
-        vetos = self._vetos(propuesta)
-        validas = {a["id"] for a in calculo["comparacion"]["alternativas"]
-                   if a["ejecucion"] == "ejecutable" and not a["material_fuera_de_plazo"]}
+        # Veto por material: la regla única de Integracion (la misma que aplica el motor al aprobar).
+        # Además, la ficha descarta lo que no es ejecutable por otras causas (p.ej. falta cotización).
+        veto = self.integracion.veto_logistico(propuesta)
+        vetos = veto["alternativas"]
+        validas = {a["id"] for a in calculo["comparacion"]["alternativas"] if a["ejecucion"] == "ejecutable"}
         nombres = {a.id: a.label for a in propuesta.alternatives}
         no_ejecutables = [a.id for a in propuesta.alternatives
                           if a.approvable and a.id not in validas and a.id not in vetos]
         alternativas = opciones(propuesta, {**vetos, **{aid: [] for aid in no_ejecutables}})
-        descartadas = [f"{nombres[aid]}: {f[0]['partida']} parte antes de que llegue {f[0]['lote']}"
+        descartadas = [f"{nombres[aid]}: {f[0]['motivo']}"
                        + (f" (y {len(f) - 1} partidas más)" if len(f) > 1 else "")
                        for aid, f in vetos.items() if aid in nombres]
         descartadas += [f"{nombres[aid]}: no es ejecutable según la ficha de abastecimiento"
                         for aid in no_ejecutables]
+        detalle = [Veto(alternativa_id=aid, nombre=nombres[aid], partida=f["partida"], lote=f["lote"],
+                        inicio=str(f["inicio"]), disponible=None if f["disponible"] is None else str(f["disponible"]),
+                        faltan_h=f["faltan_h"], bodega_kg=f.get("bodega_kg"),
+                        pendiente_despacho_kg=f.get("pendiente_despacho_kg"), motivo=f["motivo"])
+                   for aid, filas in vetos.items() if aid in nombres for f in filas]
+        base = dict(base, vetos=detalle, criterio_veto=veto["criterio"])
         impacto = _dias(max(0, propuesta.passive_makespan_h - propuesta.baseline_makespan_h))
         resumen = (f"{r.resumen} Sin reorganizar, el término se atrasa {_texto_dias(impacto)}."
                    if impacto else f"{r.resumen} El término no se atrasa.")
         no_ofrecidas = [f"No se ofrece {d}." for d in descartadas]
+        if vetos and veto["criterio"].startswith("prudente"):
+            no_ofrecidas.append(veto["detalle"])
         if not alternativas:
             resumen += " Ninguna alternativa respeta la llegada del material."
             return RespuestaChat(estado="sin_propuesta", resumen=resumen, propuesta_id=propuesta.id,
                                  descartadas=descartadas, texto="\n".join([resumen, *no_ofrecidas]), **base)
         lineas = [resumen]
+        iguales = {}
+        for o in alternativas:
+            iguales.setdefault((o.dias_atraso, o.costo_clp, o.cambios), []).append(o)
         for o in alternativas:
             cambios = f", {o.cambios} cambios" if o.cambios is not None else ""
+            if len(iguales[(o.dias_atraso, o.costo_clp, o.cambios)]) > 1 and o.perturbacion_h is not None:
+                cambios += f", perturbación {o.perturbacion_h} h (otra secuencia)"
             marca = " (recomendada)" if o.recomendada else ""
             lineas.append(f"{o.opcion}) {o.nombre}: {_texto_dias(o.dias_atraso)} de atraso, "
                           f"{_clp(o.costo_clp)}{cambios}{marca}")
         lineas += no_ofrecidas
+        nota = nota_calculo(propuesta)
+        if nota:
+            lineas.append(nota)
         lineas.append("Toca una opción para aprobarla.")
         return RespuestaChat(estado="propuesta", resumen=resumen, propuesta_id=propuesta.id,
-                             alternativas=alternativas, descartadas=descartadas,
+                             alternativas=alternativas, descartadas=descartadas, nota_calculo=nota,
                              texto="\n".join(lineas), **base)
 
     # ------------------------------------------------------------------ aprobación
@@ -299,12 +369,17 @@ class SesionTerreno:
                 if solicitud.propuesta_id in self.integracion.revisiones_propuestas:
                     self.integracion.aprobar(solicitud.propuesta_id, solicitud.alternativa_id, responsable)
                 else:
-                    # Evento directo al motor: ReplanningService.approve no consulta el veto de
-                    # abastecimiento, así que se revisa aquí antes de aprobar y luego se concilia.
+                    # Evento directo al motor (grúa, clima). Primero el estado y el veto con la regla
+                    # única, para responder con la razón verificable; después el motor revalida todo
+                    # (huella, versión, estado externo y el mismo veto en su guardián) con los
+                    # candados tomados antes de aplicar. Sin ese guardián no se aprueba.
+                    if propuesta.status != ApprovalStatus.PROPOSED:
+                        raise ValueError(f"propuesta en estado {propuesta.status.value}")
                     veto = self._vetos(propuesta).get(alternativa.id)
                     if veto:
-                        raise ValueError("Veto de abastecimiento: " + ", ".join(
-                            f"{f['partida']} parte antes de que llegue {f['lote']}" for f in veto[:3]))
+                        raise ValueError(mensaje_veto(veto))
+                    if not self.integracion.guardia_activa:
+                        raise ValueError("el motor no tiene registrado el veto de abastecimiento")
                     self.motor.approve(solicitud.propuesta_id, solicitud.alternativa_id, responsable)
                     with self.svc.lock:
                         self.integracion.conciliar()

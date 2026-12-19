@@ -337,12 +337,26 @@ class ReplanningService:
         run = self.runs.get(proposal_id)
         return run.dump() if run else [t for t in self.proposals[proposal_id].trace if t.get("type") == "transition"]
 
-    def register_external_proposal(self, proposal: Proposal, scenario_projects: dict[str, Project]) -> Proposal:
+    def proposal_projects(self, proposal_id: str) -> dict[str, Project]:
+        """Proyecto de cada alternativa de una propuesta (mapa nuevo; los proyectos no se copian)."""
+        with self.lock:
+            return dict(self._proposal_projects.get(proposal_id, {}))
+
+    def register_external_proposal(self, proposal: Proposal, scenario_projects: dict[str, Project],
+                                   supersede_previous: bool = False) -> Proposal:
         """Registra una propuesta calculada fuera de este servicio (p.ej. el puente de abastecimiento).
 
         Fija su huella de contenido y los proyectos por alternativa, sin tocar atributos privados.
+        ``supersede_previous``: si la propuesta queda PROPOSED, las demás PROPOSED pasan a
+        SUPERSEDED, igual que en ``submit_events``.
         """
         with self.lock:
+            if supersede_previous and proposal.status == ApprovalStatus.PROPOSED:
+                for other in self.proposals.values():
+                    if other.id != proposal.id and other.status == ApprovalStatus.PROPOSED:
+                        other.status = ApprovalStatus.SUPERSEDED
+                        self._mark(other, RunState.SUPERSEDED, f"reemplazada_por_{proposal.id}")
+                        self._save_proposal(other)
             proposal.content_hash = proposal_hash(proposal)
             self.proposals[proposal.id] = proposal
             self._proposal_projects[proposal.id] = dict(scenario_projects)

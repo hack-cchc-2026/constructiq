@@ -1,0 +1,3376 @@
+{
+ "linea_base": "b2a699c42133c210265a848bfaabd2fb1e08344cd1ea8f50adb25e3ac233a041",
+ "corridas": {
+  "Ds3|20": {
+   "variante": {
+    "time_budget_s": 6,
+    "cp_time_s": 4,
+    "hypothesis_cp_time_s": 1,
+    "n_orders": 4,
+    "fast_recovery_share": 0.3,
+    "fast_recovery": true,
+    "fast_hint": "base",
+    "fast_recovery_stop": true
+   },
+   "filas": [
+    {
+     "dias": 20,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 7.782,
+     "proponer_s": 7.778,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6493,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0006,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2565,
+      "pasivo_s": 0.1053,
+      "optimizar_s": 5.5513,
+      "verificar_s": 0.0298,
+      "variantes_s": 0.0718,
+      "hipotesis_s": 0.2468,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 6.2623
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0036,
+      "cota_s": 0.0025,
+      "portafolio_s": 0.1811,
+      "semillas_s": 0.0386,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.2361,
+      "cp_sat_s": 4.0546,
+      "verificar_cp_sat_s": 0.0343,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 5.5509
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 4.0,
+      "time_s": 4.05,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.001,
+        "budget_s": 1.96,
+        "deterministic_time": 0.497,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984,
+        "gap": 0.0555
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 1.935,
+        "budget_s": 1.902,
+        "deterministic_time": 0.408,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6493,
+        "bound": 721,
+        "gap": 0.889
+       }
+      ],
+      "timings": {
+       "build_s": 0.0289,
+       "hint_s": 0.0486,
+       "phases_s": [
+        2.001,
+        1.935
+       ],
+       "total_s": 4.0523
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 1.234,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 1.19,
+        "budget_s": 1.157,
+        "deterministic_time": 0.106,
+        "branches": 145,
+        "conflicts": 0,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.0324,
+       "hint_s": 0.0074,
+       "phases_s": [
+        1.19
+       ],
+       "total_s": 1.2342
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    },
+    {
+     "dias": 20,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 7.798,
+     "proponer_s": 7.797,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6493,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0004,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2001,
+      "pasivo_s": 0.0948,
+      "optimizar_s": 5.5572,
+      "verificar_s": 0.033,
+      "variantes_s": 0.1248,
+      "hipotesis_s": 0.2752,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 6.2858
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0041,
+      "cota_s": 0.0026,
+      "portafolio_s": 0.1864,
+      "semillas_s": 0.0318,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.238,
+      "cp_sat_s": 4.0554,
+      "verificar_cp_sat_s": 0.0385,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 5.5569
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 4.0,
+      "time_s": 4.05,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.004,
+        "budget_s": 1.966,
+        "deterministic_time": 0.64,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984,
+        "gap": 0.0555
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 1.947,
+        "budget_s": 1.914,
+        "deterministic_time": 0.429,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6493,
+        "bound": 721,
+        "gap": 0.889
+       }
+      ],
+      "timings": {
+       "build_s": 0.0275,
+       "hint_s": 0.0373,
+       "phases_s": [
+        2.004,
+        1.947
+       ],
+       "total_s": 4.0527
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 1.236,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 1.202,
+        "budget_s": 1.166,
+        "deterministic_time": 0.139,
+        "branches": 215,
+        "conflicts": 1,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.0263,
+       "hint_s": 0.0047,
+       "phases_s": [
+        1.202
+       ],
+       "total_s": 1.2363
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    },
+    {
+     "dias": 20,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 7.938,
+     "proponer_s": 7.937,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6493,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0004,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1773,
+      "pasivo_s": 0.1297,
+      "optimizar_s": 5.5343,
+      "verificar_s": 0.026,
+      "variantes_s": 0.1349,
+      "hipotesis_s": 0.3159,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 6.3187
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0046,
+      "cota_s": 0.0026,
+      "portafolio_s": 0.1815,
+      "semillas_s": 0.035,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.235,
+      "cp_sat_s": 4.0496,
+      "verificar_cp_sat_s": 0.0255,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 5.5339
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 4.0,
+      "time_s": 4.05,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.001,
+        "budget_s": 1.965,
+        "deterministic_time": 0.589,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984,
+        "gap": 0.0555
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 1.94,
+        "budget_s": 1.914,
+        "deterministic_time": 0.519,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6493,
+        "bound": 721,
+        "gap": 0.889
+       }
+      ],
+      "timings": {
+       "build_s": 0.0295,
+       "hint_s": 0.0378,
+       "phases_s": [
+        2.001,
+        1.94
+       ],
+       "total_s": 4.0476
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 1.233,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 1.197,
+        "budget_s": 1.164,
+        "deterministic_time": 0.165,
+        "branches": 70,
+        "conflicts": 0,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.0279,
+       "hint_s": 0.0052,
+       "phases_s": [
+        1.197
+       ],
+       "total_s": 1.2333
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    },
+    {
+     "dias": 20,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 7.725,
+     "proponer_s": 7.724,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6403,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0004,
+      "logistica_s": 0.0,
+      "preparar_s": 0.144,
+      "pasivo_s": 0.0906,
+      "optimizar_s": 5.4551,
+      "verificar_s": 0.0326,
+      "variantes_s": 0.3559,
+      "hipotesis_s": 0.2655,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 6.3443
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0038,
+      "cota_s": 0.0024,
+      "portafolio_s": 0.1751,
+      "semillas_s": 0.033,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.1477,
+      "cp_sat_s": 4.0542,
+      "verificar_cp_sat_s": 0.0385,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 5.4546
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 4.0,
+      "time_s": 4.05,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.019,
+        "budget_s": 1.968,
+        "deterministic_time": 0.669,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984,
+        "gap": 0.0555
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 1.931,
+        "budget_s": 1.9,
+        "deterministic_time": 0.501,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6403,
+        "bound": 721,
+        "gap": 0.8874
+       }
+      ],
+      "timings": {
+       "build_s": 0.0275,
+       "hint_s": 0.0339,
+       "phases_s": [
+        2.019,
+        1.931
+       ],
+       "total_s": 4.0515
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 1.146,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 1.113,
+        "budget_s": 1.168,
+        "deterministic_time": 0.217,
+        "branches": 280,
+        "conflicts": 1,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.0249,
+       "hint_s": 0.0047,
+       "phases_s": [
+        1.113
+       ],
+       "total_s": 1.1459
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    },
+    {
+     "dias": 20,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 7.733,
+     "proponer_s": 7.733,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6493,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0004,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1634,
+      "pasivo_s": 0.0892,
+      "optimizar_s": 5.626,
+      "verificar_s": 0.0357,
+      "variantes_s": 0.1096,
+      "hipotesis_s": 0.2492,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 6.2739
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0037,
+      "cota_s": 0.0023,
+      "portafolio_s": 0.1771,
+      "semillas_s": 0.1079,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.2466,
+      "cp_sat_s": 4.0489,
+      "verificar_cp_sat_s": 0.0391,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 5.6257
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 4.0,
+      "time_s": 4.05,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 2.009,
+        "budget_s": 1.97,
+        "deterministic_time": 0.638,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984,
+        "gap": 0.0555
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 1.943,
+        "budget_s": 1.917,
+        "deterministic_time": 0.492,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6493,
+        "bound": 721,
+        "gap": 0.889
+       }
+      ],
+      "timings": {
+       "build_s": 0.0247,
+       "hint_s": 0.0323,
+       "phases_s": [
+        2.009,
+        1.943
+       ],
+       "total_s": 4.0457
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 1.244,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 1.209,
+        "budget_s": 1.165,
+        "deterministic_time": 0.389,
+        "branches": 55,
+        "conflicts": 0,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.0274,
+       "hint_s": 0.0049,
+       "phases_s": [
+        1.209
+       ],
+       "total_s": 1.2444
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 7.782,
+    "p95_s": 7.938,
+    "max_s": 7.938,
+    "desv_s": 0.077,
+    "recuperacion_completa": 0,
+    "rec_recupera": 0,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "perturbacion": [
+     6493,
+     6493,
+     6493,
+     6403,
+     6493
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "Ds3|5": {
+   "variante": {
+    "time_budget_s": 6,
+    "cp_time_s": 4,
+    "hypothesis_cp_time_s": 1,
+    "n_orders": 4,
+    "fast_recovery_share": 0.3,
+    "fast_recovery": true,
+    "fast_hint": "base",
+    "fast_recovery_stop": true
+   },
+   "filas": [
+    {
+     "dias": 5,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 4.656,
+     "proponer_s": 4.654,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 268,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0005,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1454,
+      "pasivo_s": 0.1605,
+      "optimizar_s": 1.4474,
+      "verificar_s": 0.0485,
+      "variantes_s": 1.3876,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.1901
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0039,
+      "cota_s": 0.0024,
+      "portafolio_s": 0.209,
+      "semillas_s": 0.0391,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.1916,
+      "lns_y_cierre_s": 0.001,
+      "total_s": 1.4471
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.137,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.06,
+        "budget_s": 1.146,
+        "deterministic_time": 0.011,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0381,
+       "hint_s": 0.0088,
+       "phases_s": [
+        1.06
+       ],
+       "total_s": 1.1365
+      }
+     }
+    },
+    {
+     "dias": 5,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 5.494,
+     "proponer_s": 5.493,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 268,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0007,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2686,
+      "pasivo_s": 0.0837,
+      "optimizar_s": 1.3774,
+      "verificar_s": 0.0449,
+      "variantes_s": 1.4134,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.1889
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0038,
+      "cota_s": 0.0024,
+      "portafolio_s": 0.1971,
+      "semillas_s": 0.0322,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.1408,
+      "lns_y_cierre_s": 0.0007,
+      "total_s": 1.3771
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.087,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.033,
+        "budget_s": 1.165,
+        "deterministic_time": 0.011,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0272,
+       "hint_s": 0.0049,
+       "phases_s": [
+        1.033
+       ],
+       "total_s": 1.0871
+      }
+     }
+    },
+    {
+     "dias": 5,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 4.735,
+     "proponer_s": 4.734,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 268,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0009,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2263,
+      "pasivo_s": 0.1353,
+      "optimizar_s": 1.3241,
+      "verificar_s": 0.0318,
+      "variantes_s": 1.4084,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.1269
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0041,
+      "cota_s": 0.0024,
+      "portafolio_s": 0.1813,
+      "semillas_s": 0.0338,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.1015,
+      "lns_y_cierre_s": 0.0005,
+      "total_s": 1.3238
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.062,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.011,
+        "budget_s": 1.164,
+        "deterministic_time": 0.026,
+        "branches": 13,
+        "conflicts": 0,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0284,
+       "hint_s": 0.0053,
+       "phases_s": [
+        1.011
+       ],
+       "total_s": 1.0617
+      }
+     }
+    },
+    {
+     "dias": 5,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 7.727,
+     "proponer_s": 7.726,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 302,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0012,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2641,
+      "pasivo_s": 0.0923,
+      "optimizar_s": 5.5467,
+      "verificar_s": 0.0348,
+      "variantes_s": 0.0763,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 6.0156
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0044,
+      "cota_s": 0.0024,
+      "portafolio_s": 0.2095,
+      "semillas_s": 0.0483,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.1846,
+      "cp_sat_s": 4.0618,
+      "verificar_cp_sat_s": 0.035,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 5.5463
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 4.0,
+      "time_s": 4.06,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.998,
+        "budget_s": 1.946,
+        "deterministic_time": 0.408,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984,
+        "gap": 0.0555
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 1.914,
+        "budget_s": 1.874,
+        "deterministic_time": 0.308,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 302,
+        "bound": 61,
+        "gap": 0.798
+       }
+      ],
+      "timings": {
+       "build_s": 0.0459,
+       "hint_s": 0.058,
+       "phases_s": [
+        1.998,
+        1.914
+       ],
+       "total_s": 4.0594
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 1.182,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 1.124,
+        "budget_s": 1.142,
+        "deterministic_time": 0.001,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.0476,
+       "hint_s": 0.0066,
+       "phases_s": [
+        1.124
+       ],
+       "total_s": 1.1824
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    },
+    {
+     "dias": 5,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 4.676,
+     "proponer_s": 4.674,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 268,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0004,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2332,
+      "pasivo_s": 0.0974,
+      "optimizar_s": 1.3213,
+      "verificar_s": 0.0329,
+      "variantes_s": 1.3358,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.0212
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.004,
+      "cota_s": 0.0023,
+      "portafolio_s": 0.2148,
+      "semillas_s": 0.0345,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.0647,
+      "lns_y_cierre_s": 0.0006,
+      "total_s": 1.321
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.023,
+      "limit_s": 1.2,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 0.972,
+        "budget_s": 1.165,
+        "deterministic_time": 0.011,
+        "branches": 631,
+        "conflicts": 1,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0273,
+       "hint_s": 0.0048,
+       "phases_s": [
+        0.972
+       ],
+       "total_s": 1.0229
+      }
+     }
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 4.735,
+    "p95_s": 7.727,
+    "max_s": 7.727,
+    "desv_s": 1.177,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     168,
+     168,
+     168,
+     168,
+     168
+    ],
+    "perturbacion": [
+     268,
+     268,
+     268,
+     302,
+     268
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "Ds3b|20": {
+   "variante": {
+    "time_budget_s": 10,
+    "cp_time_s": 8,
+    "hypothesis_cp_time_s": 1,
+    "n_orders": 4,
+    "fast_recovery_share": 0.25,
+    "fast_recovery": true,
+    "fast_hint": "base",
+    "fast_recovery_stop": true
+   },
+   "filas": [
+    {
+     "dias": 20,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 12.116,
+     "proponer_s": 12.116,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9464,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6712,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.04881656804733728,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9464,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0004,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2071,
+      "pasivo_s": 0.0874,
+      "optimizar_s": 9.8114,
+      "verificar_s": 0.0294,
+      "variantes_s": 0.0065,
+      "hipotesis_s": 0.2623,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.4046
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0037,
+      "cota_s": 0.0024,
+      "portafolio_s": 0.1802,
+      "semillas_s": 0.0331,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 2.0754,
+      "cp_sat_s": 7.4874,
+      "verificar_cp_sat_s": 0.0287,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 9.811
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 7.41,
+      "time_s": 7.48,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 3.717,
+        "budget_s": 3.658,
+        "deterministic_time": 1.178,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 9002,
+        "gap": 0.0488
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.632,
+        "budget_s": 3.584,
+        "deterministic_time": 0.92,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6712,
+        "bound": 735,
+        "gap": 0.8905
+       }
+      ],
+      "timings": {
+       "build_s": 0.0438,
+       "hint_s": 0.0456,
+       "phases_s": [
+        3.717,
+        3.632
+       ],
+       "total_s": 7.4837
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 2.073,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 2.033,
+        "budget_s": 1.961,
+        "deterministic_time": 1.181,
+        "branches": 232,
+        "conflicts": 1,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.0318,
+       "hint_s": 0.0049,
+       "phases_s": [
+        2.033
+       ],
+       "total_s": 2.0733
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    },
+    {
+     "dias": 20,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 11.922,
+     "proponer_s": 11.921,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9488,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6904,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05311973018549747,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9488,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0006,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1995,
+      "pasivo_s": 0.1031,
+      "optimizar_s": 9.7963,
+      "verificar_s": 0.0285,
+      "variantes_s": 0.006,
+      "hipotesis_s": 0.2175,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.3517
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0041,
+      "cota_s": 0.0026,
+      "portafolio_s": 0.1834,
+      "semillas_s": 0.0392,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 2.0631,
+      "cp_sat_s": 7.4664,
+      "verificar_cp_sat_s": 0.0369,
+      "lns_y_cierre_s": 0.0001,
+      "total_s": 9.7958
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 7.404,
+      "time_s": 7.46,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 3.714,
+        "budget_s": 3.657,
+        "deterministic_time": 1.087,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9488,
+        "bound": 8984,
+        "gap": 0.0531
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.623,
+        "budget_s": 3.583,
+        "deterministic_time": 0.718,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6904,
+        "bound": 746,
+        "gap": 0.8919
+       }
+      ],
+      "timings": {
+       "build_s": 0.0407,
+       "hint_s": 0.0469,
+       "phases_s": [
+        3.714,
+        3.623
+       ],
+       "total_s": 7.4638
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 2.061,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 2.021,
+        "budget_s": 1.961,
+        "deterministic_time": 0.77,
+        "branches": 99,
+        "conflicts": 0,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.031,
+       "hint_s": 0.0056,
+       "phases_s": [
+        2.021
+       ],
+       "total_s": 2.061
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    },
+    {
+     "dias": 20,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 12.003,
+     "proponer_s": 12.002,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9464,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6451,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.04945054945054945,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9464,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0005,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1445,
+      "pasivo_s": 0.0896,
+      "optimizar_s": 9.8972,
+      "verificar_s": 0.0329,
+      "variantes_s": 0.0081,
+      "hipotesis_s": 0.2564,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.4293
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0039,
+      "cota_s": 0.0024,
+      "portafolio_s": 0.1788,
+      "semillas_s": 0.0348,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 2.0818,
+      "cp_sat_s": 7.5492,
+      "verificar_cp_sat_s": 0.0458,
+      "lns_y_cierre_s": 0.0001,
+      "total_s": 9.8968
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 7.464,
+      "time_s": 7.55,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 3.727,
+        "budget_s": 3.691,
+        "deterministic_time": 1.188,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 8996,
+        "gap": 0.0495
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.694,
+        "budget_s": 3.638,
+        "deterministic_time": 0.897,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6451,
+        "bound": 738,
+        "gap": 0.8856
+       }
+      ],
+      "timings": {
+       "build_s": 0.0293,
+       "hint_s": 0.0501,
+       "phases_s": [
+        3.727,
+        3.694
+       ],
+       "total_s": 7.5467
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 2.08,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 2.045,
+        "budget_s": 1.965,
+        "deterministic_time": 1.073,
+        "branches": 177,
+        "conflicts": 0,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.0273,
+       "hint_s": 0.005,
+       "phases_s": [
+        2.045
+       ],
+       "total_s": 2.0804
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    },
+    {
+     "dias": 20,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 12.459,
+     "proponer_s": 12.458,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9464,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6451,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.0507185122569738,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9464,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0007,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2085,
+      "pasivo_s": 0.1295,
+      "optimizar_s": 9.7759,
+      "verificar_s": 0.0399,
+      "variantes_s": 0.0071,
+      "hipotesis_s": 0.2983,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.46
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0062,
+      "cota_s": 0.0026,
+      "portafolio_s": 0.2382,
+      "semillas_s": 0.0484,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 2.0635,
+      "cp_sat_s": 7.388,
+      "verificar_cp_sat_s": 0.0286,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 9.7756
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 7.302,
+      "time_s": 7.39,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 3.651,
+        "budget_s": 3.604,
+        "deterministic_time": 1.022,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9464,
+        "bound": 8984,
+        "gap": 0.0507
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.605,
+        "budget_s": 3.542,
+        "deterministic_time": 0.757,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6451,
+        "bound": 735,
+        "gap": 0.8861
+       }
+      ],
+      "timings": {
+       "build_s": 0.0373,
+       "hint_s": 0.0534,
+       "phases_s": [
+        3.651,
+        3.605
+       ],
+       "total_s": 7.3852
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 2.061,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 2.011,
+        "budget_s": 1.951,
+        "deterministic_time": 0.876,
+        "branches": 116,
+        "conflicts": 0,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.039,
+       "hint_s": 0.0065,
+       "phases_s": [
+        2.011
+       ],
+       "total_s": 2.061
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    },
+    {
+     "dias": 20,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 13.002,
+     "proponer_s": 13.001,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9512,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 6492,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.05550883095037847,
+     "recuperacion_completa": false,
+     "recomendada": "A1",
+     "rec_h": 9512,
+     "rec_costo": 0,
+     "rec_recupera": false,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0009,
+      "logistica_s": 0.0,
+      "preparar_s": 0.3151,
+      "pasivo_s": 0.1468,
+      "optimizar_s": 9.6326,
+      "verificar_s": 0.0328,
+      "variantes_s": 0.0085,
+      "hipotesis_s": 0.2853,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.4221
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0073,
+      "cota_s": 0.0047,
+      "portafolio_s": 0.3304,
+      "semillas_s": 0.0636,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 2.0549,
+      "cp_sat_s": 7.1349,
+      "verificar_cp_sat_s": 0.0362,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 9.6321
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 7.076,
+      "time_s": 7.13,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 3.553,
+        "budget_s": 3.483,
+        "deterministic_time": 0.868,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9512,
+        "bound": 8984,
+        "gap": 0.0555
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.431,
+        "budget_s": 3.392,
+        "deterministic_time": 0.953,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 6492,
+        "bound": 721,
+        "gap": 0.8889
+       }
+      ],
+      "timings": {
+       "build_s": 0.0469,
+       "hint_s": 0.0586,
+       "phases_s": [
+        3.553,
+        3.431
+       ],
+       "total_s": 7.1317
+      }
+     },
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "UNKNOWN",
+      "objetivo_h": 9344,
+      "makespan": null,
+      "time_s": 2.052,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "UNKNOWN",
+        "time_s": 1.98,
+        "budget_s": 1.929,
+        "deterministic_time": 0.297,
+        "branches": 366,
+        "conflicts": 1,
+        "hint_completed": false
+       }
+      ],
+      "timings": {
+       "build_s": 0.0566,
+       "hint_s": 0.0085,
+       "phases_s": [
+        1.98
+       ],
+       "total_s": 2.0521
+      },
+      "conclusion": "sin_resultado_en_el_tiempo"
+     }
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 12.116,
+    "p95_s": 13.002,
+    "max_s": 13.002,
+    "desv_s": 0.396,
+    "recuperacion_completa": 0,
+    "rec_recupera": 0,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     48,
+     24,
+     48,
+     48,
+     0
+    ],
+    "perturbacion": [
+     6712,
+     6904,
+     6451,
+     6451,
+     6492
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "Ds3b|5": {
+   "variante": {
+    "time_budget_s": 10,
+    "cp_time_s": 8,
+    "hypothesis_cp_time_s": 1,
+    "n_orders": 4,
+    "fast_recovery_share": 0.25,
+    "fast_recovery": true,
+    "fast_hint": "base",
+    "fast_recovery_stop": true
+   },
+   "filas": [
+    {
+     "dias": 5,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 4.62,
+     "proponer_s": 4.619,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 268,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0005,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1697,
+      "pasivo_s": 0.2159,
+      "optimizar_s": 1.3596,
+      "verificar_s": 0.0436,
+      "variantes_s": 1.4199,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.2094
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0082,
+      "cota_s": 0.0057,
+      "portafolio_s": 0.2665,
+      "semillas_s": 0.0323,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.0459,
+      "lns_y_cierre_s": 0.0007,
+      "total_s": 1.3593
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.0,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 0.95,
+        "budget_s": 1.966,
+        "deterministic_time": 0.009,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8960,
+        "gap": 0.0411
+       }
+      ],
+      "timings": {
+       "build_s": 0.0258,
+       "hint_s": 0.0052,
+       "phases_s": [
+        0.95
+       ],
+       "total_s": 0.9999
+      }
+     }
+    },
+    {
+     "dias": 5,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 4.673,
+     "proponer_s": 4.672,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 268,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0004,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1504,
+      "pasivo_s": 0.0879,
+      "optimizar_s": 1.4689,
+      "verificar_s": 0.0319,
+      "variantes_s": 1.4093,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.149
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0036,
+      "cota_s": 0.0022,
+      "portafolio_s": 0.1601,
+      "semillas_s": 0.0377,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.2643,
+      "lns_y_cierre_s": 0.0006,
+      "total_s": 1.4686
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.222,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.172,
+        "budget_s": 1.965,
+        "deterministic_time": 0.096,
+        "branches": 630,
+        "conflicts": 1,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0272,
+       "hint_s": 0.0049,
+       "phases_s": [
+        1.172
+       ],
+       "total_s": 1.2223
+      }
+     }
+    },
+    {
+     "dias": 5,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 4.748,
+     "proponer_s": 4.747,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 268,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0004,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1469,
+      "pasivo_s": 0.0901,
+      "optimizar_s": 1.4621,
+      "verificar_s": 0.1235,
+      "variantes_s": 1.4011,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.2243
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0046,
+      "cota_s": 0.0039,
+      "portafolio_s": 0.1955,
+      "semillas_s": 0.0336,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.2235,
+      "lns_y_cierre_s": 0.0007,
+      "total_s": 1.4618
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.176,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.11,
+        "budget_s": 1.951,
+        "deterministic_time": 0.133,
+        "branches": 162,
+        "conflicts": 0,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0401,
+       "hint_s": 0.0059,
+       "phases_s": [
+        1.11
+       ],
+       "total_s": 1.1756
+      }
+     }
+    },
+    {
+     "dias": 5,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 5.077,
+     "proponer_s": 5.076,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 268,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0005,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1621,
+      "pasivo_s": 0.1071,
+      "optimizar_s": 1.6915,
+      "verificar_s": 0.0349,
+      "variantes_s": 1.3829,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.3792
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0051,
+      "cota_s": 0.0025,
+      "portafolio_s": 0.1944,
+      "semillas_s": 0.0371,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.4514,
+      "lns_y_cierre_s": 0.0007,
+      "total_s": 1.6912
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.338,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.282,
+        "budget_s": 1.959,
+        "deterministic_time": 0.164,
+        "branches": 523,
+        "conflicts": 1,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0319,
+       "hint_s": 0.006,
+       "phases_s": [
+        1.282
+       ],
+       "total_s": 1.3384
+      }
+     }
+    },
+    {
+     "dias": 5,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 4.806,
+     "proponer_s": 4.805,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 268,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0005,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1619,
+      "pasivo_s": 0.0924,
+      "optimizar_s": 1.4637,
+      "verificar_s": 0.036,
+      "variantes_s": 1.3359,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.0906
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0048,
+      "cota_s": 0.0024,
+      "portafolio_s": 0.2663,
+      "semillas_s": 0.0355,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.1538,
+      "lns_y_cierre_s": 0.0006,
+      "total_s": 1.4634
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.108,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.043,
+        "budget_s": 1.96,
+        "deterministic_time": 0.132,
+        "branches": 631,
+        "conflicts": 1,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0322,
+       "hint_s": 0.0051,
+       "phases_s": [
+        1.043
+       ],
+       "total_s": 1.1076
+      }
+     }
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 4.748,
+    "p95_s": 5.077,
+    "max_s": 5.077,
+    "desv_s": 0.159,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     168,
+     168,
+     168,
+     168,
+     168
+    ],
+    "perturbacion": [
+     268,
+     268,
+     268,
+     268,
+     268
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "Ds3b|6": {
+   "variante": {
+    "time_budget_s": 10,
+    "cp_time_s": 8,
+    "hypothesis_cp_time_s": 1,
+    "n_orders": 4,
+    "fast_recovery_share": 0.25,
+    "fast_recovery": true,
+    "fast_hint": "base",
+    "fast_recovery_stop": true
+   },
+   "filas": [
+    {
+     "dias": 6,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 5.935,
+     "proponer_s": 5.928,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 332,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.001,
+      "logistica_s": 0.0,
+      "preparar_s": 0.332,
+      "pasivo_s": 0.1457,
+      "optimizar_s": 1.8063,
+      "verificar_s": 0.0532,
+      "variantes_s": 1.4926,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.8311
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0061,
+      "cota_s": 0.0041,
+      "portafolio_s": 0.2808,
+      "semillas_s": 0.0533,
+      "verificar_heuristica_s": 0.0001,
+      "recuperacion_rapida_s": 1.4605,
+      "lns_y_cierre_s": 0.001,
+      "total_s": 1.8059
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.397,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.31,
+        "budget_s": 1.939,
+        "deterministic_time": 0.202,
+        "branches": 308,
+        "conflicts": 1,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.047,
+       "hint_s": 0.0096,
+       "phases_s": [
+        1.31
+       ],
+       "total_s": 1.3973
+      }
+     }
+    },
+    {
+     "dias": 6,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 5.555,
+     "proponer_s": 5.554,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 332,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0007,
+      "logistica_s": 0.0,
+      "preparar_s": 0.3383,
+      "pasivo_s": 0.1423,
+      "optimizar_s": 1.7424,
+      "verificar_s": 0.0312,
+      "variantes_s": 1.3394,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0003,
+      "comunicar_s": 0.0002,
+      "total_s": 3.5948
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0064,
+      "cota_s": 0.0037,
+      "portafolio_s": 0.2631,
+      "semillas_s": 0.0557,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.412,
+      "lns_y_cierre_s": 0.001,
+      "total_s": 1.742
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.364,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.293,
+        "budget_s": 1.947,
+        "deterministic_time": 0.028,
+        "branches": 1057,
+        "conflicts": 4,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.042,
+       "hint_s": 0.0066,
+       "phases_s": [
+        1.293
+       ],
+       "total_s": 1.3638
+      }
+     }
+    },
+    {
+     "dias": 6,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 5.493,
+     "proponer_s": 5.491,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 332,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0007,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1564,
+      "pasivo_s": 0.0851,
+      "optimizar_s": 1.6531,
+      "verificar_s": 0.047,
+      "variantes_s": 1.4813,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0002,
+      "comunicar_s": 0.0001,
+      "total_s": 3.424
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0032,
+      "cota_s": 0.002,
+      "portafolio_s": 0.1593,
+      "semillas_s": 0.0368,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.4503,
+      "lns_y_cierre_s": 0.001,
+      "total_s": 1.6528
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.392,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.336,
+        "budget_s": 1.968,
+        "deterministic_time": 0.033,
+        "branches": 176,
+        "conflicts": 0,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0252,
+       "hint_s": 0.0048,
+       "phases_s": [
+        1.336
+       ],
+       "total_s": 1.3923
+      }
+     }
+    },
+    {
+     "dias": 6,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 5.624,
+     "proponer_s": 5.622,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 332,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0008,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1614,
+      "pasivo_s": 0.1103,
+      "optimizar_s": 1.8018,
+      "verificar_s": 0.0261,
+      "variantes_s": 1.4746,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.5751
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0037,
+      "cota_s": 0.0025,
+      "portafolio_s": 0.2127,
+      "semillas_s": 0.0487,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.5332,
+      "lns_y_cierre_s": 0.0006,
+      "total_s": 1.8015
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.499,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.425,
+        "budget_s": 1.942,
+        "deterministic_time": 0.027,
+        "branches": 1057,
+        "conflicts": 4,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0453,
+       "hint_s": 0.0082,
+       "phases_s": [
+        1.425
+       ],
+       "total_s": 1.499
+      }
+     }
+    },
+    {
+     "dias": 6,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 5.886,
+     "proponer_s": 5.885,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9512,
+     "impacto_pasivo_h": 168,
+     "a1_h": 9344,
+     "a1_metodo": "CP-SAT:recuperacion_rapida",
+     "a1_costo": 0,
+     "a1_perturbacion": 282,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.038527397260273974,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9344,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0008,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2692,
+      "pasivo_s": 0.1622,
+      "optimizar_s": 1.7429,
+      "verificar_s": 0.0532,
+      "variantes_s": 1.6298,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 3.8584
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0086,
+      "cota_s": 0.0044,
+      "portafolio_s": 0.2308,
+      "semillas_s": 0.0324,
+      "verificar_heuristica_s": 0.0,
+      "recuperacion_rapida_s": 1.4655,
+      "lns_y_cierre_s": 0.0008,
+      "total_s": 1.7426
+     },
+     "cp_sat": null,
+     "recuperacion_rapida": {
+      "tool": "recuperacion_rapida",
+      "status": "FEASIBLE",
+      "objetivo_h": 9344,
+      "makespan": 9344,
+      "time_s": 1.406,
+      "limit_s": 2.0,
+      "pista": "base",
+      "actividades_con_pista": 384,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 1.344,
+        "budget_s": 1.963,
+        "deterministic_time": 0.113,
+        "branches": 407,
+        "conflicts": 1,
+        "hint_completed": false,
+        "value": 9344,
+        "bound": 8984,
+        "gap": 0.0385
+       }
+      ],
+      "timings": {
+       "build_s": 0.0297,
+       "hint_s": 0.005,
+       "phases_s": [
+        1.344
+       ],
+       "total_s": 1.4059
+      }
+     }
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 5.624,
+    "p95_s": 5.935,
+    "max_s": 5.935,
+    "desv_s": 0.179,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     168,
+     168,
+     168,
+     168,
+     168
+    ],
+    "perturbacion": [
+     332,
+     332,
+     332,
+     332,
+     282
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  },
+  "Ds3b|10": {
+   "variante": {
+    "time_budget_s": 10,
+    "cp_time_s": 8,
+    "hypothesis_cp_time_s": 1,
+    "n_orders": 4,
+    "fast_recovery_share": 0.25,
+    "fast_recovery": true,
+    "fast_hint": "base",
+    "fast_recovery_stop": true
+   },
+   "filas": [
+    {
+     "dias": 10,
+     "rep": 0,
+     "estado": "propuesta",
+     "total_s": 12.12,
+     "proponer_s": 12.118,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 950,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03162650602409638,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0005,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1485,
+      "pasivo_s": 0.081,
+      "optimizar_s": 8.329,
+      "verificar_s": 0.1273,
+      "variantes_s": 1.3866,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.0731
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0038,
+      "cota_s": 0.0021,
+      "portafolio_s": 0.1609,
+      "semillas_s": 0.0313,
+      "verificar_heuristica_s": 0.0,
+      "cp_sat_s": 8.0813,
+      "verificar_cp_sat_s": 0.0492,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 8.3286
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 8.0,
+      "time_s": 8.08,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 4.013,
+        "budget_s": 3.967,
+        "deterministic_time": 1.233,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 9002,
+        "gap": 0.0316
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.955,
+        "budget_s": 3.899,
+        "deterministic_time": 1.132,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 950,
+        "bound": 288,
+        "gap": 0.6968
+       }
+      ],
+      "timings": {
+       "build_s": 0.0244,
+       "hint_s": 0.0393,
+       "phases_s": [
+        4.013,
+        3.955
+       ],
+       "total_s": 8.0776
+      }
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 1,
+     "estado": "propuesta",
+     "total_s": 12.042,
+     "proponer_s": 12.041,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 955,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.032271944922547334,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0007,
+      "logistica_s": 0.0,
+      "preparar_s": 0.232,
+      "pasivo_s": 0.1353,
+      "optimizar_s": 8.4778,
+      "verificar_s": 0.0522,
+      "variantes_s": 1.1765,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.0748
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0071,
+      "cota_s": 0.0041,
+      "portafolio_s": 0.2645,
+      "semillas_s": 0.0601,
+      "verificar_heuristica_s": 0.0,
+      "cp_sat_s": 8.0914,
+      "verificar_cp_sat_s": 0.05,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 8.4773
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 8.0,
+      "time_s": 8.09,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 3.942,
+        "budget_s": 3.889,
+        "deterministic_time": 0.994,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 8996,
+        "gap": 0.0323
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.888,
+        "budget_s": 3.824,
+        "deterministic_time": 1.072,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 955,
+        "bound": 291,
+        "gap": 0.6953
+       }
+      ],
+      "timings": {
+       "build_s": 0.169,
+       "hint_s": 0.048,
+       "phases_s": [
+        3.942,
+        3.888
+       ],
+       "total_s": 8.085
+      }
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 2,
+     "estado": "propuesta",
+     "total_s": 11.649,
+     "proponer_s": 11.648,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 1006,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03356282271944923,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0005,
+      "logistica_s": 0.0,
+      "preparar_s": 0.1281,
+      "pasivo_s": 0.0932,
+      "optimizar_s": 8.5613,
+      "verificar_s": 0.0838,
+      "variantes_s": 1.1995,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.0665
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0869,
+      "cota_s": 0.0024,
+      "portafolio_s": 0.2221,
+      "semillas_s": 0.0496,
+      "verificar_heuristica_s": 0.0,
+      "cp_sat_s": 8.1185,
+      "verificar_cp_sat_s": 0.0812,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 8.5607
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 8.0,
+      "time_s": 8.11,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 4.01,
+        "budget_s": 3.956,
+        "deterministic_time": 1.018,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 8984,
+        "gap": 0.0336
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.962,
+        "budget_s": 3.879,
+        "deterministic_time": 1.045,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 1006,
+        "bound": 291,
+        "gap": 0.7107
+       }
+      ],
+      "timings": {
+       "build_s": 0.0369,
+       "hint_s": 0.0459,
+       "phases_s": [
+        4.01,
+        3.962
+       ],
+       "total_s": 8.113
+      }
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 3,
+     "estado": "propuesta",
+     "total_s": 11.58,
+     "proponer_s": 11.579,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 960,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03356282271944923,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0007,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2406,
+      "pasivo_s": 0.1942,
+      "optimizar_s": 8.3605,
+      "verificar_s": 0.0464,
+      "variantes_s": 1.2104,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.0532
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0051,
+      "cota_s": 0.0027,
+      "portafolio_s": 0.198,
+      "semillas_s": 0.037,
+      "verificar_heuristica_s": 0.0,
+      "cp_sat_s": 8.0794,
+      "verificar_cp_sat_s": 0.0377,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 8.3601
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 8.0,
+      "time_s": 8.08,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 4.025,
+        "budget_s": 3.963,
+        "deterministic_time": 1.141,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 8984,
+        "gap": 0.0336
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.937,
+        "budget_s": 3.877,
+        "deterministic_time": 1.172,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 960,
+        "bound": 295,
+        "gap": 0.6927
+       }
+      ],
+      "timings": {
+       "build_s": 0.0301,
+       "hint_s": 0.0409,
+       "phases_s": [
+        4.025,
+        3.937
+       ],
+       "total_s": 8.0767
+      }
+     },
+     "recuperacion_rapida": null
+    },
+    {
+     "dias": 10,
+     "rep": 4,
+     "estado": "propuesta",
+     "total_s": 11.666,
+     "proponer_s": 11.665,
+     "descartadas": [],
+     "original_h": 9344,
+     "pasivo_h": 9344,
+     "impacto_pasivo_h": 0,
+     "a1_h": 9296,
+     "a1_metodo": "CP-SAT",
+     "a1_costo": 0,
+     "a1_perturbacion": 958,
+     "a1_verificada": true,
+     "a1_aprobable": true,
+     "a1_ofrecida": true,
+     "a1_estado": "FEASIBLE",
+     "a1_brecha": 0.03356282271944923,
+     "recuperacion_completa": true,
+     "recomendada": "A1",
+     "rec_h": 9296,
+     "rec_costo": 0,
+     "rec_recupera": true,
+     "ofrecidas": [
+      "A1",
+      "A0"
+     ],
+     "violaciones": 0,
+     "etapas_orquestador": {
+      "interpretar_s": 0.0005,
+      "logistica_s": 0.0,
+      "preparar_s": 0.2956,
+      "pasivo_s": 0.1184,
+      "optimizar_s": 8.4147,
+      "verificar_s": 0.058,
+      "variantes_s": 1.1934,
+      "hipotesis_s": 0.0,
+      "pareto_s": 0.0001,
+      "comunicar_s": 0.0001,
+      "total_s": 10.0809
+     },
+     "etapas_a1": {
+      "tool": "etapas",
+      "compilar_s": 0.0046,
+      "cota_s": 0.0026,
+      "portafolio_s": 0.214,
+      "semillas_s": 0.043,
+      "verificar_heuristica_s": 0.0,
+      "cp_sat_s": 8.1035,
+      "verificar_cp_sat_s": 0.0465,
+      "lns_y_cierre_s": 0.0,
+      "total_s": 8.4142
+     },
+     "cp_sat": {
+      "status": "FEASIBLE",
+      "limit_s": 8.0,
+      "time_s": 8.1,
+      "phases": [
+       {
+        "objective": "makespan",
+        "status": "FEASIBLE",
+        "time_s": 4.02,
+        "budget_s": 3.961,
+        "deterministic_time": 1.114,
+        "branches": 0,
+        "conflicts": 0,
+        "hint_completed": true,
+        "value": 9296,
+        "bound": 8984,
+        "gap": 0.0336
+       },
+       {
+        "objective": "disruption",
+        "status": "FEASIBLE",
+        "time_s": 3.957,
+        "budget_s": 3.87,
+        "deterministic_time": 0.94,
+        "branches": 0,
+        "conflicts": 0,
+        "value": 958,
+        "bound": 293,
+        "gap": 0.6942
+       }
+      ],
+      "timings": {
+       "build_s": 0.0329,
+       "hint_s": 0.0418,
+       "phases_s": [
+        4.02,
+        3.957
+       ],
+       "total_s": 8.101
+      }
+     },
+     "recuperacion_rapida": null
+    }
+   ],
+   "resumen": {
+    "n": 5,
+    "p50_s": 11.666,
+    "p95_s": 12.12,
+    "max_s": 12.12,
+    "desv_s": 0.223,
+    "recuperacion_completa": 5,
+    "rec_recupera": 5,
+    "verificadas": 5,
+    "costo_max": 0,
+    "horas_recuperadas": [
+     48,
+     48,
+     48,
+     48,
+     48
+    ],
+    "perturbacion": [
+     950,
+     955,
+     1006,
+     960,
+     958
+    ],
+    "violaciones": 0,
+    "vetos": 0
+   }
+  }
+ }
+}

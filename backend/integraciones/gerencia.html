@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050607">
+<title>ConstructIQ · Gerencia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --fondo: #050607;
+    --panel: #0c0f11;
+    --tarjeta: #101417;
+    --borde: #1c2226;
+    --texto: #eef1f3;
+    --tenue: #8b959c;
+    --naranja: #FF6B1A;
+    --cian: #43C6DB;
+    --verde: #4CC38A;
+    --ambar: #E9C46A;
+    --rojo: #FF5A4E;
+    --gris: #5b656c;
+    --radio: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--fondo); color: var(--texto);
+    font-family: "Mona Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 16px; line-height: 1.4; -webkit-font-smoothing: antialiased;
+  }
+  .pagina { max-width: 1280px; margin: 0 auto; padding: 0 28px 36px; }
+  .dato { color: var(--cian); font-weight: 600; }
+  .tenue { color: var(--tenue); }
+
+  /* ---------- encabezado ---------- */
+  header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 18px 0; border-bottom: 1px solid var(--borde); margin-bottom: 22px;
+  }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center;
+    background: var(--naranja); color: var(--fondo); font-weight: 800; font-size: 16px; letter-spacing: -0.02em;
+  }
+  .titulo { flex: 1; min-width: 0; }
+  .titulo b { display: block; font-size: 20px; font-weight: 700; }
+  .titulo > span { color: var(--tenue); font-size: 14px; }
+  .reloj { text-align: right; font-size: 14px; color: var(--tenue); }
+  .reloj b { display: block; color: var(--texto); font-size: 16px; font-weight: 600; }
+  .vivo::before {
+    content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--cian); margin-right: 6px; vertical-align: 1px;
+  }
+  .vivo.caido::before { background: var(--rojo); }
+  .aviso-red { display: none; color: var(--rojo); font-size: 14px; }
+  .aviso-red.si { display: block; }
+
+  /* ---------- bloques ---------- */
+  .bloque {
+    background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio);
+    padding: 20px 24px; margin-bottom: 16px; transition: box-shadow .6s ease;
+  }
+  .bloque.cambio { box-shadow: 0 0 0 2px var(--naranja); }
+  .bloque > h2 {
+    display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; font-size: 17px; font-weight: 700;
+  }
+  .bloque > h2 .n { color: var(--naranja); font-variant-numeric: tabular-nums; }
+  .sub { margin: 0 0 14px; color: var(--tenue); font-size: 14px; }
+  .vacio { color: var(--tenue); font-size: 15px; margin: 4px 0 0; }
+  .luz { width: 12px; height: 12px; border-radius: 50%; background: var(--gris); flex: none; display: inline-block; }
+  .luz[data-semaforo="verde"] { background: var(--verde); }
+  .luz[data-semaforo="ambar"] { background: var(--ambar); }
+  .luz[data-semaforo="rojo"]  { background: var(--rojo); }
+
+  /* 1. estado */
+  .estado { display: flex; align-items: center; gap: 28px; border-left: 8px solid var(--gris); padding: 22px 28px; }
+  .estado[data-semaforo="verde"] { border-left-color: var(--verde); }
+  .estado[data-semaforo="ambar"] { border-left-color: var(--ambar); }
+  .estado[data-semaforo="rojo"]  { border-left-color: var(--rojo); }
+  .estado .rotulo { color: var(--tenue); font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .titular { font-size: 60px; font-weight: 780; letter-spacing: -0.025em; line-height: 1.02; margin: 4px 0 6px; }
+  .estado[data-semaforo="verde"] .titular { color: var(--verde); }
+  .estado[data-semaforo="ambar"] .titular { color: var(--ambar); }
+  .estado[data-semaforo="rojo"]  .titular { color: var(--rojo); }
+  .fechas { font-size: 17px; color: var(--tenue); }
+  .fechas b { color: var(--texto); font-weight: 650; }
+  .pendiente {
+    margin-left: auto; max-width: 340px; background: var(--panel); border: 1px solid var(--borde);
+    border-radius: 12px; padding: 12px 14px; font-size: 15px; display: none;
+  }
+  .pendiente.si { display: block; }
+  .pendiente b { color: var(--ambar); }
+
+  /* 2. visor */
+  .visor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 0.9fr); gap: 28px; align-items: center; }
+  .torre svg { width: 100%; height: auto; max-height: 560px; display: block; }
+  .torre .cara { stroke-width: 1.3; transition: fill .5s ease, stroke .5s ease; }
+  .torre .borde { fill: none; stroke-width: 1.3; }
+  .torre text { font-family: inherit; font-size: 12px; fill: var(--tenue); font-variant-numeric: tabular-nums; }
+  .torre text.fuerte { font-weight: 700; }
+  .torre .riesgo { fill: none; stroke: var(--naranja); stroke-width: 2; stroke-dasharray: 5 4; }
+  .torre .nuevo { animation: destello 1.4s ease 3; }
+  @keyframes destello { 50% { opacity: .25; } }
+  .avance .total { font-size: 52px; font-weight: 780; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .avance .total small { font-size: 22px; color: var(--tenue); font-weight: 600; }
+  .avance .tipo { color: var(--cian); font-weight: 650; font-size: 15px; margin: 6px 0 12px; }
+  .barra-avance { height: 14px; border-radius: 7px; background: var(--panel); border: 1px solid var(--borde); overflow: hidden; }
+  .barra-avance i { display: block; height: 100%; background: var(--cian); border-radius: 7px; transition: width .6s ease; }
+  .avance .pie { color: var(--tenue); font-size: 14px; margin-top: 8px; }
+  .leyenda { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 22px; font-size: 14px; color: var(--tenue); }
+  .leyenda i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 8px; vertical-align: -2px; border: 1.5px solid; }
+  .resaltes { margin-top: 18px; font-size: 15px; }
+  .resaltes div { padding: 6px 0; border-top: 1px solid var(--borde); }
+  .resaltes b { color: var(--naranja); }
+
+  /* 3 y 4. listas */
+  .lista { list-style: none; margin: 0; padding: 0; }
+  .lista > li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--borde); }
+  .lista > li:first-child { border-top: 0; padding-top: 4px; }
+  .lista .luz { margin-top: 5px; }
+  .lista .txt { font-size: 16px; }
+  .lista .meta { color: var(--tenue); font-size: 13px; margin-top: 2px; }
+  .lista .lado { text-align: right; font-size: 14px; color: var(--tenue); white-space: nowrap; }
+  .lista .lado b { display: block; font-size: 20px; color: var(--texto); font-variant-numeric: tabular-nums; }
+  .lista .lado b.mal { color: var(--rojo); }
+  .lista .lado b.ojo { color: var(--ambar); }
+  .lista .lado b.bien { color: var(--verde); }
+  .causas { margin: 6px 0 0; padding-left: 18px; color: var(--tenue); font-size: 14px; }
+
+  /* 5. acciones */
+  .acciones { display: grid; gap: 12px; }
+  .accion { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; }
+  .accion.pendiente_de_decision { border-color: var(--ambar); }
+  .accion .cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .accion .cab b { font-size: 16px; }
+  .chip { font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; border: 1px solid; }
+  .chip.pendiente_de_decision { color: var(--ambar); border-color: var(--ambar); }
+  .chip.sugerida { color: var(--cian); border-color: var(--cian); }
+  .chip.aprobada { color: var(--verde); border-color: var(--verde); }
+  .chip.tipo { color: var(--tenue); border-color: var(--borde); }
+  .accion .det { color: var(--tenue); font-size: 14px; margin: 6px 0 10px; }
+  .accion .datos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-size: 15px; }
+  .accion .datos span { display: block; color: var(--tenue); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; font-weight: 600; }
+  .opciones { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+  .opciones th { text-align: left; color: var(--tenue); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--borde); }
+  .opciones td { padding: 6px 8px; border-bottom: 1px solid var(--borde); font-variant-numeric: tabular-nums; }
+  .opciones tr.rec td { color: var(--texto); font-weight: 650; }
+  .opciones tr.rec td:first-child::after { content: " · recomendada"; color: var(--cian); font-weight: 600; }
+
+  /* 6. presupuesto */
+  .cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .cifra { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 14px; }
+  .cifra .r { font-size: 12px; color: var(--tenue); text-transform: uppercase; letter-spacing: .03em; font-weight: 600; }
+  .cifra .v { font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .cifra .v.sin { color: var(--tenue); font-weight: 600; }
+  .cifra .v .de { color: var(--tenue); font-weight: 600; }
+  .cifra .v .a { color: var(--naranja); }
+  .cifra .v .ok { color: var(--cian); }
+  .cifra .n { font-size: 13px; color: var(--tenue); margin-top: 2px; }
+  .cifra[data-semaforo="ambar"] .v { color: var(--ambar); }
+  .cifra[data-semaforo="rojo"] .v { color: var(--rojo); }
+  .cifra[data-semaforo="verde"] .v { color: var(--verde); }
+  .notas { margin: 12px 0 0; padding-left: 18px; color: var(--tenue); font-size: 13px; }
+  .comparar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 4px 0 12px; }
+  .nota { font-size: 13px; color: var(--tenue); margin: 0; }
+
+  @media (max-width: 1000px) {
+    .visor { grid-template-columns: minmax(0, 1fr); }
+    .cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .estado { flex-wrap: wrap; }
+    .pendiente { margin-left: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bloque, .torre .cara, .barra-avance i { transition: none; }
+    .torre .nuevo { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <header>
+    <div class="logo" aria-hidden="true">CIQ</div>
+    <div class="titulo">
+      <b>Gerencia · <span id="obra">Obra</span></b>
+      <span>Se actualiza sola: lo que apruebe el jefe de obra desde el chat aparece aquí.</span>
+    </div>
+    <div class="reloj">
+      <b id="fecha-obra">—</b>
+      <span class="vivo" id="vivo">Actualizado <span id="hora">—</span></span>
+      <span class="aviso-red" id="sin-red">Sin conexión con el servidor: reintentando…</span>
+    </div>
+  </header>
+
+  <section class="bloque estado" id="b-estado" data-semaforo="gris" aria-label="Estado del programa">
+    <div>
+      <div class="rotulo">Estado del programa</div>
+      <div class="titular" id="titular">—</div>
+      <div class="fechas" id="fechas"></div>
+    </div>
+    <div class="pendiente" id="pendiente"></div>
+  </section>
+
+  <section class="bloque" id="b-visor" aria-label="Visor de la obra">
+    <h2><span class="n">2</span>Visor de la obra</h2>
+    <p class="sub" id="sub-visor"></p>
+    <div class="visor">
+      <div class="torre" id="torre"></div>
+      <div>
+        <div class="avance">
+          <div class="total" id="avance-pct">—</div>
+          <div class="tipo" id="avance-tipo"></div>
+          <div class="barra-avance" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="avance-barra"><i></i></div>
+          <div class="pie" id="avance-pie"></div>
+        </div>
+        <div class="leyenda">
+          <span><i style="border-color:var(--verde);background:rgba(76,195,138,.25)"></i>Terminado</span>
+          <span><i style="border-color:var(--cian);background:rgba(67,198,219,.25)"></i>En curso</span>
+          <span><i style="border-color:var(--gris);background:transparent"></i>Pendiente</span>
+          <span><i style="border-color:var(--rojo);background:rgba(255,90,78,.25)"></i>Atrasado</span>
+          <span><i style="border-color:var(--naranja);background:rgba(255,107,26,.45)"></i>Piso afectado</span>
+          <span><i style="border-color:var(--naranja);border-style:dashed;background:transparent"></i>Lote en riesgo</span>
+        </div>
+        <div class="resaltes" id="resaltes"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bloque" id="b-riesgos" aria-label="Principales riesgos de desviación">
+    <h2><span class="n">3</span>Principales riesgos de desviación</h2>
+    <p class="sub">Lotes de material ordenados por impacto: hasta cuándo pueden llegar sin mover el término.</p>
+    <ul class="lista" id="riesgos"></ul>
+  </section>
+
+  <section class="bloque" id="b-desviaciones" aria-label="Principales desviaciones">
+    <h2><span class="n">4</span>Principales desviaciones</h2>
+    <p class="sub">Pisos que ya terminan después que en el plan base, y por qué.</p>
+    <ul class="lista" id="desviaciones"></ul>
+  </section>
+
+  <section class="bloque" id="b-acciones" aria-label="Propuestas de acción de mejora">
+    <h2><span class="n">5</span>Propuestas de acción de mejora</h2>
+    <p class="sub">Alternativas del motor y gestiones de abastecimiento, con su impacto, costo y quién aprueba.</p>
+    <div class="acciones" id="acciones"></div>
+  </section>
+
+  <section class="bloque" id="b-presupuesto" aria-label="Presupuesto">
+    <h2><span class="n">6</span>Presupuesto</h2>
+    <p class="sub" id="sub-presupuesto"></p>
+    <div class="cifras" id="cifras"></div>
+    <ul class="notas" id="notas-presupuesto"></ul>
+  </section>
+
+  <section class="bloque" id="caso" aria-label="Caso real"></section>
+</div>
+
+<script>
+const INTERVALO_MS = 4000;
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MATERIALES = {acero: "Acero", hormigon: "Hormigón"};
+const COLOR = {
+  terminado: ["var(--verde)", "rgba(76,195,138,.22)"],
+  en_curso: ["var(--cian)", "rgba(67,198,219,.14)"],
+  pendiente: ["#3b4449", "rgba(255,255,255,.015)"],
+  atrasado: ["var(--rojo)", "rgba(255,90,78,.22)"],
+  afectado: ["var(--naranja)", "rgba(255,107,26,.45)"],
+};
+const $ = id => document.getElementById(id);
+let versionVista = null;
+let estadosVistos = {};
+
+function escapar(t) {
+  return String(t ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
+function fecha(iso, anio = true) {
+  if (!iso) return "—";
+  const [a, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return `${d} ${MESES[m - 1]}` + (anio ? ` ${a}` : "");
+}
+function num(n) { return Number(n).toLocaleString("es-CL"); }
+function dias(d) { const v = Math.abs(d); return `${num(v)} ${v === 1 ? "día" : "días"}`; }
+function clp(n) { return (n < 0 ? "−$" : "$") + num(Math.abs(Math.round(n))); }
+function material(m) { return MATERIALES[m] || m; }
+
+/* ---------- 1. estado del programa ---------- */
+function estado(e) {
+  $("b-estado").dataset.semaforo = e.semaforo;
+  $("titular").textContent = e.titular;
+  $("fechas").innerHTML = `Término vigente <b>${fecha(e.termino_vigente)}</b> · plan base <b>${fecha(e.termino_base)}</b>`;
+  const p = $("pendiente");
+  p.classList.toggle("si", !!e.pendiente_dias);
+  p.innerHTML = e.pendiente_dias
+    ? `Hay una propuesta <b>pendiente de decisión</b>. Si no se decide, el término se atrasa <b>${dias(e.pendiente_dias)}</b> más.`
+    : "";
+}
+
+/* ---------- 2. visor: torre isométrica en alambre ---------- */
+function torre(pisos) {
+  const n = pisos.length;
+  if (!n) return '<p class="vacio">Sin programa por piso.</p>';
+  const A = 150, B = 100;                       // planta (largo y ancho)
+  const H = Math.max(16, Math.min(30, 380 / n)); // altura de cada piso
+  const LOSA = Math.min(3, H * 0.14);            // separación entre losas
+  const C = Math.cos(Math.PI / 6), S = 0.5;
+  const izq = B * C + 20, alto = (A + B) * S + n * H + 30;
+  const cx = izq, cy = n * H + 16;
+  const P = (x, y, z) => `${(cx + (x - y) * C).toFixed(1)},${(cy + (x + y) * S - z).toFixed(1)}`;
+  const poli = (pts, cls, borde, fondo, extra = "") =>
+    `<polygon class="${cls}" points="${pts.join(" ")}" style="stroke:${borde};fill:${fondo}" ${extra}/>`;
+  const ancho = izq + A * C + 150;
+
+  // Sombra del terreno
+  let svg = `<polygon points="${[P(-14, -14, 0), P(A + 14, -14, 0), P(A + 14, B + 14, 0), P(-14, B + 14, 0)].join(" ")}"
+    style="fill:rgba(255,255,255,.02);stroke:#1c2226;stroke-dasharray:3 4"/>`;
+  pisos.forEach((p, k) => {
+    const z0 = k * H, z1 = (k + 1) * H - LOSA;
+    const clave = p.afectado ? "afectado" : p.estado;
+    const [borde, fondo] = COLOR[clave];
+    const nuevo = estadosVistos[p.piso] !== undefined && estadosVistos[p.piso] !== clave + p.en_riesgo ? " nuevo" : "";
+    const titulo = `<title>Piso ${p.piso}: ${p.estado.replace("_", " ")}, ${num(p.avance_pct)} % · termina ${fecha(p.fin)}` +
+      (p.atraso_dias > 0 ? ` (+${dias(p.atraso_dias)} frente al plan base)` : "") + `</title>`;
+    svg += `<g class="piso${nuevo}" data-piso="${p.piso}" data-estado="${p.estado}"${p.afectado ? ' data-afectado="1"' : ""}>${titulo}`;
+    const caraIzq = [P(0, B, z0), P(A, B, z0), P(A, B, z1), P(0, B, z1)];
+    const caraDer = [P(A, B, z0), P(A, 0, z0), P(A, 0, z1), P(A, B, z1)];
+    svg += poli(caraIzq, "cara", borde, fondo) + poli(caraDer, "cara", borde, fondo);
+    if (p.estado === "en_curso" && !p.afectado) {
+      // Avance del piso: relleno proporcional en la cara frontal
+      const f = Math.max(0, Math.min(1, p.avance_pct / 100));
+      svg += `<polygon points="${[P(0, B, z0), P(A * f, B, z0), P(A * f, B, z1), P(0, B, z1)].join(" ")}" style="fill:rgba(67,198,219,.45)"/>`;
+    }
+    if (k === n - 1) svg += poli([P(0, 0, z1), P(A, 0, z1), P(A, B, z1), P(0, B, z1)], "cara", borde, fondo);
+    if (p.en_riesgo) svg += `<polygon class="riesgo" points="${caraIzq.join(" ")}"/><polygon class="riesgo" points="${caraDer.join(" ")}"/>`;
+    // Rótulo a la derecha
+    const [lx, ly] = P(A, 0, (z0 + z1) / 2).split(",").map(Number);
+    const marca = p.afectado ? "var(--naranja)" : p.estado === "atrasado" ? "var(--rojo)" : "";
+    const extra = p.atraso_dias > 0 ? ` · +${num(p.atraso_dias)} d` : p.estado === "en_curso" ? ` · ${num(p.avance_pct)} %` : "";
+    svg += `<line x1="${lx + 4}" y1="${ly}" x2="${lx + 16}" y2="${ly}" stroke="#2a3236"/>`;
+    svg += `<text x="${lx + 20}" y="${ly + 4}" class="${marca ? "fuerte" : ""}" style="${marca ? `fill:${marca}` : ""}">Piso ${p.piso}${escapar(extra)}${p.en_riesgo ? " · lote en riesgo" : ""}</text>`;
+    svg += `</g>`;
+  });
+  return `<svg viewBox="0 0 ${ancho.toFixed(0)} ${alto.toFixed(0)}" role="img" aria-label="Torre de ${n} pisos">${svg}</svg>`;
+}
+
+function visor(v) {
+  $("torre").innerHTML = torre(v.pisos);
+  estadosVistos = Object.fromEntries(v.pisos.map(p => [p.piso, (p.afectado ? "afectado" : p.estado) + p.en_riesgo]));
+  $("sub-visor").textContent = `${v.total_pisos} pisos · cada piso con su estado frente al plan base.`;
+  $("avance-pct").innerHTML = `${num(v.avance_pct)}<small> %</small>`;
+  $("avance-tipo").textContent = v.tipo_avance === "programado" ? "Avance programado a la fecha" : "Avance real";
+  $("avance-barra").querySelector("i").style.width = `${Math.min(100, v.avance_pct)}%`;
+  $("avance-barra").setAttribute("aria-valuenow", v.avance_pct);
+  $("avance-pie").textContent = `${v.rotulo}. ${v.pisos_terminados} de ${v.total_pisos} pisos terminados.`;
+  const afectados = v.pisos.filter(p => p.afectado);
+  const atrasados = v.pisos.filter(p => p.estado === "atrasado");
+  $("resaltes").innerHTML =
+    afectados.map(p => `<div><b>Piso ${p.piso}</b>: ${p.atraso_dias > 0
+      ? `termina el ${fecha(p.fin)}, ${dias(p.atraso_dias)} después que en el plan base`
+      : p.en_riesgo ? "tiene un lote de material en riesgo" : "motivó una propuesta del chat"}.</div>`).join("") +
+    (atrasados.length > afectados.filter(p => p.estado === "atrasado").length
+      ? `<div class="tenue">${atrasados.length} ${atrasados.length === 1 ? "piso atrasado" : "pisos atrasados"} en total.</div>` : "");
+}
+
+/* ---------- 3. riesgos ---------- */
+function riesgos(lista) {
+  $("riesgos").innerHTML = lista.map(r => {
+    const lado = r.impacto_dias ? `<b class="mal">+${dias(r.impacto_dias)}</b>al término`
+      : r.holgura_dias !== null ? `<b class="${r.holgura_dias <= 2 ? "ojo" : "bien"}">${dias(r.holgura_dias)}</b>de holgura`
+      : `<b class="ojo">—</b>sin holgura`;
+    return `<li><span class="luz" data-semaforo="${r.semaforo}"></span><div>
+      <div class="txt">${escapar(r.texto)}</div>
+      <div class="meta">${escapar(material(r.material))}${r.piso ? ` · piso ${r.piso}` : ""} · se necesita el ${fecha(r.fecha_necesaria, false)}` +
+      `${r.disponible ? ` · llegada estimada ${fecha(r.disponible, false)}` : ""}${r.en_riesgo ? " · en riesgo" : ""}</div></div>
+      <div class="lado">${lado}</div></li>`;
+  }).join("") || '<li><span></span><div class="vacio">Sin entregas pendientes.</div><span></span></li>';
+}
+
+/* ---------- 4. desviaciones ---------- */
+function desviaciones(lista) {
+  $("desviaciones").innerHTML = lista.map(d => `<li><span class="luz" data-semaforo="${d.dias > 7 ? "rojo" : "ambar"}"></span><div>
+      <div class="txt"><b>Piso ${d.piso}</b>: termina el ${fecha(d.fin_vigente)} (plan base: ${fecha(d.fin_base)})</div>
+      <ul class="causas">${d.causas.map(c => `<li>${escapar(c)}</li>`).join("")}</ul></div>
+      <div class="lado"><b class="mal">+${dias(d.dias)}</b>de atraso</div></li>`).join("")
+    || '<li><span class="luz" data-semaforo="verde"></span><div class="vacio">Sin desviaciones: todos los pisos terminan cuando dice el plan base.</div><span></span></li>';
+}
+
+/* ---------- 5. acciones ---------- */
+const ESTADO_ACCION = {pendiente_de_decision: "Pendiente de decisión", sugerida: "Sugerida", aprobada: "Aprobada"};
+const TIPO_ACCION = {replanificacion: "Reprogramación", abastecimiento: "Abastecimiento"};
+function acciones(lista) {
+  $("acciones").innerHTML = lista.map(a => {
+    const opciones = a.opciones.length ? `<table class="opciones"><thead><tr><th>Opción</th><th>Término</th><th>Costo</th></tr></thead><tbody>` +
+      a.opciones.map(o => `<tr class="${o.recomendada ? "rec" : ""}"><td>${escapar(o.nombre)}</td>
+        <td>${o.dias === null ? "Sin dato" : o.dias > 0 ? `+${dias(o.dias)}` : "Sin atraso"}</td>
+        <td>${o.costo_clp === null ? "Sin dato" : clp(o.costo_clp)}</td></tr>`).join("") + `</tbody></table>` : "";
+    return `<article class="accion ${a.estado}" data-tipo="${a.tipo}">
+      <div class="cab"><span class="chip ${a.estado}">${ESTADO_ACCION[a.estado]}</span><span class="chip tipo">${TIPO_ACCION[a.tipo]}</span>
+        <b>${escapar(a.titulo)}</b></div>
+      ${a.detalle ? `<div class="det">${escapar(a.detalle)}</div>` : ""}
+      <div class="datos">
+        <div><span>Impacto</span>${escapar(a.impacto_texto || "Sin dato")}</div>
+        <div><span>Costo</span>${escapar(a.costo_texto || "Sin dato")}</div>
+        <div><span>${a.estado === "aprobada" ? "Decisión" : "Aprueba"}</span>${escapar(a.aprueba)}${a.responsable ? `<br><span style="display:inline;text-transform:none;letter-spacing:0">Responsable: ${escapar(a.responsable)}</span>` : ""}</div>
+      </div>${opciones}</article>`;
+  }).join("") || '<p class="vacio">Sin acciones propuestas: no hay imprevistos abiertos ni lotes en riesgo.</p>';
+}
+
+/* ---------- 6. presupuesto ---------- */
+function presupuesto(p) {
+  const cifra = (rotulo, valor, nota, sem = "") =>
+    `<div class="cifra"${sem ? ` data-semaforo="${sem}"` : ""}><div class="r">${rotulo}</div>` +
+    `<div class="v${valor === null ? " sin" : ""}">${valor === null ? "Sin dato" : valor}</div><div class="n">${escapar(nota)}</div></div>`;
+  $("sub-presupuesto").textContent = "Costo base de la obra contra el costo estimado vigente.";
+  $("cifras").innerHTML =
+    cifra("Base", p.base_clp === null ? null : clp(p.base_clp), p.base_fuente) +
+    cifra("Vigente estimado", p.vigente_clp === null ? null : clp(p.vigente_clp), "Base más la desviación") +
+    cifra("Desviación", p.desviacion_clp === null ? null :
+      `${clp(p.desviacion_clp)}${p.desviacion_pct !== null ? ` · ${num(p.desviacion_pct)} %` : ""}`,
+      p.atraso_clp === null ? "Falta valorizar el atraso" : `Cambios aprobados más atraso valorizado (${clp(p.atraso_clp)})`, p.semaforo) +
+    cifra("Cambios aprobados", clp(p.cambios_aprobados_clp), "Suma del costo de las alternativas aprobadas");
+  const notas = [...p.notas];
+  if (p.materiales_base_uf !== null) {
+    notas.unshift(`Materiales del alcance logístico: ${num(Number(p.materiales_base_uf).toFixed(0))} UF` +
+      (Number(p.materiales_en_riesgo_uf) > 0 ? `, de ellos ${num(Number(p.materiales_en_riesgo_uf).toFixed(0))} UF en lotes en riesgo` : "") +
+      `. ${p.materiales_fuente}`);
+  }
+  $("notas-presupuesto").innerHTML = notas.map(n => `<li>${escapar(n)}</li>`).join("");
+}
+
+/* ---------- caso real ---------- */
+function caso(c) {
+  if (!c) { $("caso").style.display = "none"; return; }
+  const motor = c.motor_pisos_mes !== null
+    ? `<div class="cifra"><div class="r">Motor calibrado</div><div class="v"><span class="ok">${num(c.motor_pisos_mes)}</span></div>
+       <div class="n">pisos/mes, cuadrillas ${escapar(c.motor_cuadrillas)} (${c.motor_pisos_medidos} pisos medidos)</div></div>`
+    : `<div class="cifra"><div class="r">Motor calibrado</div><div class="v sin">Sin dato</div><div class="n">sin medición</div></div>`;
+  $("caso").innerHTML = `<h2>Caso real de referencia: ${escapar(c.obra)}</h2>
+    <p class="sub">Lo que pasó en una obra real con el mismo piso tipo.</p>
+    <div class="comparar">
+      <div class="cifra"><div class="r">Plazo</div><div class="v"><span class="de">${num(c.plazo_planificado_meses)}</span> → <span class="a">${num(c.plazo_real_meses)}</span></div><div class="n">meses planificados → reales</div></div>
+      <div class="cifra"><div class="r">Rendimiento</div><div class="v"><span class="de">${num(c.rendimiento_proyectado_pisos_mes)}</span> → <span class="a">${num(c.rendimiento_real_pisos_mes)}</span></div><div class="n">pisos/mes proyectados → reales</div></div>
+      ${motor}
+    </div>
+    <p class="nota">${escapar(c.nota)}</p>`;
+}
+
+function pintar(r) {
+  $("obra").textContent = r.obra;
+  $("fecha-obra").textContent = `Hoy en la obra: ${fecha(r.hoy)}`;
+  $("hora").textContent = new Date(r.actualizado).toLocaleTimeString("es-CL");
+  estado(r.estado);
+  visor(r.visor);
+  riesgos(r.riesgos);
+  desviaciones(r.desviaciones);
+  acciones(r.acciones);
+  presupuesto(r.presupuesto);
+  caso(r.caso_real);
+  if (versionVista !== null && r.version !== versionVista) {
+    // Cambió el programa vigente: se marcan el estado y el visor un momento.
+    for (const id of ["b-estado", "b-visor"]) {
+      $(id).classList.add("cambio");
+      setTimeout(() => $(id).classList.remove("cambio"), 2500);
+    }
+  }
+  versionVista = r.version;
+}
+
+async function actualizar() {
+  try {
+    const r = await fetch("/terreno/gerencia/resumen", {cache: "no-store"});
+    if (!r.ok) throw new Error(`Error ${r.status}`);
+    pintar(await r.json());
+    $("vivo").classList.remove("caido");
+    $("sin-red").classList.remove("si");
+  } catch (e) {
+    $("vivo").classList.add("caido");
+    $("sin-red").classList.add("si");
+  } finally {
+    setTimeout(actualizar, INTERVALO_MS);
+  }
+}
+actualizar();
+</script>
+</body>
+</html>

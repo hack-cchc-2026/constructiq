@@ -18,8 +18,9 @@ from fastapi.testclient import TestClient
 from constructiq.domain.models import DisruptionEvent, EventType
 from .api import crear_app_demo, crear_router, nueva_sesion
 from .canal import SesionTerreno, SolicitudAprobacion
-from .config import ConfigTerreno
+from .config import ConfigCalculo, ConfigTerreno
 from .normalizador import fecha_corta
+from .reporte import MensajeTerreno
 
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
          "octubre", "noviembre", "diciembre")
@@ -193,7 +194,7 @@ def test_aprobar_evento_directo_al_motor_y_conciliar():
 
 
 def test_aprobacion_directa_respeta_el_veto_de_abastecimiento():
-    """ReplanningService.approve no consulta el veto: la sesión lo revisa antes de aprobar."""
+    """El veto de abastecimiento también rige para eventos directos al motor (guardián registrado)."""
     from backend.abastecimiento.modelos import AtrasoDespacho
     from .canal import Conflicto, opciones
 
@@ -217,20 +218,57 @@ def test_aprobacion_directa_respeta_el_veto_de_abastecimiento():
     assert sesion.motor.ws.project.version == 1
 
 
+# Escenario funcional de 12 pisos, independiente del hardware: línea base y CP-SAT con tiempo
+# determinista y límites de reloj holgados, con la búsqueda de recuperación rápida. Aquí no se exige
+# latencia: eso es benchmark (test_benchmark_demo.py, marcador benchmark, fuera del CI).
+DOCE_PISOS = dict(motor_cfg=dict(cp_time_s=60, hypothesis_cp_time_s=2, max_hypotheses=1, n_orders=4,
+                                 cp_deterministic_time=3.0, fast_recovery=True, fast_hint="base",
+                                 fast_recovery_stop=True),
+                  baseline_s=120, time_budget_s=120)
+ATRASO_DEMO = 5
+FRASE_DEMO_12_PISOS = f"El hormigón del piso 6 viene atrasado {ATRASO_DEMO} días"
+
+
 @pytest.mark.slow
 def test_demo_ho_p6_con_doce_pisos():
-    """Con los tiempos de la demo (ConfigCalculo): bajo 10 s y la recomendada recupera todo el atraso."""
+    """HO-P6 con impacto pasivo: la reprogramación lo recupera a costo 0, verificada y aprobable."""
     import time
-    cliente = TestClient(crear_app_demo())
+    from constructiq.domain.integrity import schedule_hash
+    from constructiq.domain.models import VerificationStatus
+    from constructiq.verification.independent_validator import verify_schedule
+
+    sesion = nueva_sesion(**DOCE_PISOS)
     inicio = time.perf_counter()
-    chat = enviar(cliente, "El hormigón del piso 6 viene atrasado 2 días").json()
-    print(f"propuesta HO-P6 en {time.perf_counter() - inicio:.1f} s")
-    assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P6"
-    o = chat["alternativas"][0]
-    assert o["recomendada"] and o["dias_atraso"] == 0 and chat["descartadas"] == []
-    a = cliente.post("/terreno/aprobar", json=dict(propuesta_id=chat["propuesta_id"],
-                                                   alternativa_id=o["alternativa_id"], remitente="jefe_obra"))
-    assert a.status_code == 200 and a.json()["version"] == 2
+    chat = sesion.recibir(MensajeTerreno(mensaje_id="HO-P6-demo", remitente="jefe_obra", texto=FRASE_DEMO_12_PISOS))
+    print(f"propuesta HO-P6 en {time.perf_counter() - inicio:.1f} s (informativo, no se exige)")
+    assert chat.estado == "propuesta" and chat.lote_id == "HO-P6"
+    assert chat.descartadas == []                                              # sin vetos
+    propuesta = sesion.motor.proposals[chat.propuesta_id]
+    impacto = propuesta.passive_makespan_h - propuesta.baseline_makespan_h
+    assert impacto > 0                                                         # el atraso sí impacta
+    # identidad de la alternativa recuperadora: la recomendada, ofrecida primero, no es el pasivo
+    rec = next(a for a in propuesta.alternatives if a.id == propuesta.recommended_id)
+    o = chat.alternativas[0]
+    assert o.recomendada and o.alternativa_id == rec.id and rec.id != "A0"
+    assert rec.schedule.method.startswith("CP-SAT")
+    if rec.id == "A1" and rec.schedule.method.endswith("recuperacion_rapida"):   # se explica como tal
+        assert "búsqueda rápida" in chat.nota_calculo and "sin tiempo" not in chat.nota_calculo
+    # recuperación efectiva, costo incremental cero, verificación independiente, sin evidencia pendiente
+    assert rec.makespan_h <= propuesta.baseline_makespan_h and rec.recovered_h >= impacto
+    assert o.dias_atraso == 0 and rec.cost_clp == 0 and o.costo_clp == 0
+    assert rec.schedule.verification_status == VerificationStatus.PASSED
+    assert rec.approvable and rec.missing_evidence == []
+    proyecto = sesion.motor.proposal_projects(propuesta.id)[rec.id]
+    assert verify_schedule(proyecto, rec.schedule, reference=propuesta.original_schedule).passed
+    # aprobación válida e integridad del programa aprobado
+    a = sesion.aprobar(SolicitudAprobacion(propuesta_id=chat.propuesta_id, alternativa_id=rec.id,
+                                           remitente="jefe_obra"))
+    assert a.version == 2
+    # el programa aprobado es exactamente el de la alternativa, sellado con la versión nueva
+    sellado = rec.schedule.model_copy(update={"project_version": 2})
+    assert schedule_hash(sesion.motor.ws.approved) == schedule_hash(sellado)
+    assert sesion.motor.history[-1]["schedule_hash"] == schedule_hash(sellado)
+    assert verify_schedule(sesion.motor.ws.project, sesion.motor.ws.approved).passed
 
 
 # ---- Chat web y respuestas a preguntas ------------------------------------------------------
@@ -238,7 +276,7 @@ def test_chat_web_se_sirve(cliente):
     r = cliente.get("/terreno/chat")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
     html = r.text
-    for esperado in ("Analizando el impacto en la obra", "/terreno/mensaje", "/terreno/aprobar",
+    for esperado in ("El agente está evaluando alternativas y verificando que se puedan ejecutar", "/terreno/mensaje", "/terreno/aprobar",
                      "/terreno/demo/reiniciar", "#FF6B1A", "#43C6DB", "#050607", "Mona Sans"):
         assert esperado in html
 
@@ -272,11 +310,16 @@ def test_no_llego_sin_piso_y_respuesta(cliente):
 
 def test_config_de_tiempos(monkeypatch):
     from .config import ConfigCalculo
-    assert ConfigCalculo.desde_entorno() == ConfigCalculo(time_budget_s=5, cp_time_s=6, hypothesis_cp_time_s=2)
+    assert ConfigCalculo.desde_entorno() == ConfigCalculo(time_budget_s=10, cp_time_s=8, hypothesis_cp_time_s=1,
+                                                          recuperacion_rapida=True)
     monkeypatch.setenv("CONSTRUCTIQ_TERRENO_TIEMPO_S", "3,5")
     monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "8")
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_HIPOTESIS_S", "2")
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_RECUPERACION_RAPIDA", "0")
     config = ConfigCalculo.desde_entorno()
     assert config.time_budget_s == 3.5 and config.motor_cfg() == dict(cp_time_s=8, hypothesis_cp_time_s=2)
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_RECUPERACION_RAPIDA", "1")
+    assert ConfigCalculo.desde_entorno().motor_cfg()["fast_recovery"] is True
     monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "rápido")
     with pytest.raises(ValueError, match="CONSTRUCTIQ_TERRENO_CP_S"):
         ConfigCalculo.desde_entorno()
