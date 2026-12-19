@@ -45,6 +45,9 @@ class EngineConfig(BaseModel):
     lns_min_activities: int = 150
     lns_window_s: float = 3.0
     llm_max_steps: int = 6  # pasos maximos del bucle de herramientas del LLM
+    # Con LLM activo y presupuesto de tiempo: segundos reservados al comunicador al final de la
+    # corrida (el solver y la investigacion usan el resto; a lo menos la mitad del presupuesto).
+    llm_reserve_s: float = 2.0
     # tiempo determinista de CP-SAT por solve (reproducible); None = limite solo por reloj
     cp_deterministic_time: float | None = None
     # Presupuesto de CP-SAT: tope para completar la pista (None: 10 % del limite, max 1 s; 0 apaga),

@@ -540,6 +540,8 @@ class Proposal(_Base):
     # SHA-256 del contenido de la decision (constructiq.domain.integrity.proposal_hash): la
     # aprobacion lo recalcula y se rechaza si el contenido cambio
     content_hash: str | None = None
+    # que intervino: {"estado": sin_llm | llm_activo | respaldo_determinista, "proveedor", "modelo"}
+    llm_status: dict[str, Any] | None = None
     trace: list[dict[str, Any]] = Field(default_factory=list)
     summary: str = ""
     decided_by: str | None = None
