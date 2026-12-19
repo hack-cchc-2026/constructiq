@@ -3,14 +3,14 @@
 El jefe de obra manda un mensaje por el chat y recibe una propuesta corta que aprueba con un toque. Este módulo no modifica el motor, el agente ni abastecimiento: usa `Integracion` (`preparar`, `proponer`, `aprobar`) y las novedades de `backend/abastecimiento/modelos.py`.
 
 ```
-mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimiento → Integracion.proponer
-                                                                            → respuesta para el chat → aprobación
+mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimiento → Integracion.proponer ─┐
+                                                   → DisruptionEvent (grúa, clima) → motor.submit_events ─┴→ respuesta para el chat → aprobación
 ```
 
 | Archivo | Qué hace |
 |---|---|
-| `reporte.py` | `MensajeTerreno`, `ReporteTerreno` y `ExtractorReglas`: extracción sin red de las frases de materiales |
-| `normalizador.py` | De `ReporteTerreno` a una novedad. Devuelve `listo`, `falta_dato` con la pregunta, o `sin_cambios` |
+| `reporte.py` | `MensajeTerreno`, `ReporteTerreno` y `ExtractorReglas`: extracción sin red de las frases de materiales, equipos y clima |
+| `normalizador.py` | De `ReporteTerreno` a una novedad de abastecimiento o a un `DisruptionEvent` (grúa, clima). Devuelve `listo`, `falta_dato` con la pregunta, o `sin_cambios` |
 | `canal.py` | `SesionTerreno`: remitentes autorizados, un solo procesamiento por mensaje, propuesta y aprobación |
 | `api.py` | Router de FastAPI y app de demo con reinicio |
 | `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
@@ -28,7 +28,7 @@ Desde la raíz, con el motor y el agente instalados (`requirements.txt`) y las d
 
 Abrir http://127.0.0.1:8732/terreno/chat (desde el celular, con la IP del computador en la misma red y `--host 0.0.0.0`). Es un solo archivo HTML, sin frameworks ni build: burbujas, botones grandes para aprobar, ejemplos de la demo con un toque y un botón para reiniciar. La fuente Mona Sans se carga desde Google Fonts y, sin internet, se usa la del sistema.
 
-La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y cada propuesta unos 14 s (ver [Tiempos de cálculo](#tiempos-de-cálculo)). `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes. Cada sesión registra un corte de bodega simulado del día en 0 kg (`SIM-BOD-DEMO`): sin corte, abastecimiento no propone atrasos de acero y pide el inventario (P0 de abastecimiento).
+La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y la propuesta de la frase de la demo unos 5 s con recuperación rápida (ver [Tiempos de cálculo](#tiempos-de-cálculo)). `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes. Cada sesión registra un corte de bodega simulado del día en 0 kg (`SIM-BOD-DEMO`): sin corte, abastecimiento no propone atrasos de acero y pide el inventario (P0 de abastecimiento).
 
 **Caso 1: imprevisto con propuesta.** El reloj de la sesión es el 1 de marzo de 2027 y HO-P6 está comprometido para el 6 de agosto.
 
@@ -162,6 +162,28 @@ Ambos son montos en pesos, por ejemplo `2.500.000`. Sin ellos, el panel muestra 
 
 **Caso real.** Los datos del Edificio Brisas de Costa Laguna salen de `data/caso_base.json`: 18 meses planificados y 23 reales, 2 pisos/mes proyectados y 1,33 reales. El ritmo del motor sale de `docs/motor/calibracion_pisos.json`. Con 2 cuadrillas de enfierradura y 2 de moldaje (2-2-1-1, 6 pisos medidos), el motor da 1,33 pisos/mes. La calibración advierte que es una coincidencia que falta validar con los mentores, y el panel lo dice. El caso base de la demo usa 1-1-1-1, que da 0,94 pisos/mes.
 
+## Equipos y clima
+
+Los avisos de la grúa detenida y del clima no son de material: no pasan por abastecimiento. `ExtractorReglas` los reconoce, el normalizador arma un `DisruptionEvent` y el motor lo replanifica con `ReplanningService.submit_events`, que suma los eventos abiertos anteriores. El chat ofrece «La grúa no funciona por 5 días» como ejemplo de un toque.
+
+| Frase | Evento | Ventana |
+|---|---|---|
+| «La grúa está parada hasta mañana» | `RESOURCE_UNAVAILABLE` sobre `grua` | Desde hoy hasta las 00:00 de mañana |
+| «Se cayó la grúa» | `RESOURCE_UNAVAILABLE` sobre `grua` | No dice hasta cuándo: pregunta |
+| «La grúa no funciona por 2 días» | `RESOURCE_UNAVAILABLE` sobre `grua` | Desde hoy, 2 días |
+| «Llueve» | `WEATHER` sobre `hor` | No dice hasta cuándo: pregunta |
+| «Hay mucho viento, no se puede usar la grúa» | `WEATHER` sobre `grua` | No dice hasta cuándo: pregunta |
+| «Mañana se pronostica lluvia» | `WEATHER` sobre `hor` | El día de mañana |
+
+- **Lo que no se dice se pregunta.** Si falta hasta cuándo («¿Hasta cuándo estará detenida la grúa? Por ejemplo: «hasta mañana» o «por 2 días»») o desde cuándo, queda en `null` y se pregunta, igual que con los materiales. La respuesta se suma al aviso: «Se cayó la grúa» → «por 10 días» se analiza como «Se cayó la grúa. por 10 días».
+- **Inicio.** El presente («está parada», «se cayó», «llueve») es hoy. Un día dicho fuera de «hasta» («mañana se pronostica», «desde el lunes») es ese día.
+- **Fin.** «hasta mañana» o «hasta el jueves» es el día en que se vuelve a trabajar. «por 2 días» se cuenta desde el inicio. Si el término y la duración no coinciden, se pregunta cuál es el correcto.
+- **Horas.** Usan la misma convención que abastecimiento (`comparacion._hora`): las 00:00 de cada día en horas desde el inicio del proyecto, nunca antes del corte. El calendario laboral lo aplica el motor. Si la detención termina antes del programa vigente, la respuesta es `sin_cambios`.
+- **Recursos expuestos al clima.** El motor pide en `WEATHER` la lista de recursos detenidos. Si el mensaje nombra uno («no se puede usar la grúa»), se usa ese. Si no, se aplica `EXPUESTOS_CLIMA` en `normalizador.py`: con lluvia no se hormigona (`hor`) y con viento la grúa no opera (`grua`). Es un criterio del equipo, no un dato del mensaje: queda en la evidencia del evento y hay que validarlo con los mentores.
+- **Validación.** El evento se valida con `validate_event` antes de enviarlo. Si el motor no lo acepta, el chat responde con los problemas que encontró. La propuesta respeta el veto logístico como cualquier otra (ver abajo).
+
+Con el caso de 12 pisos y los tiempos anteriores a la recuperación rápida (cp 7 s, presupuesto 10,5 s), «La grúa no funciona por N días» respondía en 11 a 13 s; con 10 / 8 / 1 falta volver a medirlo. Con 1 a 4 días el término no se atrasa: el programa absorbe la detención al partir la obra. Con 5 días se atrasa 7 días sin reorganizar (4 de 4 corridas, en dos procesos), y por eso el ejemplo del chat usa 5 días. Con 10 días la reprogramación recupera 2 de esos 7 días. Lo cubren `test_frases_de_equipos_y_clima` (extractor), las pruebas de eventos de `test_normalizador.py` y `test_flujo_completo_de_un_evento_de_grua` (aviso, pregunta, propuesta, aprobación y conciliación).
+
 ## Aprobación de eventos que no son de material
 
 Las propuestas de material salen de `Integracion.proponer` y se aprueban con `Integracion.aprobar`, que comprueba que el corte de abastecimiento siga vigente. Los eventos de grúa o clima (`RESOURCE_UNAVAILABLE`, `WEATHER`) van directo al motor con `ReplanningService.submit_events` y no tienen ficha de abastecimiento. `SesionTerreno.aprobar` revisa primero el estado de la propuesta y el veto con la regla única (para responder con la razón verificable) y aprueba con `motor.approve`: el guardián que `Integracion` registra en el motor (`register_approval_guard`) revalida el veto con el estado vigente y con los candados tomados, y luego se llama a `Integracion.conciliar()` para que los lotes y los ciclos sigan el programa nuevo. Si el motor no tiene ese guardián, el chat no aprueba.
@@ -180,7 +202,8 @@ Las propuestas de material salen de `Integracion.proponer` y se aprueban con `In
 
 **De este módulo**
 
-- Frases de grúa, cuadrillas y clima hacia `DisruptionEvent` (`RESOURCE_UNAVAILABLE`, `WEATHER`), validadas con `validate_event`.
+- Frases de cuadrillas (ausencia de una cuadrilla) hacia `RESOURCE_UNAVAILABLE`. La grúa y el clima ya están (ver [Equipos y clima](#equipos-y-clima)).
+- Duraciones en horas («la grúa está parada 4 horas»): hoy la ventana se cuenta en días.
 - Extractor con LLM que implemente el protocolo `Extractor`, con `ExtractorReglas` como respaldo sin red.
 - Audio con Whisper.
 - MS Project de ida: importar el XML del cliente a `Project` y, al exportar, parchear solo el inicio y el fin de las tareas cambiadas en su propio archivo (hoy se genera un XML nuevo desde el caso base). Es la prueba que pide `docs/integraciones.md` para declarar real el conector. Falta también probar el archivo en MS Project.

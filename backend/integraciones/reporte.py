@@ -3,7 +3,8 @@
 Flujo: MensajeTerreno (texto tal como llega) -> Extractor -> ReporteTerreno.
 
 El reporte es el formato del canal, distinto del DisruptionEvent del motor: el normalizador
-traduce entre ambos. Aquí no se consulta ninguna fuente ni se completa nada. Lo que el
+traduce entre ambos. Cubre materiales (lote, atraso, llegada, certificado) y, desde ahora, equipos
+y clima: la grúa detenida y la lluvia o el viento, con el día en que parte y el día en que termina. Aquí no se consulta ninguna fuente ni se completa nada. Lo que el
 mensaje no dice queda en None, y cada dato extraído guarda en ``fragmentos`` el trozo del
 texto del que salió. El modelo rechaza un dato sin fragmento, o con un fragmento que no
 aparece en el texto: así un extractor (de reglas o con LLM) no puede inventar valores.
@@ -19,7 +20,7 @@ import re
 import unicodedata
 from datetime import date, datetime, time, timedelta
 from enum import Enum
-from typing import Optional, Protocol
+from typing import Literal, Optional, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -48,7 +49,13 @@ class Categoria(str, Enum):
     CERTIFICADO_EMITIDO = "CERTIFICADO_EMITIDO"
     REPOSICION_CONFIRMADA = "REPOSICION_CONFIRMADA"
     NUEVA_FECHA_ENTREGA = "NUEVA_FECHA_ENTREGA"  # "llega el 19", sin decir que es atraso
+    EQUIPO_DETENIDO = "EQUIPO_DETENIDO"  # la grúa no funciona: RESOURCE_UNAVAILABLE en el motor
+    CLIMA = "CLIMA"  # lluvia o viento: WEATHER en el motor
     DESCONOCIDA = "DESCONOCIDA"
+
+
+# Categorías que no son de material: van al motor como DisruptionEvent, sin pasar por abastecimiento.
+CATEGORIAS_EVENTO = (Categoria.EQUIPO_DETENIDO, Categoria.CLIMA)
 
 
 class Elemento(str, Enum):
@@ -56,6 +63,11 @@ class Elemento(str, Enum):
     losa = "losa"
     vigas = "vigas"
     escalera = "escalera"
+
+
+class Fenomeno(str, Enum):
+    lluvia = "lluvia"
+    viento = "viento"
 
 
 class EstadoCertificado(str, Enum):
@@ -67,7 +79,8 @@ class EstadoCertificado(str, Enum):
 
 # Datos que salen del texto y por eso exigen un fragmento que los respalde.
 CAMPOS_EXTRAIDOS = ("material", "piso", "elemento", "sector", "hora_programada",
-                    "dias_atraso", "nueva_fecha_entrega", "nueva_hora_entrega")
+                    "dias_atraso", "nueva_fecha_entrega", "nueva_hora_entrega",
+                    "recurso", "fenomeno", "inicio", "fin", "duracion_dias")
 
 
 class ReporteTerreno(_Base):
@@ -82,6 +95,12 @@ class ReporteTerreno(_Base):
     nueva_fecha_entrega: Optional[date] = None
     nueva_hora_entrega: Optional[time] = None
     estado_certificado: EstadoCertificado = EstadoCertificado.DESCONOCIDO
+    # Equipos y clima. ``fin`` es el día en que se vuelve a trabajar ("hasta mañana": mañana).
+    recurso: Optional[Literal["grua"]] = None
+    fenomeno: Optional[Fenomeno] = None
+    inicio: Optional[date] = Field(None, description="Día en que parte la detención")
+    fin: Optional[date] = Field(None, description="Día en que se vuelve a trabajar")
+    duracion_dias: Optional[int] = Field(None, gt=0, description="«por 2 días», sin fecha de término")
     texto_original: str
     audio_ref: Optional[str] = None
     reportado_por: str
@@ -175,6 +194,21 @@ CATEGORIAS = [
     (Categoria.LLEGADA,
      r"\b(llego|llegaron|recibimos|descargamos|ya esta en obra|ya llego|ya llegaron)\b"),
 ]
+# Equipos y clima. Van después de los de material: "llueve y el hormigón viene atrasado" es material.
+GRUA = r"\b(?:torre\s+)?grua(?:\s+torre)?\b"
+DETENCION = (r"\b(parad[ao]s?|detenid[ao]s?|no funciona\w*|no anda\w*|no opera\w*|no se puede usar|"
+             r"se cayo|cayo|fall[oa]\w*|averiad[ao]s?|en panne|fuera de servicio|mala)\b")
+FENOMENOS = [
+    (Fenomeno.lluvia, r"\b(llueve|lloviendo|lluvias?|llovera|va a llover|precipitaciones?)\b"),
+    (Fenomeno.viento, r"\b(viento\w*|ventarron\w*|rachas?)\b"),
+]
+# Lo que el mensaje dice sobre el presente: la detención parte hoy.
+AHORA = (r"\b(esta|estan|sigue|siguen|se cayo|cayo|no funciona|no anda|no opera|no se puede|"
+         r"llueve|esta lloviendo|hay|hace)\b")
+PRONOSTICO = r"\b(pronostic\w*|anuncia\w*|va a llover|llovera|se espera\w*|viene)\b"
+_DIA = (r"(pasado manana|manana|hoy|(?:el\s+)?(?:" + "|".join(DIAS_SEMANA) + r")|"
+        r"el\s+\d{1,2}(?:\s+de\s+" + _MES + r")?)")
+
 # Verbos de llegada futura: la fecha o la hora que viene después es la nueva entrega.
 ANCLA_ENTREGA = (r"\b(nueva entrega:?|llega|llegan|llegaria|llegarian|llegara|llegaran|viene|vienen|vendria|"
                  r"entregan|entregaran|entregarian|despachan|despacharan|reprogram\w*|"
@@ -253,8 +287,46 @@ def _dia_del_mes(hoy: date, dia: int, mes: Optional[str]) -> date:
     return date(hoy.year + (hoy.month == 12), hoy.month % 12 + 1, dia)
 
 
+def _evento(t: str, hoy: date, datos: dict, frag: dict) -> Optional[Categoria]:
+    """Equipos y clima: categoría, recurso, fenómeno, inicio, fin y duración. Solo lo que se dice."""
+    fenomeno = next(((f, m) for f, patron in FENOMENOS if (m := re.search(patron, t))), None)
+    grua = re.search(GRUA, t)
+    detencion = re.search(DETENCION, t)
+    if fenomeno:
+        categoria = Categoria.CLIMA
+        datos["fenomeno"], frag["fenomeno"] = fenomeno[0], fenomeno[1].group(0)
+    elif grua and detencion:
+        categoria = Categoria.EQUIPO_DETENIDO
+    else:
+        return None
+    if grua:
+        datos["recurso"], frag["recurso"] = "grua", grua.group(0)
+
+    # Fin: "hasta mañana", "hasta el jueves" (el día en que se vuelve a trabajar).
+    m = re.search(r"\bhasta:?\s+" + _DIA + r"\b", t)
+    if m and (f := _fecha(m.group(0), hoy)[0]) is not None:
+        datos["fin"], frag["fin"] = f, m.group(0)
+    m = re.search(r"\b(?:por|durante|unos|como)\s+" + _NUM + r"\s+dias?\b", t)
+    if m:
+        datos["duracion_dias"], frag["duracion_dias"] = _valor(m.group(1)), m.group(0)
+
+    # Inicio: un día dicho fuera de "hasta" ("mañana se pronostica lluvia", "desde el lunes"),
+    # o el presente ("está parada", "se cayó", "llueve"), que es hoy.
+    sin_hasta = re.sub(r"\bhasta:?\s+" + _DIA + r"\b", " ", t)
+    m = re.search(r"(?:\bdesde\s+)?\b" + _DIA + r"\b", sin_hasta)
+    if m and (f := _fecha(m.group(0), hoy)[0]) is not None:
+        datos["inicio"], frag["inicio"] = f, m.group(0)
+        # Un pronóstico para un día dado ("mañana se pronostica lluvia") es la ventana de ese día.
+        if (categoria == Categoria.CLIMA and re.search(PRONOSTICO, t)
+                and "fin" not in datos and "duracion_dias" not in datos):
+            datos["fin"], frag["fin"] = f + timedelta(days=1), m.group(0)
+    elif (m := re.search(AHORA, t)) and not re.search(PRONOSTICO, t):
+        datos["inicio"], frag["inicio"] = hoy, m.group(0)
+    return categoria
+
+
 class ExtractorReglas:
-    """Extracción con expresiones regulares para las frases típicas de materiales.
+    """Extracción con expresiones regulares para las frases típicas de materiales, equipos y clima.
 
     No usa red. Lo que no reconoce queda en None (o DESCONOCIDA / DESCONOCIDO).
     """
@@ -309,6 +381,9 @@ class ExtractorReglas:
 
         if categoria == Categoria.DESCONOCIDA and "nueva_fecha_entrega" in datos:
             categoria = Categoria.NUEVA_FECHA_ENTREGA
+
+        if categoria == Categoria.DESCONOCIDA and "material" not in datos:
+            categoria = _evento(t, hoy, datos, frag) or categoria
 
         certificado = {Categoria.ENSAYO_RECHAZADO: EstadoCertificado.RECHAZADO,
                        Categoria.CERTIFICADO_PENDIENTE: EstadoCertificado.PENDIENTE,
