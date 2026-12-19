@@ -120,8 +120,7 @@
     align-self: flex-start; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
     padding: 2px 8px; border-radius: 999px; background: var(--fondo); color: var(--naranja);
   }
-  .opcion .aviso { font-size: 14px; color: var(--aviso); }
-  .opcion.recomendada .aviso { color: #3a2200; font-weight: 600; }
+  .burbuja .aviso { font-size: 14px; color: var(--aviso); }
   .opcion .estado:empty { display: none; }
   .opcion .estado { font-size: 14px; font-weight: 700; }
   .opcion:disabled { cursor: default; }
@@ -323,6 +322,7 @@ function respuesta(r) {
   if (r.interpretado) html += `<p class="tenue">Entendí: «${escapar(r.interpretado)}»</p>`;
   html += `<p>${resaltar(r.resumen)}</p>`;
   for (const p of r.preguntas || []) html += `<p class="pregunta">${resaltar(p)}</p>`;
+  for (const d of r.descartadas || []) html += `<p class="aviso">No se ofrece ${resaltar(d)}: usa material antes de su llegada.</p>`;
   const b = burbuja("agente", html);
   if (r.alternativas && r.alternativas.length) {
     const grupo = document.createElement("div");
@@ -347,7 +347,6 @@ function opcion(propuestaId, o, grupo) {
     `<span class="nombre">${o.opcion}. ${escapar(o.nombre)}</span>` +
     `<span class="cifras"><span class="dato">${dias(o.dias_atraso)}</span> de atraso · ` +
     `<span class="dato">${clp(o.costo_clp)}</span>${cambios}</span>` +
-    (o.advertencias || []).map(a => `<span class="aviso">Ojo: ${escapar(a)}</span>`).join("") +
     '<span class="estado"></span>';
   boton.onclick = () => aprobar(propuestaId, o, grupo, boton);
   return boton;

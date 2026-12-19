@@ -77,7 +77,7 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 - **Mensajes.** Cada `mensaje_id` se procesa una sola vez. Un reintento devuelve la misma respuesta con `repetido: true`, y el mismo id con otro texto da 409.
 - **Remitentes.** Solo los autorizados reportan y aprueban; el resto recibe 403. La lista se define en `CONSTRUCTIQ_TERRENO_REMITENTES="+569…=Ana Pérez;jefe_obra=Jefe de obra"`, y sin esa variable vale `jefe_obra`.
 - **Propuestas vencidas.** Si llegó otra novedad desde que se calculó la propuesta, `Integracion.aprobar` la rechaza y el chat pide reenviar el reporte (409).
-- **Advertencias.** Cada alternativa se revisa contra la disponibilidad de los lotes en riesgo. Si programa una partida antes de que llegue su material, la opción lo dice en `advertencias` (ver pendientes).
+- **Material antes de su llegada.** Abastecimiento restringe cada partida pendiente a la disponibilidad de su lote antes de llamar al motor, y `Integracion.aprobar` veta la alternativa que use material antes de llegar (commit 7a2bc2e). El chat usa el mismo veto (`material_fuera_de_plazo`): una alternativa vetada no se ofrece como botón y queda en `descartadas`, porque tocarla terminaría en 409. Con la prevención activa no debería ocurrir, así que es solo un resguardo.
 
 ## Tiempos de cálculo
 
@@ -105,14 +105,17 @@ CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista: 
 
 ## Aprobación de eventos que no son de material
 
-Las propuestas de material salen de `Integracion.proponer` y se aprueban con `Integracion.aprobar`, que comprueba que el corte de abastecimiento siga vigente. Los eventos de grúa o clima (`RESOURCE_UNAVAILABLE`, `WEATHER`) irán directo al motor con `ReplanningService.submit_events`, así que `Integracion` no conoce esas propuestas. `SesionTerreno.aprobar` las aprueba con `motor.approve` y luego llama a `Integracion.conciliar()` con el candado de abastecimiento, para que los lotes y los ciclos sigan el programa nuevo. `test_aprobar_evento_directo_al_motor_y_conciliar` cubre ese camino. Si abastecimiento expone un método para esto, se reemplaza esa rama.
+Las propuestas de material salen de `Integracion.proponer` y se aprueban con `Integracion.aprobar`, que comprueba que el corte de abastecimiento siga vigente. Los eventos de grúa o clima (`RESOURCE_UNAVAILABLE`, `WEATHER`) irán directo al motor con `ReplanningService.submit_events`, así que `Integracion` no conoce esas propuestas. `ReplanningService.approve` no consulta el veto de abastecimiento (pendiente con el motor en el README de abastecimiento), así que `SesionTerreno.aprobar` revisa `material_fuera_de_plazo` antes de aprobar, aprueba con `motor.approve` y luego llama a `Integracion.conciliar()` con el candado de abastecimiento, para que los lotes y los ciclos sigan el programa nuevo. Lo cubren `test_aprobar_evento_directo_al_motor_y_conciliar` y `test_aprobacion_directa_respeta_el_veto_de_abastecimiento`. Si abastecimiento expone un método para esto, se reemplaza esa rama.
 
 ## Pendientes
 
 **Para Alexis (abastecimiento)**
 
 1. **Novedad de «no recibido».** Con el reloj en la fecha de entrega, la simulación marca el lote como recibido automáticamente (`auto_avance`). Un «no llegó el hormigón, llega en 2 días» dicho ese día choca con ese estado, y el normalizador pregunta «¿confirmas que no llegó?». Hace falta una novedad que revierta la llegada simulada (entrega vencida no es entrega recibida). Por eso la demo usa «viene atrasado 2 días».
-2. **Partidas del lote agregado.** `Integracion.preparar` restringe solo las partidas que hoy empiezan antes de la nueva disponibilidad. El motor puede adelantar otra partida del mismo lote: con 2 pisos, un atraso de HO-P2 mueve MUR4 al 2 de abril, antes de que el hormigón llegue el 4. Propuesta: restringir todas las partidas pendientes del lote en riesgo, o definir lotes por vertido. Mientras tanto, el chat lo muestra en `advertencias`. En la demo de 12 pisos con HO-P6 no ocurre.
+
+**Resuelto**
+
+- **Partidas del lote agregado** (antes pendiente 2). `Integracion.preparar` restringía solo las partidas que empezaban antes de la nueva disponibilidad, y con 2 pisos el motor adelantaba MUR4 de HO-P2 antes de que llegara el hormigón. Lo resolvió 7a2bc2e (prevención y veto). `test_demo_de_punta_a_punta` ahora exige que, tras aprobar, HO-P2 no quede en riesgo.
 
 **De este módulo**
 
@@ -120,3 +123,7 @@ Las propuestas de material salen de `Integracion.proponer` y se aprueban con `In
 - Extractor con LLM que implemente el protocolo `Extractor`, con `ExtractorReglas` como respaldo sin red.
 - Audio con Whisper y conector de MS Project con `mspdi`.
 - La sesión vive en la memoria de un proceso: los ids procesados y las aprobaciones se pierden al reiniciar.
+
+## Pruebas y no determinismo
+
+Las fechas de los lotes salen de la línea base del motor, que CP-SAT calcula con límite de tiempo. Con el CPU cargado la línea base cambia (con 2 pisos se midieron 1592, 1616 y 1640 h), y con ella pueden moverse las fechas de entrega. Por eso las pruebas de la API leen las fechas de la sesión (`GET /terreno/demo/lotes`) en vez de suponerlas. `test_sin_piso_usa_la_entrega_en_transito` suponía que HO-P1 se entregaba el 8 de marzo, y eso la volvía inestable.

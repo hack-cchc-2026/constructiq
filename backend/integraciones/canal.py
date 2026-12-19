@@ -5,9 +5,11 @@
 - Los mensajes se procesan de a uno (candado), así un reintento concurrente no duplica la novedad.
 - Las novedades de material se registran en abastecimiento y la propuesta la calcula
   ``Integracion.proponer``, con el mensaje como evidencia del lote.
-- Aprobar: si la propuesta salió de ``Integracion.proponer`` se usa ``Integracion.aprobar``.
-  Si salió de un evento directo al motor (grúa, clima: aún por hacer), se aprueba con
-  ``motor.approve`` y luego ``Integracion.conciliar()`` (ver README).
+- Aprobar: si la propuesta salió de ``Integracion.proponer`` se usa ``Integracion.aprobar``, que
+  aplica el veto de abastecimiento. Si salió de un evento directo al motor (grúa, clima: aún por
+  hacer), se revisa el mismo veto, se aprueba con ``motor.approve`` y luego
+  ``Integracion.conciliar()`` (ver README).
+- Las alternativas vetadas (material antes de su llegada) no se ofrecen: van en ``descartadas``.
 """
 from __future__ import annotations
 
@@ -17,13 +19,13 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.abastecimiento import reglas
-from backend.abastecimiento.integracion import Integracion, _hora
+from backend.abastecimiento.comparacion import material_fuera_de_plazo
+from backend.abastecimiento.integracion import Integracion
 from constructiq.domain.exceptions import StaleProposalError
 from constructiq.domain.models import ApprovalStatus, Proposal
 
 from .config import ConfigTerreno
-from .normalizador import EstadoNormalizacion, Resultado, fecha_corta, procesar
+from .normalizador import EstadoNormalizacion, Resultado, procesar
 from .reporte import Categoria, Extractor, MensajeTerreno, extraer
 
 log = logging.getLogger(__name__)
@@ -52,8 +54,6 @@ class Opcion(_Base):
     costo_clp: int = Field(description="Costo incremental")
     cambios: Optional[int] = None
     recomendada: bool = False
-    advertencias: list[str] = Field(default_factory=list,
-                                    description="Partidas que usan un lote en riesgo antes de su disponibilidad")
 
 
 class RespuestaChat(_Base):
@@ -65,6 +65,8 @@ class RespuestaChat(_Base):
     novedad_registrada: bool = False
     propuesta_id: Optional[str] = None
     alternativas: list[Opcion] = Field(default_factory=list)
+    descartadas: list[str] = Field(default_factory=list,
+                                   description="Alternativas no ofrecidas por el veto de abastecimiento")
     texto: str = Field(description="Texto listo para mostrar en el chat")
     interpretado: Optional[str] = Field(
         None, description="Si el mensaje respondía una pregunta: el texto combinado que se analizó")
@@ -100,14 +102,15 @@ def _clp(monto: int) -> str:
     return "$" + f"{monto:,}".replace(",", ".")
 
 
-def opciones(propuesta: Proposal, advertencias: Optional[dict[str, list[str]]] = None) -> list[Opcion]:
-    """Hasta 3 alternativas aprobables y distintas: la recomendada primero."""
-    advertencias = advertencias or {}
+def opciones(propuesta: Proposal, vetos: Optional[dict[str, list[dict]]] = None) -> list[Opcion]:
+    """Hasta 3 alternativas aprobables, distintas y sin veto de abastecimiento: la recomendada primero."""
+    vetos = vetos or {}
+
     def orden(a):
         return (a.id != propuesta.recommended_id, a.dominated, a.makespan_h, a.cost_clp, a.n_changes or 0)
 
     vistas, salida = set(), []
-    for a in sorted((a for a in propuesta.alternatives if a.approvable), key=orden):
+    for a in sorted((a for a in propuesta.alternatives if a.approvable and a.id not in vetos), key=orden):
         firma = (a.makespan_h, a.cost_clp, a.n_changes)
         if firma in vistas:
             continue
@@ -115,8 +118,7 @@ def opciones(propuesta: Proposal, advertencias: Optional[dict[str, list[str]]] =
         salida.append(Opcion(opcion=len(salida) + 1, alternativa_id=a.id, nombre=a.label,
                              dias_atraso=_dias(max(0, a.makespan_h - propuesta.baseline_makespan_h)),
                              costo_clp=a.cost_clp, cambios=a.n_changes,
-                             recomendada=a.id == propuesta.recommended_id,
-                             advertencias=advertencias.get(a.id, [])))
+                             recomendada=a.id == propuesta.recommended_id))
         if len(salida) == MAX_OPCIONES:
             break
     return salida
@@ -200,30 +202,24 @@ class SesionTerreno:
             return RespuestaChat(estado="sin_propuesta", resumen=resumen, texto=resumen, **base)
         return self._con_calculo(resultado, calculo, base)
 
-    def _advertencias(self, propuesta: Proposal) -> dict[str, list[str]]:
-        """Revisa cada alternativa contra la disponibilidad de los lotes en riesgo de abastecimiento.
+    def _vetos(self, propuesta: Proposal) -> dict[str, list[dict]]:
+        """Alternativas que usan material antes de su llegada, según el veto de abastecimiento.
 
-        Integracion.preparar restringe solo las partidas que hoy empiezan antes de la llegada; el
-        motor puede adelantar otra partida del mismo lote agregado (pendiente para Alexis, ver README).
+        Integracion.proponer ya restringe cada partida a la disponibilidad de su lote y
+        Integracion.aprobar rechaza estas alternativas: aquí solo se evita ofrecerlas en el chat.
         """
-        svc, proyecto = self.svc, self.motor.ws.project
-        with svc.lock:
-            corte = max(proyecto.status_h, _hora(proyecto, svc.hoy))
-            limites = []
-            for lote in svc.lotes.values():
-                proveedor = svc.proveedores[lote.proveedor_id]
-                disponible = reglas.fecha_disponible(lote, proveedor, svc.hoy)
-                if disponible is not None and reglas.en_riesgo(lote, proveedor, svc.hoy):
-                    limites.append((lote, disponible, _hora(proyecto, disponible)))
+        guardada = self.integracion.fichas.get(propuesta.id)
+        proyectos = getattr(self.motor, "_proposal_projects", {}).get(propuesta.id, {})
         salida = {}
-        for a in propuesta.alternatives:
-            tramos = a.schedule.by_id()
-            for lote, disponible, limite in limites:
-                antes = [p for p in lote.partidas if p in tramos and corte <= tramos[p].start_h < limite]
-                if antes:
-                    salida.setdefault(a.id, []).append(
-                        f"programa {len(antes)} {'partida' if len(antes) == 1 else 'partidas'} con {lote.id} "
-                        f"antes de su llegada ({fecha_corta(disponible)})")
+        with self.svc.lock:
+            for a in propuesta.alternatives:
+                proyecto = guardada["proyecto"] if guardada else proyectos.get(a.id)
+                if proyecto is None:
+                    continue
+                fuera = material_fuera_de_plazo(self.svc, proyecto, a.schedule,
+                                                guardada["asignacion"] if guardada else None)
+                if fuera:
+                    salida[a.id] = fuera
         return salida
 
     @staticmethod
@@ -249,20 +245,31 @@ class SesionTerreno:
             resumen = f"{r.resumen} No hay una propuesta aprobable ({propuesta.status.value}). {detalle}".strip()
             return RespuestaChat(estado="sin_propuesta", resumen=resumen, propuesta_id=propuesta.id,
                                  texto=resumen, **base)
-        alternativas = opciones(propuesta, self._advertencias(propuesta))
+        vetos = self._vetos(propuesta)
+        alternativas = opciones(propuesta, vetos)
+        nombres = {a.id: a.label for a in propuesta.alternatives}
+        descartadas = [f"{nombres[aid]}: {f[0]['partida']} parte antes de que llegue {f[0]['lote']}"
+                       + (f" (y {len(f) - 1} partidas más)" if len(f) > 1 else "")
+                       for aid, f in vetos.items() if aid in nombres]
         impacto = _dias(max(0, propuesta.passive_makespan_h - propuesta.baseline_makespan_h))
         resumen = (f"{r.resumen} Sin reorganizar, el término se atrasa {_texto_dias(impacto)}."
                    if impacto else f"{r.resumen} El término no se atrasa.")
+        no_ofrecidas = [f"No se ofrece {d}." for d in descartadas]
+        if not alternativas:
+            resumen += " Ninguna alternativa respeta la llegada del material."
+            return RespuestaChat(estado="sin_propuesta", resumen=resumen, propuesta_id=propuesta.id,
+                                 descartadas=descartadas, texto="\n".join([resumen, *no_ofrecidas]), **base)
         lineas = [resumen]
         for o in alternativas:
             cambios = f", {o.cambios} cambios" if o.cambios is not None else ""
             marca = " (recomendada)" if o.recomendada else ""
             lineas.append(f"{o.opcion}) {o.nombre}: {_texto_dias(o.dias_atraso)} de atraso, "
                           f"{_clp(o.costo_clp)}{cambios}{marca}")
-            lineas += [f"   Ojo: {a}." for a in o.advertencias]
+        lineas += no_ofrecidas
         lineas.append("Toca una opción para aprobarla.")
         return RespuestaChat(estado="propuesta", resumen=resumen, propuesta_id=propuesta.id,
-                             alternativas=alternativas, texto="\n".join(lineas), **base)
+                             alternativas=alternativas, descartadas=descartadas,
+                             texto="\n".join(lineas), **base)
 
     # ------------------------------------------------------------------ aprobación
     def aprobar(self, solicitud: SolicitudAprobacion) -> RespuestaAprobacion:
@@ -284,7 +291,12 @@ class SesionTerreno:
                 if solicitud.propuesta_id in self.integracion.revisiones_propuestas:
                     self.integracion.aprobar(solicitud.propuesta_id, solicitud.alternativa_id, responsable)
                 else:
-                    # Evento directo al motor (sin revisión de abastecimiento): aprobar y conciliar.
+                    # Evento directo al motor: ReplanningService.approve no consulta el veto de
+                    # abastecimiento, así que se revisa aquí antes de aprobar y luego se concilia.
+                    veto = self._vetos(propuesta).get(alternativa.id)
+                    if veto:
+                        raise ValueError("Veto de abastecimiento: " + ", ".join(
+                            f"{f['partida']} parte antes de que llegue {f['lote']}" for f in veto[:3]))
                     self.motor.approve(solicitud.propuesta_id, solicitud.alternativa_id, responsable)
                     with self.svc.lock:
                         self.integracion.conciliar()
