@@ -92,9 +92,10 @@ def test_nota_distingue_optimo_demostrado_de_factible_por_tiempo():
 
 
 def test_la_config_de_la_demo_deja_a_cp_sat_su_tiempo():
-    """time_budget_s también limita a A1: debe alcanzar para cp_time_s y las variantes."""
+    """time_budget_s también limita a A1, que corre primero: debe cubrir cp_time_s y lo previo."""
+    from .config import MARGEN_PREVIO_A1_S
     c = ConfigCalculo()
-    assert c.time_budget_s >= c.cp_time_s + 2 * c.hypothesis_cp_time_s
+    assert c.a1_recibe_cp_time and c.time_budget_s >= c.cp_time_s + MARGEN_PREVIO_A1_S
 
 
 # ---- Escenario HO-P6 por la ruta real del chat ---------------------------------------------------
@@ -159,3 +160,10 @@ def test_ho_p6_otros_atrasos_cumplen_los_invariantes(dias):
     if r.estado == "sin_cambios":
         return
     _invariantes(r, propuesta)
+
+
+def test_a1_recibe_cp_time_segun_plazo_global():
+    from .config import MARGEN_PREVIO_A1_S, ConfigCalculo
+    assert ConfigCalculo().a1_recibe_cp_time
+    assert not ConfigCalculo(time_budget_s=5, cp_time_s=6, hypothesis_cp_time_s=2).a1_recibe_cp_time
+    assert ConfigCalculo(time_budget_s=6 + MARGEN_PREVIO_A1_S, cp_time_s=6).a1_recibe_cp_time

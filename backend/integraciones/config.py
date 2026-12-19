@@ -34,23 +34,28 @@ class ConfigTerreno:
 
 # Tiempos de cálculo de la propuesta. time_budget_s es el plazo global de la corrida y limita
 # todo, también a CP-SAT de la reprogramación principal (A1): A1 recibe min(cp_time_s, lo que quede).
-# Con 5 / 6 / 2 a A1 le quedaban ~4,7 s y en HO-P6 su mejor candidato podía ser el propio programa
-# pasivo (scripts/diagnostico_ho_p6.py, docs/motor/diagnostico_ho_p6.md). time_budget_s debe cubrir
-# cp_time_s más las variantes de estabilidad (2 × hypothesis_cp_time_s).
+# Antes de CP-SAT de A1 corren el corte, el pasivo y el portafolio heurístico (~1,2 s con 12 pisos),
+# de ahí MARGEN_PREVIO_A1_S. Con 5 / 6 / 2 a A1 le quedaban ~4,7 s y en HO-P6 su mejor candidato
+# podía ser el propio programa pasivo (scripts/diagnostico_ho_p6.py, docs/motor/diagnostico_ho_p6.md).
+# Valores medidos por Ignacio con el caso base de 12 pisos y la frase de la demo, HO-P6 con 5 días
+# (ver README): el mínimo probado con que la recomendada recuperó todo el atraso en 5 de 5 corridas,
+# en unos 14 s. Con 6 / 5 fue 1 de 5.
 VARIABLE_TIEMPO = "CONSTRUCTIQ_TERRENO_TIEMPO_S"
 VARIABLE_CP = "CONSTRUCTIQ_TERRENO_CP_S"
 VARIABLE_HIPOTESIS = "CONSTRUCTIQ_TERRENO_HIPOTESIS_S"
+MARGEN_PREVIO_A1_S = 1.5
 
 
 @dataclass(frozen=True)
 class ConfigCalculo:
-    time_budget_s: float = 10
-    cp_time_s: float = 6
+    time_budget_s: float = 10.5
+    cp_time_s: float = 7
     hypothesis_cp_time_s: float = 2
 
     @property
     def a1_recibe_cp_time(self) -> bool:
-        return self.time_budget_s >= self.cp_time_s + 2 * self.hypothesis_cp_time_s
+        """A1 corre primero: recibe cp_time_s completo si el plazo global cubre lo previo a CP-SAT."""
+        return self.time_budget_s >= self.cp_time_s + MARGEN_PREVIO_A1_S
 
     def motor_cfg(self) -> dict:
         return dict(cp_time_s=self.cp_time_s, hypothesis_cp_time_s=self.hypothesis_cp_time_s)
@@ -74,7 +79,7 @@ class ConfigCalculo:
             valores[campo] = valor
         c = cls(**valores)
         if not c.a1_recibe_cp_time:
-            log.warning("time_budget_s=%s no cubre cp_time_s=%s + 2 × hypothesis_cp_time_s=%s: CP-SAT de la "
-                        "reprogramación recibirá menos tiempo y puede no mejorar el programa pasivo",
-                        c.time_budget_s, c.cp_time_s, c.hypothesis_cp_time_s)
+            log.warning("time_budget_s=%s no cubre cp_time_s=%s + %s s previos: CP-SAT de la reprogramación "
+                        "recibirá menos tiempo y puede no mejorar el programa pasivo",
+                        c.time_budget_s, c.cp_time_s, MARGEN_PREVIO_A1_S)
         return c
