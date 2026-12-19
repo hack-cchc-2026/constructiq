@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from constructiq.domain.models import DisruptionEvent, EventType
 from .api import crear_app_demo, crear_router, nueva_sesion
 from .canal import SesionTerreno, SolicitudAprobacion
-from .config import ConfigTerreno
+from .config import ConfigCalculo, ConfigTerreno
 from .normalizador import fecha_corta
 
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
@@ -259,15 +259,25 @@ def test_aprobacion_directa_respeta_el_veto_de_abastecimiento():
     assert sesion.motor.ws.project.version == 1
 
 
+FRASE_DEMO_12_PISOS = "El hormigón del piso 6 viene atrasado 5 días"
+
+
 @pytest.mark.slow
 def test_demo_ho_p6_con_doce_pisos():
-    """Con los tiempos de la demo (ConfigCalculo): bajo 10 s y la recomendada recupera todo el atraso."""
+    """La frase de la demo con sus tiempos (ConfigCalculo, como crear_app_demo): sin reorganizar el
+    término se atrasa, y la recomendada recupera todo el atraso."""
     import time
-    cliente = TestClient(crear_app_demo())
+    calculo = ConfigCalculo.desde_entorno()
+    sesion = nueva_sesion(motor_cfg=calculo.motor_cfg(), time_budget_s=calculo.time_budget_s)
+    app = FastAPI()
+    app.include_router(crear_router(lambda: sesion))
+    cliente = TestClient(app)
     inicio = time.perf_counter()
-    chat = enviar(cliente, "El hormigón del piso 6 viene atrasado 2 días").json()
+    chat = enviar(cliente, FRASE_DEMO_12_PISOS).json()
     print(f"propuesta HO-P6 en {time.perf_counter() - inicio:.1f} s")
     assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P6"
+    propuesta = sesion.motor.proposals[chat["propuesta_id"]]
+    assert propuesta.passive_makespan_h > propuesta.baseline_makespan_h, "sin reorganizar, el término debe atrasarse"
     o = chat["alternativas"][0]
     assert o["recomendada"] and o["dias_atraso"] == 0 and chat["descartadas"] == []
     a = cliente.post("/terreno/aprobar", json=dict(propuesta_id=chat["propuesta_id"],
@@ -280,7 +290,8 @@ def test_chat_web_se_sirve(cliente):
     r = cliente.get("/terreno/chat")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
     html = r.text
-    for esperado in ("Analizando el impacto en la obra", "La grúa está parada hasta mañana", "/terreno/mensaje", "/terreno/aprobar",
+    for esperado in ("El agente está evaluando alternativas y verificando que se puedan ejecutar",
+                     "La grúa no funciona por 5 días", "/terreno/mensaje", "/terreno/aprobar",
                      "/terreno/demo/reiniciar", "#FF6B1A", "#43C6DB", "#050607", "Mona Sans"):
         assert esperado in html
 
@@ -314,7 +325,7 @@ def test_no_llego_sin_piso_y_respuesta(cliente):
 
 def test_config_de_tiempos(monkeypatch):
     from .config import ConfigCalculo
-    assert ConfigCalculo.desde_entorno() == ConfigCalculo(time_budget_s=5, cp_time_s=6, hypothesis_cp_time_s=2)
+    assert ConfigCalculo.desde_entorno() == ConfigCalculo(time_budget_s=10.5, cp_time_s=7, hypothesis_cp_time_s=2)
     monkeypatch.setenv("CONSTRUCTIQ_TERRENO_TIEMPO_S", "3,5")
     monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "8")
     config = ConfigCalculo.desde_entorno()

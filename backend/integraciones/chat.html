@@ -182,7 +182,7 @@
 <script>
 "use strict";
 const REMITENTE = new URLSearchParams(location.search).get("remitente") || "jefe_obra";
-const SUGERENCIAS = ["El hormigón del piso 6 viene atrasado 2 días", "La grúa está parada hasta mañana", "No llegó el hormigón"];
+const SUGERENCIAS = ["El hormigón del piso 6 viene atrasado 5 días", "La grúa no funciona por 5 días", "No llegó el hormigón"];
 const MESES = "ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic";
 
 const log = document.getElementById("log");
@@ -285,7 +285,8 @@ function bienvenida() {
 function escribiendo() {
   const b = burbuja("agente",
     '<div class="escribiendo"><span class="puntos"><i></i><i></i><i></i></span>' +
-    '<span>Analizando el impacto en la obra… <span class="seg"></span></span></div>');
+    '<span>El agente está evaluando alternativas y verificando que se puedan ejecutar… ' +
+    '<span class="seg">0 s</span></span></div>');
   const inicio = Date.now();
   const seg = b.querySelector(".seg");
   const reloj = setInterval(() => { seg.textContent = `${Math.floor((Date.now() - inicio) / 1000)} s`; }, 1000);

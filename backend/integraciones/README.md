@@ -16,7 +16,7 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
 | `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
-| `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: indicadores con semáforo, antes y después por piso, caso real |
+| `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: estado del programa, visor de la torre, riesgos, desviaciones, acciones, presupuesto y caso real |
 
 ## Demo
 
@@ -28,23 +28,23 @@ Desde la raíz, con el motor y el agente instalados (`requirements.txt`) y las d
 
 Abrir http://127.0.0.1:8732/terreno/chat (desde el celular, con la IP del computador en la misma red y `--host 0.0.0.0`). Es un solo archivo HTML, sin frameworks ni build: burbujas, botones grandes para aprobar, ejemplos de la demo con un toque y un botón para reiniciar. La fuente Mona Sans se carga desde Google Fonts y, sin internet, se usa la del sistema.
 
-La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y cada propuesta unos 8 s (ver [Tiempos de cálculo](#tiempos-de-cálculo)). `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes. Cada sesión registra un corte de bodega simulado del día en 0 kg (`SIM-BOD-DEMO`): sin corte, abastecimiento no propone atrasos de acero y pide el inventario (P0 de abastecimiento).
+La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y cada propuesta unos 14 s (ver [Tiempos de cálculo](#tiempos-de-cálculo)). `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes. Cada sesión registra un corte de bodega simulado del día en 0 kg (`SIM-BOD-DEMO`): sin corte, abastecimiento no propone atrasos de acero y pide el inventario (P0 de abastecimiento).
 
 **Caso 1: imprevisto con propuesta.** El reloj de la sesión es el 1 de marzo de 2027 y HO-P6 está comprometido para el 6 de agosto.
 
 ```json
 POST /terreno/mensaje
-{"mensaje_id": "WA-0001", "remitente": "jefe_obra", "texto": "El hormigón del piso 6 viene atrasado 2 días"}
+{"mensaje_id": "WA-0001", "remitente": "jefe_obra", "texto": "El hormigón del piso 6 viene atrasado 5 días"}
 ```
 
 ```text
-HO-P6: entrega del 6 ago pasa al 8 ago (2 días de atraso). Sin reorganizar, el término se atrasa 12 días.
-1) Reprogramacion optima sin costo adicional: 0 días de atraso, $0, 3 cambios (recomendada)
-2) Mantener orden vigente (pasivo): 12 días de atraso, $0, 226 cambios
+HO-P6: entrega del 6 ago pasa al 11 ago (5 días de atraso). Sin reorganizar, el término se atrasa 7 días.
+1) Reprogramación verificada: 0 días de atraso, $0, 9 cambios (recomendada)
+2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 222 cambios
 Toca una opción para aprobarla.
 ```
 
-La respuesta trae además `propuesta_id` y, para cada opción, `alternativa_id`, `dias_atraso`, `costo_clp` y `cambios`. El impacto pasivo puede variar entre ejecuciones (12 o 14 días) porque CP-SAT calcula con tiempo límite. Aprobar es un toque:
+La respuesta trae además `propuesta_id` y, para cada opción, `alternativa_id`, `dias_atraso`, `costo_clp` y `cambios`. El número de cambios puede variar entre ejecuciones porque CP-SAT calcula con tiempo límite. Aprobar es un toque:
 
 ```json
 POST /terreno/aprobar
@@ -87,23 +87,27 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 
 | Variable | Qué controla | Demo |
 |---|---|---|
-| `CONSTRUCTIQ_TERRENO_TIEMPO_S` | `time_budget_s` de la propuesta | 5 |
-| `CONSTRUCTIQ_TERRENO_CP_S` | `cp_time_s`: tiempo de CP-SAT para A1 | 6 |
+| `CONSTRUCTIQ_TERRENO_TIEMPO_S` | `time_budget_s` de la propuesta | 10,5 |
+| `CONSTRUCTIQ_TERRENO_CP_S` | `cp_time_s`: tiempo de CP-SAT para A1 | 7 |
 | `CONSTRUCTIQ_TERRENO_HIPOTESIS_S` | `hypothesis_cp_time_s`: variantes e hipótesis | 2 |
 
-Medición con 12 pisos y «El hormigón del piso 6 viene atrasado 2 días». Se considera correcto si A1 recupera todo el atraso (0 días):
+**Frase de la demo: «El hormigón del piso 6 viene atrasado 5 días».** Sin reorganizar, el término se atrasa 7 días, y la «Reprogramación verificada» recupera todo el atraso (0 días, $0). Con 2 días de atraso, el que se usaba antes, la línea base suele absorber el atraso con su holgura y no hay nada que recuperar.
 
-| `time_budget_s` / `cp_time_s` / hipótesis | Tiempo | A1 con 0 días |
-|---|---|---|
-| 30 / 20 / 8 (motor por defecto) | 22 a 25 s | 2 de 2 |
-| 1 / 20 / 8 | 16 a 18 s | 2 de 2 |
-| 5 / 4 / 2 | 6 s | 5 de 5 |
-| 5 / 5 / 2 | 7 a 10 s | 2 de 3 (una vez quedó con 6 días) |
-| **5 / 6 / 2** | **8 s** | **9 de 9** |
-| 5 / 7 / 2 | 9 s | 6 de 6 |
-| 1 / 2 o 3 / 8 | 9 a 12 s | 0 de 4 (8 días; además activa las hipótesis) |
+Medición con 12 pisos y HO-P6 con 5 días. Cada corrida es un proceso nuevo, con su propia línea base, como al iniciar la demo. Se considera correcto si el pasivo atrasa el término y la recomendada queda en 0 días. `time_budget_s` se subió en proporción a `cp_time_s` (1,5 veces):
 
-CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista: bajo 6 s puede perder la solución óptima. En un computador más lento conviene subir `CONSTRUCTIQ_TERRENO_CP_S` a 7 u 8. `test_demo_ho_p6_con_doce_pisos` (slow) imprime el tiempo y exige que la recomendada tenga 0 días.
+| `cp_time_s` / `time_budget_s` | Pasivo | Recomendada con 0 días | Tiempo de la propuesta |
+|---|---|---|---|
+| 6 / 5 (los valores anteriores) | +7 días en 5 de 5 | 1 de 5: en las otras 4 solo ofrece mantener el orden (+7) | 7,4 a 11,0 s |
+| **7 / 10,5** | **+7 días en 5 de 5** | **5 de 5** | **13,1 a 14,1 s** |
+| 8 / 12 | +7 días en 5 de 5 | 5 de 5 | 13,9 a 15,9 s |
+| 9 / 13,5 | +7 días en 5 de 5 | 5 de 5 | 15,9 a 16,3 s |
+| 10 / 15 | +7 días en 5 de 5 | 5 de 5 | 17,1 a 18,4 s |
+
+La fila 6 / 5 se midió antes de fusionar el PR #17 (veto logístico único). Las demás, con #17 en `main`, salvo 10 / 15, que también es anterior.
+
+El impacto pasivo no cambió con más tiempo. Lo que cambia es si el motor alcanza a encontrar y verificar la reprogramación que recupera todo el atraso. Por eso la demo usa 7 / 10,5, el mínimo probado que la encontró siempre. La espera sube de unos 9 s a unos 14 s. Mientras tanto, el chat muestra los segundos transcurridos y «El agente está evaluando alternativas y verificando que se puedan ejecutar».
+
+CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista. En un computador más lento conviene subir `CONSTRUCTIQ_TERRENO_CP_S` a 8 o 9, con `CONSTRUCTIQ_TERRENO_TIEMPO_S` en proporción. `test_demo_ho_p6_con_doce_pisos` (slow, la corre el CI) usa estos tiempos, imprime cuánto demoró y exige que el pasivo atrase el término y que la recomendada quede en 0 días.
 
 ## Plan aprobado para MS Project
 
@@ -131,24 +135,30 @@ No lleva recursos ni asignaciones. Se escribe con `xml.etree` de la biblioteca e
 
 ## Vista de gerencia
 
-`GET /terreno/gerencia` es un panel para pantalla de computador, con los datos clave para no tener que interpretarlos. Se actualiza solo cada 4 s: cuando el jefe de obra aprueba desde el chat, el panel cambia y marca los indicadores un momento. Los datos están en `GET /terreno/gerencia/resumen` (solo lectura, sin identidad, como los paneles de abastecimiento en modo demo).
+`GET /terreno/gerencia` es un panel para pantalla de computador, con los datos clave para no tener que interpretarlos. Se actualiza solo cada 4 s. Cuando el jefe de obra aprueba desde el chat, el panel cambia sin recargar, y el estado y el visor se marcan un momento. Los datos están en `GET /terreno/gerencia/resumen` (solo lectura, sin identidad, como los paneles de abastecimiento en modo demo). Los bloques, de arriba hacia abajo:
 
-| Indicador | De dónde sale | Semáforo |
+| Bloque | De dónde sale | Semáforo |
 |---|---|---|
-| Desvío del término | Término vigente contra el plan base (versión 1, la `original_schedule` de la primera aprobación). Si hay una propuesta abierta, también muestra cuánto se atrasa si no se decide | Verde sin atraso, ámbar hasta 7 días, rojo sobre 7 |
-| Costo estimado del atraso | Días de desvío por el costo diario de la obra, más las primas aprobadas | Gris si hay atraso y no se conoce el costo diario |
-| Lotes en riesgo | Lotes en riesgo y las próximas entregas, con la holgura de `Integracion.sensibilidad`: «puede atrasarse hasta X días sin mover el término» | Rojo si un lote mueve el término, ámbar si está en riesgo pero la holgura lo absorbe |
-| Decisiones | Aprobadas (`motor.history`) y por decidir (propuestas abiertas) | Ámbar si hay algo por decidir |
+| 1. Estado del programa | Término vigente contra el plan base (versión 1, la `original_schedule` de la primera aprobación): «Atrasado 7 días», «Al día» o «Adelantado». Si hay una propuesta abierta, dice cuánto se atrasa el término si no se decide | Verde sin atraso, ámbar hasta 7 días, rojo sobre 7 |
+| 2. Visor de la obra | Torre isométrica en alambre (SVG), un piso por losa: terminado, en curso, pendiente o atrasado frente al plan base. En naranja, el piso del lote que motivó una propuesta o que tiene un lote en riesgo. Al lado, la barra de avance | — |
+| 3. Principales riesgos de desviación | Lotes en riesgo y las próximas entregas, hasta 5, ordenados por impacto. La holgura sale de `Integracion.sensibilidad`: «HO-P7 puede atrasarse hasta el 12 de agosto sin mover el término» | Rojo si el lote ya mueve el término, ámbar si está en riesgo o tiene 2 días de holgura o menos |
+| 4. Principales desviaciones | Pisos que terminan después que en el plan base, con días y causa. El piso del lote lleva el aviso del chat. Los de arriba dicen «Arrastre de HO-P6 (piso 6)». Los de abajo, si la reprogramación los movió, dicen «Reprogramación por…» | Rojo sobre 7 días |
+| 5. Propuestas de acción de mejora | Propuestas abiertas del motor, «pendiente de decisión», con las mismas opciones que el chat. Gestiones de abastecimiento para los lotes en riesgo (`logistica.informe`), con su responsable. Las últimas decisiones aprobadas. Cada una con impacto en días, costo y quién aprueba | — |
+| 6. Presupuesto | Base contra costo estimado vigente, desviación en $ y %, y la suma de los cambios aprobados | Gris si falta un dato para valorizar, rojo sobre 5 % |
 
-**Costo diario.** El caso base no lo trae, y el agente no inventa datos. Sin `CONSTRUCTIQ_COSTO_DIARIO_CLP` (en pesos, por ejemplo `2.500.000`) o `budget.daily_avoidable_cost_clp` en el proyecto, el panel muestra «Sin dato» y dice cuántos días faltan por valorizar.
+**Avance.** La demo no registra avance real: todas las actividades están `PLANNED`. El visor calcula el avance programado al día de la obra (reloj de abastecimiento), ponderado por duración, y lo rotula «Avance programado a la fecha». Si alguna actividad trae avance real, usa ese y lo rotula «Avance real».
 
-**Antes y después.** Es un Gantt por piso con el plan anterior a la última aprobación y el vigente. Los pisos cuyas fechas cambiaron quedan en cian.
+**Lo que falta queda «Sin dato».** El caso base no trae presupuesto en pesos ni costo diario, y el agente no inventa datos. El equipo puede declarar dos supuestos:
+- `CONSTRUCTIQ_COSTO_DIARIO_CLP`, o `budget.daily_avoidable_cost_clp` en el proyecto, valoriza los días de atraso.
+- `CONSTRUCTIQ_VALOR_UF_CLP` convierte a pesos el presupuesto de materiales del alcance logístico (Anexo AB, en UF de 2012), que se usa como base si el proyecto no trae `budget.limit_clp`.
+
+Ambos son montos en pesos, por ejemplo `2.500.000`. Sin ellos, el panel muestra «Sin dato» y explica qué falta.
 
 **Caso real.** Los datos del Edificio Brisas de Costa Laguna salen de `data/caso_base.json`: 18 meses planificados y 23 reales, 2 pisos/mes proyectados y 1,33 reales. El ritmo del motor sale de `docs/motor/calibracion_pisos.json`. Con 2 cuadrillas de enfierradura y 2 de moldaje (2-2-1-1, 6 pisos medidos), el motor da 1,33 pisos/mes. La calibración advierte que es una coincidencia que falta validar con los mentores, y el panel lo dice. El caso base de la demo usa 1-1-1-1, que da 0,94 pisos/mes.
 
 ## Equipos y clima
 
-Los avisos de la grúa detenida y del clima no son de material: no pasan por abastecimiento. `ExtractorReglas` los reconoce, el normalizador arma un `DisruptionEvent` y el motor lo replanifica con `ReplanningService.submit_events`, que suma los eventos abiertos anteriores. El chat ofrece «La grúa está parada hasta mañana» como ejemplo de un toque.
+Los avisos de la grúa detenida y del clima no son de material: no pasan por abastecimiento. `ExtractorReglas` los reconoce, el normalizador arma un `DisruptionEvent` y el motor lo replanifica con `ReplanningService.submit_events`, que suma los eventos abiertos anteriores. El chat ofrece «La grúa no funciona por 5 días» como ejemplo de un toque.
 
 | Frase | Evento | Ventana |
 |---|---|---|
@@ -166,7 +176,7 @@ Los avisos de la grúa detenida y del clima no son de material: no pasan por aba
 - **Recursos expuestos al clima.** El motor pide en `WEATHER` la lista de recursos detenidos. Si el mensaje nombra uno («no se puede usar la grúa»), se usa ese. Si no, se aplica `EXPUESTOS_CLIMA` en `normalizador.py`: con lluvia no se hormigona (`hor`) y con viento la grúa no opera (`grua`). Es un criterio del equipo, no un dato del mensaje: queda en la evidencia del evento y hay que validarlo con los mentores.
 - **Validación.** El evento se valida con `validate_event` antes de enviarlo. Si el motor no lo acepta, el chat responde con los problemas que encontró. La propuesta respeta el veto logístico como cualquier otra (ver abajo).
 
-Con el caso de 12 pisos y los tiempos de la demo, «La grúa está parada hasta mañana», «por 2 días» y «hasta el viernes» responden en unos 5 s, y el término no se atrasa: el programa absorbe esas detenciones al partir la obra. Lo cubren `test_frases_de_equipos_y_clima` (extractor), las pruebas de eventos de `test_normalizador.py` y `test_flujo_completo_de_un_evento_de_grua` (aviso, pregunta, propuesta, aprobación y conciliación).
+Con el caso de 12 pisos y los tiempos de la demo (cp 7 s, presupuesto 10,5 s), «La grúa no funciona por N días» responde en 11 a 13 s. Con 1 a 4 días el término no se atrasa: el programa absorbe la detención al partir la obra. Con 5 días se atrasa 7 días sin reorganizar (4 de 4 corridas, en dos procesos), y por eso el ejemplo del chat usa 5 días. Con 10 días la reprogramación recupera 2 de esos 7 días. Lo cubren `test_frases_de_equipos_y_clima` (extractor), las pruebas de eventos de `test_normalizador.py` y `test_flujo_completo_de_un_evento_de_grua` (aviso, pregunta, propuesta, aprobación y conciliación).
 
 ## Aprobación de eventos que no son de material
 
@@ -178,7 +188,7 @@ Las propuestas de material salen de `Integracion.proponer` y se aprueban con `In
 
 **Para Alexis (abastecimiento)**
 
-1. **Novedad de «no recibido».** Con el reloj en la fecha de entrega, la simulación marca el lote como recibido automáticamente (`auto_avance`). Un «no llegó el hormigón, llega en 2 días» dicho ese día choca con ese estado, y el normalizador pregunta «¿confirmas que no llegó?». Hace falta una novedad que revierta la llegada simulada (entrega vencida no es entrega recibida). Por eso la demo usa «viene atrasado 2 días».
+1. **Novedad de «no recibido».** Con el reloj en la fecha de entrega, la simulación marca el lote como recibido automáticamente (`auto_avance`). Un «no llegó el hormigón, llega en 2 días» dicho ese día choca con ese estado, y el normalizador pregunta «¿confirmas que no llegó?». Hace falta una novedad que revierta la llegada simulada (entrega vencida no es entrega recibida). Por eso la demo usa «viene atrasado 5 días».
 
 **Resuelto**
 
@@ -199,6 +209,6 @@ Las fechas de los lotes salen de la línea base del motor, que CP-SAT calcula co
 
 En el CI la línea base dejó el hormigón del piso 2 el 12 o 13 de abril, en vez del 2, y fallaron dos pruebas más. `test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior` tenía el «4 de abril» escrito a mano, y ahora arma el aviso con la entrega de HO-P2 más 2 días (`aviso_de_planta`). `test_aprobacion_directa_respeta_el_veto_de_abastecimiento` exigía que HO-P2 fuera el único lote vetado. La propuesta de la grúa sale directo del motor, sin las restricciones de suministro, y según la línea base puede adelantar partidas de otros lotes, así que ahora basta con que HO-P2 esté entre los vetados. Las fechas de `test_normalizador.py` salen de `servicio_base()`, que no usa el motor, así que no cambian.
 
-Otra fuente de inestabilidad: con un atraso de solo 2 días, la línea base puede tener holgura y entonces el motor no ve impacto y responde `sin_cambios`. Por eso las pruebas que exigen una propuesta usan un atraso de 20 días (`ATRASO_CON_IMPACTO`). `test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior` solo comprueba que el mensaje se analice solo y registre la novedad, y acepta `propuesta` o `sin_cambios`. La demo de 12 pisos con HO-P6 y 2 días sigue en la prueba slow, que el CI sí corre en el paso «Demo integrada de 12 pisos» (`pytest -m slow backend/integraciones/test_api.py`). Es la única prueba del CI que depende de que 2 días de atraso tengan impacto.
+Otra fuente de inestabilidad: con un atraso de solo 2 días, la línea base puede tener holgura y entonces el motor no ve impacto y responde `sin_cambios`. Por eso las pruebas que exigen una propuesta usan un atraso de 20 días (`ATRASO_CON_IMPACTO`). `test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior` solo comprueba que el mensaje se analice solo y registre la novedad, y acepta `propuesta` o `sin_cambios`. La demo de 12 pisos con HO-P6 y 5 días sigue en la prueba slow, que el CI sí corre en el paso «Demo integrada de 12 pisos» (`pytest -m slow backend/integraciones/test_api.py`). Exige que el atraso tenga impacto y que la recomendada lo recupere todo (ver [Tiempos de cálculo](#tiempos-de-cálculo)).
 
 Para revisar una prueba nueva con otra línea base, se puede calcular la línea base con el piso 2 retrasado (una restricción de inicio solo para el cálculo) y usarla sobre el proyecto original. Así se reprodujeron las dos fallas del CI, y con el arreglo pasaron todas con la entrega de HO-P2 entre el 2 y el 19 de abril.
