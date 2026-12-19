@@ -27,8 +27,12 @@ def fecha_disponible(lote: Lote, proveedor: Proveedor, hoy: date) -> Optional[da
     """Primer día en que el lote se puede usar. None si no hay forma de saberlo."""
     if lote.rechazado:
         return None
-    if lote.fecha_certificado:
-        return lote.fecha_certificado
+    liberacion = fecha_liberacion(lote)
+    if liberacion is not None:
+        return liberacion
+    if lote.requiere_certificado and lote.fecha_certificado:
+        # Solo falta la recepción. Una entrega ya exigible sin llegada no acredita stock.
+        return lote.fecha_entrega if lote.fecha_entrega > hoy else None
     est = fecha_certificado_estimada(lote, proveedor)
     if estado(lote, hoy) != EstadoLote.liberado:
         est = max(est, hoy)  # si ya pasó la fecha estimada y no está liberado, a lo más hoy
@@ -48,7 +52,9 @@ def fecha_liberacion(lote: Lote) -> Optional[date]:
         return None
     if not lote.requiere_certificado:
         return lote.fecha_llegada
-    return lote.fecha_certificado
+    if not lote.fecha_certificado:
+        return None
+    return max(lote.fecha_llegada, lote.fecha_certificado)
 
 
 def motivo(lote: Lote, hoy: date) -> Motivo:

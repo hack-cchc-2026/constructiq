@@ -26,6 +26,12 @@ Se lee data/caso_base.json. GET /abastecimiento/caso expone las cantidades y sus
 
 AC agrupa los 29 000 kg estimados por piso y toma como hito la primera enfierradura. HO agrupa los 141,6 m³ de muros por piso y toma como hito el primer vertido. Son cantidades agregadas, no cargas de un camión. En la aplicación integrada, HL agrupa el hormigón de losa y vigas del piso (118,41 m³, como lo programa el motor) y toma como hito el primer vaciado de losa. Faltan el programa de despachos por ciclo y las escaleras. El modo independiente conserva los 24 lotes de acero y muros. Proveedores, eventos, entrega de acero tres días antes y certificación de dos días son supuestos del prototipo de Alexis (ConstructIQ-Prueba, e9928d2). El hormigón se libera al llegar en la simulación.
 
+### Certificado de acero antes de la recepción
+
+El certificado se conserva con su fecha original. Mientras la entrega comprometida sea futura, se usa esa fecha para planificar sin sumar de nuevo el plazo de certificación. Si llega el día de entrega y aún falta la recepción, la disponibilidad queda sin confirmar y se pide a bodega registrar la llegada. Los ciclos cubiertos por stock certificado conservan su reserva.
+
+La liberación efectiva requiere ambos registros y toma la fecha más tardía entre recepción y certificación. Un rechazo invalida el certificado para la reposición. En simulación con avance automático, el sistema registra las llegadas según el calendario simulado.
+
 ## Sesión manual
 
 En una instancia nueva, enviar POST /abastecimiento/reloj con `{"fecha":"2027-01-12"}`. Luego enviar una vez a POST /abastecimiento/novedades

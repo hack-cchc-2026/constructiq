@@ -19,7 +19,7 @@ from .comparacion import _hora
 from .integracion import Integracion, desde_programa
 from .inventario import Corte
 from .logistica import informe
-from .modelos import AtrasoDespacho, EnsayoRechazado
+from .modelos import AtrasoDespacho, CertificadoEmitido, EnsayoRechazado
 from .presupuesto import Cotizacion
 from .registro import Registro
 
@@ -253,3 +253,13 @@ def test_veto_directo_respeta_ciclos_cubiertos_por_bodega():
     ac = {f["partida"] for f in filas if f["lote"] == "AC-P2"}
     assert reservado in {f["partida"] for f in sin_asignacion}
     assert ac and reservado not in ac
+
+    # Con certificado anticipado, aún debe vetarse el acero que depende del despacho.
+    with svc.lock:
+        svc.registrar(CertificadoEmitido(lote_id="AC-P2", fecha=svc.hoy))
+        filas = puente._fuera_de_plazo(directa, vigente)
+        pendientes = {f["partida"] for f in filas if f["lote"] == "AC-P2"}
+        assert pendientes and reservado not in pendientes
+        from constructiq.domain.exceptions import StaleProposalError
+        with pytest.raises(StaleProposalError, match="Veto de abastecimiento"):
+            puente._validar_suministro(directa, vigente)
