@@ -154,7 +154,19 @@
   .enviar:hover:not(:disabled) { background: var(--naranja-hover); }
   .enviar:disabled { opacity: .4; cursor: default; }
   .enviar svg { width: 26px; height: 26px; }
+  .microfono {
+    flex: none; width: 56px; height: 56px; border-radius: 50%; cursor: pointer;
+    background: transparent; color: var(--texto); border: 2px solid var(--borde);
+    display: grid; place-items: center; font: inherit; font-size: 13px; font-weight: 700;
+  }
+  .microfono:hover:not(:disabled) { border-color: var(--cian); }
+  .microfono:disabled { opacity: .4; cursor: default; }
+  .microfono svg { width: 24px; height: 24px; }
+  .microfono.grabando { background: var(--error); border-color: var(--error); color: var(--fondo); }
+  .microfono.grabando svg { display: none; }
+  .microfono:not(.grabando) .tiempo { display: none; }
   button:focus-visible { outline: 3px solid var(--cian); outline-offset: 2px; }
+  .oculto { display: none; }
   @media (prefers-reduced-motion: reduce) {
     .puntos i { animation: none; opacity: .8; }
     .opcion:active:not(:disabled) { transform: none; }
@@ -173,7 +185,12 @@
   </header>
   <main id="log" aria-live="polite"></main>
   <footer>
-    <textarea id="texto" rows="1" placeholder="Escribe qué pasó en la obra…" aria-label="Mensaje"></textarea>
+    <button class="microfono" id="microfono" type="button" aria-label="Grabar nota de voz" title="Grabar nota de voz">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      <span class="tiempo">0:00</span>
+    </button>
+    <input class="oculto" id="archivoAudio" type="file" accept="audio/*">
+    <textarea id="texto" rows="1" placeholder="Escribe o graba qué pasó…" aria-label="Mensaje"></textarea>
     <button class="enviar" id="enviar" type="button" aria-label="Enviar">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
@@ -420,6 +437,105 @@ botonEnviar.addEventListener("click", () => {
   enviar(t);
 });
 document.getElementById("reiniciar").addEventListener("click", reiniciar);
+
+// ------------------------------------------------------------------ voz
+// La nota de voz solo se transcribe: el texto queda en la caja para revisarlo y enviarlo. Así un error
+// del reconocimiento («piso nos» por «piso dos») se corrige antes de que llegue al agente.
+const botonMic = document.getElementById("microfono");
+const archivoAudio = document.getElementById("archivoAudio");
+const MAX_GRABACION_S = 60;
+let grabadora = null;
+// El micrófono del navegador exige HTTPS o localhost. Desde el celular por la IP de la red local no
+// está disponible: el botón abre el selector de archivos (grabadora del teléfono o una nota de WhatsApp).
+const puedeGrabar = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+
+async function transcribir(blob, nombre) {
+  ocupar(true);
+  botonMic.disabled = true;
+  const aviso = burbuja("agente",
+    '<div class="escribiendo"><span class="puntos"><i></i><i></i><i></i></span>' +
+    '<span>Transcribiendo la nota de voz… <span class="seg">0 s</span></span></div>');
+  const inicio = Date.now();
+  const seg = aviso.querySelector(".seg");
+  const reloj = setInterval(() => { seg.textContent = `${Math.floor((Date.now() - inicio) / 1000)} s`; }, 1000);
+  try {
+    const cuerpo = new FormData();
+    cuerpo.append("archivo", blob, nombre);
+    cuerpo.append("remitente", REMITENTE);
+    let r;
+    try {
+      r = await fetch("/terreno/audio", {method: "POST", body: cuerpo});
+    } catch (e) {
+      throw new Error("No hay conexión con el servidor.");
+    }
+    let datos = null;
+    try { datos = await r.json(); } catch (e) { /* respuesta sin JSON */ }
+    if (!r.ok) throw new Error((datos && datos.detail) || `Error ${r.status}`);
+    clearInterval(reloj);
+    aviso.parentElement.remove();
+    entrada.value = (entrada.value.trim() ? entrada.value.trim() + " " : "") + datos.texto;
+    entrada.dispatchEvent(new Event("input"));
+    burbuja("agente", '<p class="tenue">Revisa la transcripción en la caja de texto, corrígela si hace falta y envíala.</p>');
+  } catch (e) {
+    clearInterval(reloj);
+    aviso.parentElement.remove();
+    error(typeof e.message === "string" ? e.message : "No se pudo transcribir el audio.");
+  } finally {
+    ocupar(false);
+    botonMic.disabled = false;
+    entrada.focus();
+  }
+}
+
+async function empezarGrabacion() {
+  let flujo;
+  try {
+    flujo = await navigator.mediaDevices.getUserMedia({audio: true});
+  } catch (e) {
+    error("No hay acceso al micrófono. Revisa el permiso del navegador o escribe el mensaje.");
+    return;
+  }
+  const partes = [];
+  const rec = new MediaRecorder(flujo);
+  const inicio = Date.now();
+  const tiempo = botonMic.querySelector(".tiempo");
+  const reloj = setInterval(() => {
+    const s = Math.floor((Date.now() - inicio) / 1000);
+    tiempo.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    if (s >= MAX_GRABACION_S) detenerGrabacion();
+  }, 250);
+  rec.ondataavailable = e => { if (e.data.size) partes.push(e.data); };
+  rec.onstop = () => {
+    clearInterval(reloj);
+    flujo.getTracks().forEach(t => t.stop());
+    botonMic.classList.remove("grabando");
+    botonMic.setAttribute("aria-label", "Grabar nota de voz");
+    tiempo.textContent = "0:00";
+    grabadora = null;
+    const tipo = rec.mimeType || "audio/webm";
+    if (partes.length) transcribir(new Blob(partes, {type: tipo}), "nota." + (tipo.includes("mp4") ? "m4a" : tipo.includes("ogg") ? "ogg" : "webm"));
+  };
+  grabadora = rec;
+  rec.start();
+  botonMic.classList.add("grabando");
+  botonMic.setAttribute("aria-label", "Detener y transcribir");
+}
+
+function detenerGrabacion() {
+  if (grabadora && grabadora.state !== "inactive") grabadora.stop();
+}
+
+botonMic.addEventListener("click", () => {
+  if (grabadora) return detenerGrabacion();
+  if (ocupado) return;
+  if (puedeGrabar) empezarGrabacion();
+  else archivoAudio.click();
+});
+archivoAudio.addEventListener("change", () => {
+  const f = archivoAudio.files[0];
+  archivoAudio.value = "";
+  if (f) transcribir(f, f.name);
+});
 botonEnviar.disabled = true;
 bienvenida();
 </script>

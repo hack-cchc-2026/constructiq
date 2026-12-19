@@ -1,0 +1,5 @@
+# Voz a texto del canal de terreno (opcional). Sin esto, POST /terreno/audio responde 503 y el resto funciona.
+# El modelo large-v3-turbo (~1,6 GB) se descarga de Hugging Face la primera vez que se usa.
+faster-whisper==1.2.1
+# faster-whisper 1.2.1 llama a av.open(..., metadata_errors=...), que PyAV 19 ya no acepta (probado: 15 a 18 andan).
+av>=11,<19

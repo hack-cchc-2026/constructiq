@@ -13,7 +13,8 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `normalizador.py` | De `ReporteTerreno` a una novedad de abastecimiento o a un `DisruptionEvent` (grúa, clima). Devuelve `listo`, `falta_dato` con la pregunta, o `sin_cambios` |
 | `canal.py` | `SesionTerreno`: remitentes autorizados, un solo procesamiento por mensaje, propuesta y aprobación |
 | `api.py` | Router de FastAPI y app de demo con reinicio |
-| `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
+| `chat.html` | Chat web para el celular, servido en `GET /terreno/chat`, con botón de nota de voz |
+| `voz.py` | Voz a texto con Whisper large-v3-turbo local (faster-whisper): `POST /terreno/audio` |
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
 | `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
 | `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: estado del programa, visor de la torre, riesgos, desviaciones, acciones, presupuesto y caso real |
@@ -190,6 +191,31 @@ Las propuestas de material salen de `Integracion.proponer` y se aprueban con `In
 
 **Veto único (P0 de Alexis).** Antes, el chat evaluaba las propuestas directas con `material_fuera_de_plazo(..., asignacion=None)`: trataba todo el acero como pendiente de despacho y vetaba ciclos cubiertos por reservas de bodega, mientras el guardián del motor (PR #15) calculaba la asignación con el corte vigente y aprobaba la misma alternativa. Ahora hay una sola regla, `Integracion.veto_logistico(propuesta)`, que usan el chat, `Integracion.aprobar` y el guardián del motor. Declara el criterio aplicado: `ficha`, `corte_vigente`, o `prudente_*` cuando no hay corte verificable o las reservas no se pueden asignar (entonces se veta todo el acero que depende del despacho). Lo cubren `test_veto_unico.py` (incluido el caso de los 29.001 kg de AC-P2 reservados, por grúa y por clima, y una prueba de propiedades) y `test_veto_llm.py` (misma factibilidad sin LLM, con LLM activo y con respaldo determinista).
 
+## Voz
+
+El jefe de obra toca el micrófono, habla y vuelve a tocarlo. `POST /terreno/audio` (multipart: `archivo` y `remitente`) **solo transcribe**: el texto queda en la caja del chat para revisarlo, corregirlo y enviarlo como un mensaje normal. El audio no se procesa como reporte, así un error del reconocimiento no se convierte en una novedad sin que nadie lo vea. Ejemplo medido: «piso dos» se transcribió «piso nos»; enviado tal cual, el agente pregunta de qué piso es en vez de inventarlo.
+
+Instalación (opcional; sin esto el endpoint responde 503 y el resto del canal funciona):
+
+```powershell
+.venv\Scripts\python.exe -m pip install -r backend\integraciones\requirements-voz.txt
+```
+
+El modelo `large-v3-turbo` (~1,6 GB) se descarga de Hugging Face la primera vez. Con `CONSTRUCTIQ_VOZ_PRECARGAR=1` la demo lo carga al iniciar, en segundo plano. El resto de las variables está en `voz.py` (modelo, CPU o GPU, duración máxima).
+
+| CPU de 4 núcleos, int8 | large-v3-turbo | large-v3 |
+|---|---|---|
+| Disco | 1,6 GB | 2,9 GB |
+| Carga del modelo | ~4 s | ~11 a 14 s |
+| RAM pico | ~2,1 GB | ~4,1 GB |
+| Nota de 4 a 7 s | ~5,5 a 6,8 s | ~9,5 a 12 s |
+
+Se eligió turbo: tarda la mitad que large-v3 con la misma calidad en las notas de prueba. Whisper procesa siempre una ventana de 30 s, así que una nota corta cuesta casi lo mismo que una de 20 s; beam 1 no lo acelera. Con GPU debería bajar a menos de 1 s (no medido). Las notas de prueba son voz sintética (espeak-ng): falta medir la calidad con grabaciones reales desde la obra.
+
+- **El micrófono del navegador exige HTTPS o `localhost`.** Desde el celular por la IP de la red local (`http://192.168…`) no hay micrófono: el botón abre el selector de archivos, donde se puede usar la grabadora del teléfono o una nota de voz de WhatsApp. Para grabar en el chat desde el celular hace falta servir la demo con HTTPS (por ejemplo, un túnel).
+- Formatos: los que lee PyAV (webm y ogg/opus de Chrome y WhatsApp, m4a de Safari). Máximo 10 MB y 120 s.
+- Prueba con Whisper real: `pytest backend/integraciones/test_voz.py -m benchmark -s` (necesita espeak-ng y ffmpeg).
+
 ## Pendientes
 
 **Para Alexis (abastecimiento)**
@@ -205,7 +231,7 @@ Las propuestas de material salen de `Integracion.proponer` y se aprueban con `In
 - Frases de cuadrillas (ausencia de una cuadrilla) hacia `RESOURCE_UNAVAILABLE`. La grúa y el clima ya están (ver [Equipos y clima](#equipos-y-clima)).
 - Duraciones en horas («la grúa está parada 4 horas»): hoy la ventana se cuenta en días.
 - Extractor con LLM que implemente el protocolo `Extractor`, con `ExtractorReglas` como respaldo sin red.
-- Audio con Whisper.
+- Voz: medir con grabaciones reales desde la obra; agregar al vocabulario de `PROMPT_OBRA` los términos que fallen.
 - MS Project de ida: importar el XML del cliente a `Project` y, al exportar, parchear solo el inicio y el fin de las tareas cambiadas en su propio archivo (hoy se genera un XML nuevo desde el caso base). Es la prueba que pide `docs/integraciones.md` para declarar real el conector. Falta también probar el archivo en MS Project.
 - La sesión vive en la memoria de un proceso: los ids procesados y las aprobaciones se pierden al reiniciar.
 
