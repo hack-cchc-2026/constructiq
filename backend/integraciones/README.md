@@ -13,7 +13,7 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `normalizador.py` | De `ReporteTerreno` a una novedad de abastecimiento o a un `DisruptionEvent` (grúa, clima). Devuelve `listo`, `falta_dato` con la pregunta, o `sin_cambios` |
 | `canal.py` | `SesionTerreno`: remitentes autorizados, un solo procesamiento por mensaje, propuesta y aprobación |
 | `api.py` | Router de FastAPI y app de demo con reinicio |
-| `chat.html` | Chat web para el celular, servido en `GET /terreno/chat`, con pulsar para hablar y respuesta hablada |
+| `chat.html` | Chat web para el celular, servido en `GET /terreno/chat`, con notas de voz (tocar para grabar y tocar para terminar) y respuesta hablada |
 | `voz.py` | Modelos de voz: Whisper large-v3-turbo y small (faster-whisper) y Kokoro, todos locales |
 | `voz_api.py` | Endpoints de voz: texto en vivo por WebSocket, voz del agente y transcripción de archivos |
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
@@ -277,13 +277,13 @@ Las propuestas de material salen de `Integracion.proponer` y se aprueban con `In
 
 ## Voz
 
-**Pulsar para hablar.** El jefe de obra mantiene apretado el micrófono mientras habla (en el computador también sirve mantener apretada la barra espaciadora con el botón enfocado). El texto parcial aparece en la caja mientras habla, y al soltar queda el texto final para revisarlo, corregirlo y enviarlo como un mensaje normal. **La voz solo transcribe:** el audio no se procesa como reporte, así un error del reconocimiento no se convierte en una novedad sin que nadie lo vea. Ejemplo medido: «piso dos» se transcribió «piso nos»; enviado tal cual, el agente pregunta de qué piso es en vez de inventarlo.
+**Grabar como en WhatsApp.** El jefe de obra toca el micrófono, habla y lo vuelve a tocar para terminar. También puede mantenerlo apretado y soltarlo al terminar: un toque de menos de 0,35 s deja la grabación andando y uno más largo termina al soltar. En el computador, la barra espaciadora o Enter con el botón enfocado hacen lo mismo. El texto parcial aparece en la caja mientras habla, y al terminar queda el texto final para revisarlo, corregirlo y enviarlo como un mensaje normal. **La voz solo transcribe:** el audio no se procesa como reporte, así un error del reconocimiento no se convierte en una novedad sin que nadie lo vea. Ejemplo medido: «piso dos» se transcribió «piso nos»; enviado tal cual, el agente pregunta de qué piso es en vez de inventarlo.
 
 **Respuesta hablada.** Si el mensaje salió de la voz, el agente dice «Recibido. Estoy evaluando alternativas.» al instante (queda en caché desde que se aprieta el micrófono) y lee la propuesta cuando el motor termina, frase por frase: la primera suena ~0,4 s después de la respuesta. También lee la confirmación de la aprobación. Apretar el micrófono corta la voz del agente, y 🔊 en el encabezado la apaga. **Aprobar sigue siendo un toque:** la voz no aprueba nada.
 
 | Endpoint | Qué hace |
 |---|---|
-| `WS /terreno/voz/vivo?remitente=…` | Recibe PCM de 16 bits a 16 kHz mientras el botón está apretado; responde `parcial` cada ~1,5 s y `final` al recibir `fin` (protocolo en `voz_api.py`) |
+| `WS /terreno/voz/vivo?remitente=…` | Recibe PCM de 16 bits a 16 kHz mientras se graba; responde `parcial` cada ~1,5 s y `final` al recibir `fin` (protocolo en `voz_api.py`) |
 | `POST /terreno/voz/hablar` | `{texto, remitente}` → WAV. Expande códigos y abreviaturas para leerlos: «HO-P6: 6 ago» → «hormigón del piso 6: 6 de agosto» |
 | `POST /terreno/audio` | Archivo completo (multipart `archivo` y `remitente`). Lo usa el chat cuando el navegador no da micrófono |
 
