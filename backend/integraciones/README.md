@@ -16,6 +16,8 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
 | `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
+| `ajuste.py` | Condiciones del jefe de obra («no puedo gastar más de 800 mil», «sin horas extra») a `FeedbackConstraints`, con el monto leído por reglas propias |
+| `analisis.py` | Objeto del panel «Ver análisis del agente» ([contrato](../../docs/contrato_analisis.md)): actividad, restricciones, alternativas, Pareto, costos y riesgos, diagnóstico |
 | `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: estado del programa, visor de la torre, riesgos, desviaciones, acciones, presupuesto y caso real |
 
 ## Demo
@@ -177,6 +179,46 @@ Los avisos de la grúa detenida y del clima no son de material: no pasan por aba
 - **Validación.** El evento se valida con `validate_event` antes de enviarlo. Si el motor no lo acepta, el chat responde con los problemas que encontró. La propuesta respeta el veto logístico como cualquier otra (ver abajo).
 
 Con el caso de 12 pisos y los tiempos de la demo (cp 7 s, presupuesto 10,5 s), «La grúa no funciona por N días» responde en 11 a 13 s. Con 1 a 4 días el término no se atrasa: el programa absorbe la detención al partir la obra. Con 5 días se atrasa 7 días sin reorganizar (4 de 4 corridas, en dos procesos), y por eso el ejemplo del chat usa 5 días. Con 10 días la reprogramación recupera 2 de esos 7 días. Lo cubren `test_frases_de_equipos_y_clima` (extractor), las pruebas de eventos de `test_normalizador.py` y `test_flujo_completo_de_un_evento_de_grua` (aviso, pregunta, propuesta, aprobación y conciliación).
+
+## Ajustar, análisis del agente y diagnóstico
+
+Cada propuesta del chat trae dos controles más: **Ajustar** y **Ver análisis del agente**. El objeto que llena el panel está acordado con Benjamín en [docs/contrato_analisis.md](../../docs/contrato_analisis.md), que también lista lo que el motor todavía no entrega.
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /terreno/ajustar` | `{mensaje_id, propuesta_id, remitente, texto}`: interpreta las condiciones y recalcula |
+| `POST /terreno/hipotesis` | `{mensaje_id, propuesta_id, remitente, tipo}`: recalcula probando un tipo de `HYPOTHESIS_KINDS` |
+| `GET /terreno/propuesta/{id}/analisis?remitente=…` | El panel. El costo del atraso usa `CONSTRUCTIQ_COSTO_DIARIO_CLP` o el presupuesto del proyecto; sin ninguno, «Sin dato» |
+
+**Ajustar.** El chat queda en modo ajuste y el próximo mensaje es una condición. `ajuste.interpretar` lee el tope de costo con reglas propias, porque `parse_feedback` (backend/agente) lee «800 mil» como 800 pesos y no reconoce «gastar más de» (pedido 8 del contrato). Entiende:
+
+- montos escritos como «800 mil», «800.000», «$800.000», «2 millones», «1,5 millones», «un millón» o «800 lucas»;
+- la intención de tope en «hasta», «máximo», «tope de», «presupuesto de», «no puedo gastar más de», «como máximo» o «sin costo adicional».
+
+El monto sale de un fragmento del texto. Si es ambiguo («como 800», «hasta $800», dos topes distintos) o no se dice que sea un tope («la grúa cuesta 800 mil»), el chat pregunta y no cambia nada. El resto (sin cuadrilla, sin horas extra, sin cambiar proveedor) lo sigue leyendo `parse_feedback`. Lo que no se entiende se responde como «No entendí: …» y no se aplica. Las condiciones se acumulan en la conversación, y un tope nuevo reemplaza al anterior. La respuesta dice lo que se aplicó: «Recalculé con costo adicional ≤ $800.000 y sin turno extendido.».
+
+- **Grúa y clima.** `motor.replan(constraints=...)` con el corte de la propuesta. La propuesta nueva reemplaza a la anterior: el motor marca la anterior `SUPERSEDED` y el chat cierra sus botones.
+- **Material.** `Integracion.proponer` no acepta condiciones (pedido 9, para Alexis). Mientras tanto, las condiciones se aplican a las alternativas ya calculadas, con la misma regla de costo que usa el orquestador, y la respuesta lo dice: «No pude recalcular… Apliqué costo adicional ≤ $800.000 a las alternativas ya calculadas.». Cuando `proponer` reciba un parámetro `constraints`, el canal lo usa sin otro cambio (`SesionTerreno._recalcula`).
+- **Aprobación.** Lo que no cumple las condiciones no se ofrece, y `aprobar` lo rechaza. Tampoco se aprueba una alternativa exploratoria: responde «requiere confirmar: …». El veto logístico y la aprobación del jefe de obra no cambian.
+
+**Diagnóstico.** Aparece cuando la mejor alternativa ofrecida deja atraso. Muestra:
+
+- «Impacto estimado: X días.», cuánto recupera la mejor alternativa y por qué no hay más, tal como lo dice la traza (`detencion`, `sin_mejoras`, `omitido`);
+- la cadena crítica (`restricciones_activas`);
+- la mejor alternativa del agente que no se ofreció y su motivo: en la grúa de 10 días, el turno extendido llegaba a 0 días, pero lo vetó la llegada de HL-P2.
+
+Los botones de hipótesis recalculan con los demás tipos excluidos y responden con lo que la traza dice de ese tipo. En una propuesta de material no recalculan (pedido 9): responden con lo que el agente ya evaluó.
+
+**Panel.**
+
+- **Actividad:** herramientas y transiciones ordenadas por hora. Las decisiones van aparte porque no traen hora (pedido 3). La actividad se muestra al terminar: el orquestador no informa avance en vivo (pedido 1).
+- **Restricciones y verificaciones.**
+- **Alternativas:** todas, con por qué no se ofrece cada una.
+- **Gráfico plazo vs costo:** el tamaño del punto es el número de cambios y el color el frente (paleta validada en modo oscuro). Pasar el cursor sobre un punto muestra el detalle.
+- **Tabla de costos y riesgos:** incluye el pasivo. El riesgo logístico es la holgura mínima entre el inicio de cada partida y la disponibilidad de su lote, y el criterio del nivel está a la vista.
+- **Fundamentos del modelo y estado del solver** por alternativa. Lo que falta dice «Sin dato».
+
+Con 12 pisos, HO-P6 atrasado 6 días se recuperó entero en la corrida medida (atraso residual 0, investigador omitido), así que no muestra diagnóstico. Lo cubre HO-P2 atrasado 20 días con 2 pisos, que deja 8 días y la traza dice «ninguna hipótesis mejora el plazo». Lo prueban `test_ajuste.py` (31 frases) y `test_analisis.py`.
 
 ## Aprobación de eventos que no son de material
 
