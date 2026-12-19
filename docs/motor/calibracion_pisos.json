@@ -1,0 +1,115 @@
+{
+  "pisos": 6,
+  "referencia": {
+    "desfase_entre_pisos_dias": {
+      "valor": 8,
+      "fuente": "Anexo CL: los pisos tipo parten cada ~8 días"
+    },
+    "duracion_piso_programada_dias": 15,
+    "rendimientos": {
+      "proyectado": {
+        "pisos_por_mes": 2,
+        "fuente": "Sección 3.2.3.2, pisos 5 a 22"
+      },
+      "real": {
+        "pisos_por_mes": 1.33,
+        "fuente": "Tabla 5.30: 1 piso cada 3/4 de mes"
+      },
+      "uso_en_motor": "Duración por piso con mínimo = programada (15 días), típico y máximo calibrados con el rendimiento real (~22 días)"
+    }
+  },
+  "cuadrillas_para_8_dias": {
+    "enf": 3,
+    "hor": 1,
+    "mol": 3,
+    "ret": 1,
+    "grua": 2
+  },
+  "cuadrillas_para_15_dias": {
+    "enf": 2,
+    "hor": 1,
+    "mol": 2,
+    "ret": 1,
+    "grua": 1
+  },
+  "resultados": [
+    {
+      "config": "1-1-1-1 (actual)",
+      "cuadrillas": {
+        "enf": 1,
+        "mol": 1,
+        "hor": 1,
+        "ret": 1
+      },
+      "cota_dias": 19.0,
+      "cota_por_recurso": {
+        "enf": 19.0,
+        "hor": 8.0,
+        "mol": 19.0,
+        "ret": 5.0,
+        "grua": 10.0
+      },
+      "recurso_limitante": "enf",
+      "desfase_medio_dias": 22.1,
+      "desfase_mediana_dias": 21.0,
+      "duracion_piso_mediana_dias": 35.0,
+      "pisos_por_mes": 0.94,
+      "termino_h": 4640,
+      "verificado": "PASSED",
+      "cp_status": "FEASIBLE",
+      "tiempo_s": 24.1
+    },
+    {
+      "config": "2-2-1-1",
+      "cuadrillas": {
+        "enf": 2,
+        "mol": 2,
+        "hor": 1,
+        "ret": 1
+      },
+      "cota_dias": 10.0,
+      "cota_por_recurso": {
+        "enf": 9.5,
+        "hor": 8.0,
+        "mol": 9.5,
+        "ret": 5.0,
+        "grua": 10.0
+      },
+      "recurso_limitante": "grua",
+      "desfase_medio_dias": 15.55,
+      "desfase_mediana_dias": 15.5,
+      "duracion_piso_mediana_dias": 39.25,
+      "pisos_por_mes": 1.33,
+      "termino_h": 3296,
+      "verificado": "PASSED",
+      "cp_status": "FEASIBLE",
+      "tiempo_s": 19.6
+    },
+    {
+      "config": "3-3-1-1",
+      "cuadrillas": {
+        "enf": 3,
+        "mol": 3,
+        "hor": 1,
+        "ret": 1
+      },
+      "cota_dias": 10.0,
+      "cota_por_recurso": {
+        "enf": 6.33,
+        "hor": 8.0,
+        "mol": 6.33,
+        "ret": 5.0,
+        "grua": 10.0
+      },
+      "recurso_limitante": "grua",
+      "desfase_medio_dias": 16.0,
+      "desfase_mediana_dias": 15.125,
+      "duracion_piso_mediana_dias": 20.0,
+      "pisos_por_mes": 1.35,
+      "termino_h": 3248,
+      "verificado": "PASSED",
+      "cp_status": "FEASIBLE",
+      "tiempo_s": 20.4
+    }
+  ]
+}

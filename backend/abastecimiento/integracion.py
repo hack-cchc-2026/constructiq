@@ -9,7 +9,9 @@ from .caso import cargar, servicio_base
 from .ciclos import asignar_ciclos, proyecto_con_reservas
 from .comparacion import _hora, contexto, ficha, material_fuera_de_plazo
 from .modelos import EstadoLote, TipoMaterial
-from .puerto import conectar
+from .puerto import conectar, revision_abastecimiento
+from constructiq.agents.harness import RunState
+from constructiq.domain.exceptions import StaleProposalError
 from .servicio import ServicioAbastecimiento
 from constructiq.domain.models import ActivityStatus, ApprovalStatus, DisruptionEvent, EventType
 from constructiq.storage.service import ReplanningService
@@ -118,6 +120,16 @@ class Integracion:
         self.vigilada = None
         self.reevaluacion = None
         abastecimiento.al_registrar.append(self._al_registrar)
+        replanificador.register_approval_guard(lambda: abastecimiento.lock, self._validar_suministro)
+
+    def _validar_suministro(self, propuesta, alternativa):
+        """También cubre propuestas de clima o grúa enviadas directamente al motor."""
+        datos = self.fichas.get(propuesta.id, {})
+        fuera = material_fuera_de_plazo(self.abastecimiento, datos.get("proyecto", self.motor.ws.project),
+                                        alternativa.schedule, datos.get("asignacion"))
+        if fuera:
+            raise StaleProposalError("Veto de abastecimiento: " + ", ".join(
+                f"{f['partida']} sin disponibilidad de {f['lote']}" for f in fuera[:3]))
 
     def conciliar(self):
         ws, svc = self.motor.ws, self.abastecimiento
@@ -213,9 +225,7 @@ class Integracion:
         return corte, eventos, pendientes
 
     def _revision(self):
-        svc = self.abastecimiento
-        return (self.motor.ws.project.version, svc.hoy, len(svc.novedades),
-                len(svc.inventario.historial))
+        return (self.motor.ws.project.version, *revision_abastecimiento(self.abastecimiento))
 
     def _acciones(self):
         if self.registro is None:
@@ -317,10 +327,12 @@ class Integracion:
             with svc.lock, self.motor.lock:
                 if self._revision() != revision:
                     propuesta.status = ApprovalStatus.SUPERSEDED
+                    self.motor._mark(propuesta, RunState.SUPERSEDED, "revision_cambio_durante_calculo")
                 if propuesta.status == ApprovalStatus.PROPOSED:
                     for anterior in self.motor.proposals.values():
                         if anterior.status == ApprovalStatus.PROPOSED:
                             anterior.status = ApprovalStatus.SUPERSEDED
+                            self.motor._mark(anterior, RunState.SUPERSEDED, f"reemplazada_por_{propuesta.id}")
                             self.motor._save_proposal(anterior)
                 self.motor.proposals[propuesta.id] = propuesta
                 proyectos = getattr(self.motor, "_proposal_projects", {})
@@ -357,6 +369,7 @@ class Integracion:
                     decision["motivos_provisional"] = [*decision["motivos_provisional"],
                         f"Propuesta no vigente ({propuesta.status.value} o datos actualizados)"]
                     salida["decision"] = decision
+                    salida["mensaje"] = "Propuesta no vigente. Vuelve a calcular antes de decidir."
                 return salida
             if self.revisiones_propuestas.get(propuesta_id) != self._revision():
                 raise ValueError("Los datos cambiaron desde la propuesta: volver a calcular")

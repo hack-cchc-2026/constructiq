@@ -53,6 +53,9 @@ class SolveConfig:
     stop_after_first_solution: bool = False
     probing_level: int | None = None  # None: automatico segun tamano
     large_model_acts: int = 200
+    # reproducibilidad: limite en tiempo determinista de CP-SAT (independiente de la carga de la
+    # maquina) y busqueda intercalada; None = limite por reloj (mas rapido, no reproducible)
+    deterministic_time: float | None = None
 
 
 @dataclass
@@ -436,6 +439,8 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
     solver.parameters.num_workers = cfg.workers
     solver.parameters.random_seed = cfg.seed
     solver.parameters.log_search_progress = cfg.log
+    if cfg.deterministic_time is not None:
+        solver.parameters.interleave_search = True
     if cfg.probing_level is not None:
         solver.parameters.cp_model_probing_level = cfg.probing_level
     elif len(cp.acts) >= cfg.large_model_acts:
@@ -450,6 +455,8 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
         var = {"makespan": model.makespan, "cost": model.cost, "disruption": model.disruption}[obj]
         m.minimize(var)
         solver.parameters.max_time_in_seconds = max(0.5, cfg.time_limit_s * split[ph])
+        if cfg.deterministic_time is not None:
+            solver.parameters.max_deterministic_time = max(0.5, cfg.deterministic_time * split[ph])
         code = solver.solve(m)
         st = _status(code)
         info = {"objective": obj, "status": st.value, "time_s": round(solver.wall_time, 3)}

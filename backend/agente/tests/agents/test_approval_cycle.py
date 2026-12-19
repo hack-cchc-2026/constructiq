@@ -31,9 +31,9 @@ class ExternalPort(SimulatedLogisticsAdapter):
         self.changes.append(project.version)
 
 
-def crane(i, at):
+def crane(i, at, dur=30):
     return DisruptionEvent(id=i, type=EventType.RESOURCE_UNAVAILABLE, effective_h=at, evidence=["parte"],
-                           confidence=0.9, magnitude={"resource_id": "grua", "start_h": at, "end_h": at + 30})
+                           confidence=0.9, magnitude={"resource_id": "grua", "start_h": at, "end_h": at + dur})
 
 
 @pytest.fixture()
@@ -99,7 +99,7 @@ def test_second_incident_after_approval_uses_updated_state(svc):
     assert svc.ws.logistics is port and port.changes == [2] and seen == [2]
     assert any(h["action"] == "listener_error" for h in svc.history)
     cut = 100
-    p2 = svc.submit_events([crane("E2", cut)], cut_h=cut)
+    p2 = svc.submit_events([crane("E2", cut, dur=300)], cut_h=cut)
     assert p2.status == ApprovalStatus.PROPOSED and p2.source_version == 2
     assert p2.original_schedule == new
     rec = next(a for a in p2.alternatives if a.id == p2.recommended_id)

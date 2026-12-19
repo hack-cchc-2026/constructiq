@@ -1,6 +1,7 @@
 """Holgura de suministro: hasta qué fecha puede quedar utilizable un lote sin mover el término.
 
-Usa el impacto pasivo del motor (mantener el orden vigente) sobre el avance congelado al corte.
+Usa el impacto pasivo del motor (desplazamiento a la derecha) sobre el avance congelado al corte,
+tomado como maximo acumulado por dia (curva no decreciente).
 El impacto se mide contra el pasivo sin cambios con el mismo corte, no contra el programa
 aprobado: la reprogramación del motor puede recuperar parte, así que es una cota prudente.
 No considera el stock de bodega: describe qué pasa si el lote completo llega en esa fecha.
@@ -52,18 +53,23 @@ class Sensibilidad:
         programa, _ = passive_impact(proyecto, estado["programa"].model_copy(deep=True))
         return None if programa is None else programa.makespan_h - estado["base_h"]
 
-    def _ultimo_dia_igual(self, estado, partidas, inicio, desde, valor):
-        """Mayor d en [desde, HORIZONTE] con impacto <= valor (la curva es no decreciente)."""
-        bajo, alto = desde, HORIZONTE_DIAS
-        if (self._impacto(estado, partidas, inicio + timedelta(days=alto)) or 0) <= valor:
-            return alto
-        while alto - bajo > 1:
-            medio = (bajo + alto) // 2
-            if (self._impacto(estado, partidas, inicio + timedelta(days=medio)) or 0) <= valor:
-                bajo = medio
-            else:
-                alto = medio
-        return bajo
+    def _curva(self, estado, partidas, inicio):
+        """Impacto por dia de atraso como maximo acumulado: cota prudente y no decreciente.
+
+        El pasivo del motor es una heuristica (desplazamiento a la derecha): un dia mas de atraso
+        puede dar un termino algo menor que el anterior. Para la holgura se usa el peor impacto
+        visto hasta ese dia. Se evalua dia a dia y solo hasta donde se necesita.
+        """
+        env = []
+
+        def valor(d):
+            while len(env) <= d:
+                v = self._impacto(estado, partidas, inicio + timedelta(days=len(env)))
+                if v is None:
+                    return None
+                env.append(max(v, env[-1]) if env else v)
+            return env[d]
+        return valor
 
     def lote(self, lote_id):
         """Holgura, fecha límite, impacto con la disponibilidad actual y el escalón siguiente."""
@@ -77,20 +83,26 @@ class Sensibilidad:
             self._cache[lote_id] = None
             return None
         inicio = lote.fecha_necesaria
-        if (self._impacto(estado, pendientes, inicio) or 0) > 0:
-            holgura = -1  # ya en la fecha de necesidad mueve el término
-        else:
-            holgura = self._ultimo_dia_igual(estado, pendientes, inicio, 0, 0)
+        curva = self._curva(estado, pendientes, inicio)
+        holgura = -1  # -1: ya en la fecha de necesidad mueve el término
+        while holgura < HORIZONTE_DIAS and (curva(holgura + 1) or 0) == 0:
+            holgura += 1
         escalones = []
         desde = holgura + 1
         while desde <= HORIZONTE_DIAS and len(escalones) < 2:
-            valor = self._impacto(estado, pendientes, inicio + timedelta(days=desde))
+            valor = curva(desde)
             if valor is None:
                 break
             escalones.append(dict(desde=inicio + timedelta(days=desde), impacto_h=valor))
-            desde = self._ultimo_dia_igual(estado, pendientes, inicio, desde, valor) + 1
+            while desde <= HORIZONTE_DIAS and curva(desde) == valor:
+                desde += 1
         disponible = reglas.fecha_disponible(lote, self.svc.proveedores[lote.proveedor_id], self.svc.hoy)
-        actual = None if disponible is None else self._impacto(estado, pendientes, disponible)
+        if disponible is None:
+            actual = None
+        elif 0 <= (disponible - inicio).days <= HORIZONTE_DIAS:
+            actual = curva((disponible - inicio).days)
+        else:
+            actual = self._impacto(estado, pendientes, disponible)
         limite = None if holgura < 0 else inicio + timedelta(days=holgura)
         salida = dict(lote=lote_id, holgura_dias=max(holgura, 0), fecha_limite_sin_impacto=limite,
                       disponible=disponible, impacto_actual_h=actual, escalones=escalones,

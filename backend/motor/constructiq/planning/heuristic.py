@@ -316,7 +316,10 @@ class SerialScheduler:
                         extra = max(extra, bm.duration)
         return extra
 
-    def run(self, order_fn, rule: str = "", seed: int = 0, monotone_order: list[int] | None = None) -> HeuristicResult:
+    def run(self, order_fn, rule: str = "", seed: int = 0, monotone_order: list[int] | None = None,
+            min_start_c: dict[int, int] | None = None) -> HeuristicResult:
+        """``min_start_c``: inicio minimo (hora calendario) por actividad; el pasivo lo usa para no
+        adelantar nada respecto del programa vigente."""
         t0 = time.perf_counter()
         cp = self.cp
         horizon = max(1024, cp.cut_w + 2 * sum(max(m.duration for m in a.modes) for a in cp.acts if a.labor))
@@ -364,6 +367,9 @@ class SerialScheduler:
                     lb, _ = self._lb(a, m, pl)
                     if monotone_order is not None:
                         lb = max(lb, min_ws_for_calendar_start(self.cal, last_cs) if a.labor else last_cs)
+                    if min_start_c is not None and i in min_start_c:
+                        ms = min_start_c[i]
+                        lb = max(lb, min_ws_for_calendar_start(self.cal, ms) if a.labor else ms)
                     if a.labor:
                         ws = self._earliest_labor(a, m, lb, profiles, reservoirs)
                         we = ws + m.duration
@@ -464,10 +470,12 @@ def best_of(results: list[HeuristicResult]) -> HeuristicResult | None:
 
 
 def passive_schedule(cp: CompiledProblem, reference: Schedule) -> HeuristicResult:
-    """Programa pasivo: mantiene el orden de inicio del programa vigente y desplaza a la derecha.
+    """Programa pasivo: desplazamiento a la derecha del programa vigente.
 
-    Cada actividad se programa en el orden de inicio de referencia y no puede iniciar antes que
-    la anterior (inicios no decrecientes), respetando todas las restricciones del escenario.
+    Ninguna actividad inicia antes que en el vigente y se conserva su modo. Se programan con
+    prioridad por el inicio vigente; una actividad atrasada empuja solo a sus sucesoras y a quienes
+    comparten recurso o material con ella, no a toda la obra. (Antes se exigian inicios no
+    decrecientes en todo el proyecto: un dia de atraso de un lote desplazaba cientos de horas.)
     """
     ref = reference.by_id()
     topo_pos = {i: k for k, i in enumerate(cp.topological_order())}
@@ -495,9 +503,12 @@ def passive_schedule(cp: CompiledProblem, reference: Schedule) -> HeuristicResul
                 extra[r.idx] = u
     sch = _RefModeScheduler(cp, mode_policy="all", extra_units=extra)
 
+    pos = {i: k for k, i in enumerate(order)}
+    min_start = {a.idx: ref[a.id].start_h for a in cp.acts if a.id in ref}
+
     def fn(cand, pl, s):
-        return cand[0]
-    return sch.run(fn, "PASSIVE", 0, monotone_order=order)
+        return min(cand, key=pos.__getitem__)
+    return sch.run(fn, "PASSIVE", 0, min_start_c=min_start)
 
 
 def to_schedule(cp: CompiledProblem, res: HeuristicResult, method: str) -> Schedule:

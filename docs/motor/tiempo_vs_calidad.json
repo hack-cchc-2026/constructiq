@@ -1,0 +1,104 @@
+[
+  {
+    "config": "demo (cp 1,5 s, presupuesto 5 s)",
+    "n": 3,
+    "corridas": [
+      {
+        "estado": "propuesta",
+        "latencia_s": 3.33,
+        "dias_atraso_recomendada": 5.0,
+        "base_h": 9344,
+        "pasivo_h": 9632,
+        "mejor_aprobable_h": 9464
+      },
+      {
+        "estado": "propuesta",
+        "latencia_s": 3.25,
+        "dias_atraso_recomendada": 5.0,
+        "base_h": 9344,
+        "pasivo_h": 9632,
+        "mejor_aprobable_h": 9464
+      },
+      {
+        "estado": "propuesta",
+        "latencia_s": 4.1,
+        "dias_atraso_recomendada": 5.0,
+        "base_h": 9344,
+        "pasivo_h": 9632,
+        "mejor_aprobable_h": 9464
+      }
+    ],
+    "dias_atraso_min": 5.0,
+    "dias_atraso_max": 5.0,
+    "latencia_mediana_s": 3.33,
+    "latencia_max_s": 4.1
+  },
+  {
+    "config": "medio (cp 10 s, presupuesto 30 s)",
+    "n": 3,
+    "corridas": [
+      {
+        "estado": "propuesta",
+        "latencia_s": 14.54,
+        "dias_atraso_recomendada": 0.0,
+        "base_h": 9344,
+        "pasivo_h": 9632,
+        "mejor_aprobable_h": 9296
+      },
+      {
+        "estado": "propuesta",
+        "latencia_s": 14.58,
+        "dias_atraso_recomendada": 0.0,
+        "base_h": 9344,
+        "pasivo_h": 9632,
+        "mejor_aprobable_h": 9224
+      },
+      {
+        "estado": "propuesta",
+        "latencia_s": 9.39,
+        "dias_atraso_recomendada": 0.0,
+        "base_h": 9344,
+        "pasivo_h": 9632,
+        "mejor_aprobable_h": 9344
+      }
+    ],
+    "dias_atraso_min": 0.0,
+    "dias_atraso_max": 0.0,
+    "latencia_mediana_s": 14.54,
+    "latencia_max_s": 14.58
+  },
+  {
+    "config": "alto (cp 40 s, presupuesto 120 s)",
+    "n": 3,
+    "corridas": [
+      {
+        "estado": "propuesta",
+        "latencia_s": 52.31,
+        "dias_atraso_recomendada": 0.0,
+        "base_h": 9344,
+        "pasivo_h": 9632,
+        "mejor_aprobable_h": 9224
+      },
+      {
+        "estado": "propuesta",
+        "latencia_s": 52.32,
+        "dias_atraso_recomendada": 0.0,
+        "base_h": 9344,
+        "pasivo_h": 9632,
+        "mejor_aprobable_h": 9224
+      },
+      {
+        "estado": "propuesta",
+        "latencia_s": 52.28,
+        "dias_atraso_recomendada": 0.0,
+        "base_h": 9344,
+        "pasivo_h": 9632,
+        "mejor_aprobable_h": 9224
+      }
+    ],
+    "dias_atraso_min": 0.0,
+    "dias_atraso_max": 0.0,
+    "latencia_mediana_s": 52.31,
+    "latencia_max_s": 52.32
+  }
+]
