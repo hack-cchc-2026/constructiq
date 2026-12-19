@@ -14,6 +14,7 @@ El orquestador administra presupuesto de tiempo, permisos y estado. Nunca aprueb
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -38,6 +39,7 @@ from constructiq.optimization.scenarios import (
     apply_hypothesis,
     extended_shift_premium,
 )
+from constructiq.agents.tool_loop import parse_json_answer, run_tool_loop
 from constructiq.planning.events import apply_event, detect_contradictions, freeze_progress, validate_event
 from constructiq.planning.replanning import (
     EngineConfig,
@@ -272,7 +274,7 @@ class Orchestrator:
             summ = summarize_chain(chain)
             self._d("investigador", "restricciones_activas", **summ,
                     sample=[c.model_dump() for c in chain[:12]])
-            hyps = self.propose_hypotheses(summ, ctx.disrupted)
+            hyps = self.select_hypotheses(summ, ctx.disrupted)
             self._d("investigador", "hipotesis_seleccionadas", ids=[h.id for h in hyps])
             base0 = self._tool("investigador", "generate_baseline")
             seen = set()
@@ -321,7 +323,7 @@ class Orchestrator:
         return prop
 
     # ------------------------------------------------------------------ investigacion
-    def propose_hypotheses(self, summ: dict, project) -> list[Hypothesis]:
+    def propose_hypotheses(self, summ: dict, project, limit: int | None = -1) -> list[Hypothesis]:
         """Selecciona hipotesis segun las restricciones observadas (no por catalogo fijo)."""
         cands: list[tuple[float, Hypothesis]] = []
         res_by_id = {r.id: r for r in project.resources}
@@ -367,9 +369,44 @@ class Orchestrator:
             if h.signature() not in sigs:
                 out.append(h)
                 sigs.add(h.signature())
-            if len(out) >= self.cfg.max_hypotheses:
+            if limit is not None and len(out) >= (self.cfg.max_hypotheses if limit == -1 else limit):
                 break
         return out
+
+    def select_hypotheses(self, summ: dict, project) -> list[Hypothesis]:
+        """Seleccion de hipotesis. Con LLM: el agente investigador consulta herramientas de lectura
+        y elige/ordena SOLO entre candidatas derivadas de los datos (no inventa parametros).
+        Sin LLM, o ante cualquier fallo o respuesta invalida: orden determinista."""
+        default = self.propose_hypotheses(summ, project)
+        if isinstance(self.llm, NullProvider):
+            return default
+        cands = self.propose_hypotheses(summ, project, limit=None)
+        by_id = {h.id: h for h in cands}
+        catalog = [{"id": h.id, "tipo": h.kind, "descripcion": h.label, "fundamento": h.rationale,
+                    "evidencia_requerida": h.evidence_required, "evidencia_faltante": h.missing_evidence}
+                   for h in cands]
+        system = ("Eres el agente investigador de un sistema de reprogramacion de obra. Puedes consultar "
+                  "herramientas de solo lectura. Debes elegir hasta "
+                  f"{self.cfg.max_hypotheses} hipotesis del catalogo para que el motor las optimice y verifique. "
+                  "No inventes hipotesis ni cifras; no apruebas nada, solo priorizas. Responde al final SOLO con "
+                  'JSON: {"seleccion": ["id", ...], "motivo": "texto breve"}.')
+        user = json.dumps({"cadena_critica": summ, "catalogo": catalog}, ensure_ascii=False, default=str)
+        res = run_tool_loop(self.llm, self.reg, "investigador", {"read"}, system, user,
+                            max_steps=self.cfg.llm_max_steps, timeout_s=20)
+        for c in res.tool_calls:
+            self._d("investigador", "llm_herramienta", **c)
+        ans = parse_json_answer(res.content) if not res.fell_back else None
+        ids = ans.get("seleccion") if isinstance(ans, dict) else None
+        valid = [i for i in ids if isinstance(i, str) and i in by_id] if isinstance(ids, list) else []
+        chosen = [by_id[i] for i in dict.fromkeys(valid)][: self.cfg.max_hypotheses]
+        if not chosen:
+            self._d("investigador", "llm_seleccion_descartada", error=res.error or "respuesta invalida o vacia",
+                    provider=self.llm.name)
+            return default
+        rejected = [str(i)[:80] for i in ids if not (isinstance(i, str) and i in by_id)]
+        self._d("investigador", "llm_seleccion", provider=self.llm.name, seleccion=[h.id for h in chosen],
+                ids_rechazados=rejected, motivo=str(ans.get("motivo", ""))[:300], pasos=res.steps)
+        return chosen
 
     def _evaluate_hypothesis(self, h: Hypothesis) -> dict:
         ctx, ws, cfg = self.ctx, self.ws, self.cfg

@@ -44,6 +44,7 @@ class EngineConfig(BaseModel):
     lns_time_s: float = 0.0
     lns_min_activities: int = 150
     lns_window_s: float = 3.0
+    llm_max_steps: int = 6  # pasos maximos del bucle de herramientas del LLM
 
 
 @dataclass
