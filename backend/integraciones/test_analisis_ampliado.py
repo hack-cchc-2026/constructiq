@@ -166,3 +166,27 @@ def test_integracion_registra_las_restricciones_de_su_propuesta():
     fc = FeedbackConstraints(max_incremental_cost_clp=500_000, source_text="tope")
     r = puente.proponer({"AC-P2": ["SIM-despacho"]}, time_budget_s=10, constraints=fc)
     assert puente.motor.proposal_constraints[r["propuesta"].id] == fc
+
+
+def test_ajustar_y_luego_ampliado_conserva_las_condiciones_del_jefe(monkeypatch):
+    """E21 por el flujo real (#27 + #25): «Ajustar» con un tope de costo y después análisis ampliado
+    sobre la propuesta ajustada. El ampliado se calcula con las mismas condiciones y la nueva
+    propuesta las hereda para el filtro de opciones."""
+    from .canal import SolicitudAjuste
+    from .test_api import RAPIDO
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_TIEMPO_S", "5")
+    sesion = nueva_sesion(**RAPIDO)
+    r = sesion.recibir(MensajeTerreno(mensaje_id="WA-a1", remitente="jefe_obra",
+                                      texto="La grúa no funciona por 10 días"))
+    assert r.estado == "propuesta", r.texto
+    aj = sesion.ajustar(SolicitudAjuste(mensaje_id="WA-a2", propuesta_id=r.propuesta_id, remitente="jefe_obra",
+                                        texto="No quiero gastar más de 500 mil"))
+    assert aj.propuesta_id and aj.propuesta_id != r.propuesta_id, aj.texto
+    fc = sesion.motor.proposal_constraints[aj.propuesta_id]
+    assert fc.max_incremental_cost_clp == 500_000
+    amp = sesion.analisis_ampliado(SolicitudAmpliado(propuesta_id=aj.propuesta_id, remitente="jefe_obra"))
+    assert amp.mejora_de == aj.propuesta_id and amp.propuesta_id not in (r.propuesta_id, aj.propuesta_id)
+    nueva = sesion.motor.proposals[amp.propuesta_id]
+    dec = [t for t in nueva.trace if t.get("type") == "decision" and t.get("action") == "restricciones_jefe_obra"]
+    assert dec and dec[0]["detail"]["detalle"] == fc.describe()
+    assert sesion.condiciones.get(amp.propuesta_id) == sesion.condiciones.get(aj.propuesta_id)

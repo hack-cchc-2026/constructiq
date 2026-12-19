@@ -250,11 +250,11 @@ Suite completa (`pytest -m "not benchmark"`): 403 pasaron, 2 fallaron y 1 se omi
 
 **Política pasiva entre motor y abastecimiento (E28).** `sensibilidad.py` llama al pasivo con el orden por defecto (`serial`), sin leer `EngineConfig.passive_order`. Mientras el valor por defecto sea `serial`, los dos coinciden. Si se adopta `por_recurso`, hay que propagarlo a la sensibilidad (archivo de Alexis) antes de cambiar el valor por defecto.
 
-**Conflictos con #27 y #28.** Los confirmé por simulación: `canal.py` y `api.py` con #27, y `abastecimiento/integracion.py` con #28. Orden propuesto: fusionar #28 y #27, actualizar #25 sobre main y resolver los conflictos conservando las dos funcionalidades:
-- `_con_calculo` recibe el `Resultado` estructurado y un resumen opcional;
-- el análisis ampliado conserva el evento y las restricciones.
-
-Con #27, `replan(constraints=)` e `Integracion.proponer(constraints=)` ya registran las restricciones por propuesta, así que el análisis ampliado las hereda sin cambios.
+**Conflictos con #27 y #28 (resueltos).** #28 se fusionó a main y #25 se actualizó sobre ella. #27 (rama `integraciones/ajustar-analisis`, 557ed86) se fusionó en #25 conservando la autoría de sus commits:
+- `_con_calculo(resumen_base, calculo, base, *, resultado=None, modo="interactivo", mejora_de=None)`: la firma de #27 más el `Resultado` estructurado, el modo y `mejora_de` de #25. Las propuestas recalculadas por «Ajustar» o «Hipótesis» heredan el `Resultado` de la original para la política adaptativa.
+- El análisis ampliado reutiliza las restricciones registradas por `replan(constraints=)` o `Integracion.proponer(constraints=)` y copia las `condiciones` de la propuesta original a la nueva.
+- `test_gerencia.py` (de #27) fallaba de forma intermitente: el CP-SAT puede dejar un piso unas horas tarde y la gerencia redondea a días (`atraso_dias > 0`), pero la prueba contaba cualquier atraso positivo. La prueba ahora aplica el mismo redondeo que la gerencia; no se relajó la aserción.
+- Prueba E21 por el flujo real: grúa → «Ajustar» con tope de 500 mil → análisis ampliado, que conserva el tope y las condiciones.
 
 **Pendiente de la auditoría:**
 - evals E19, E20, E22 y E24–E27;
