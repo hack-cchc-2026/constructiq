@@ -7,7 +7,7 @@
 <title>ConstructIQ · Gerencia</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
   :root {
     --fondo: #050607;
@@ -18,7 +18,8 @@
     --tenue: #8b959c;
     --naranja: #FF6B1A;
     --cian: #43C6DB;
-    --verde: #4CC38A;
+    --verde: #4ADE80;
+    --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
     --ambar: #E9C46A;
     --rojo: #FF5A4E;
     --gris: #5b656c;
@@ -104,6 +105,54 @@
   .torre .riesgo { fill: none; stroke: var(--naranja); stroke-width: 2; stroke-dasharray: 5 4; }
   .torre .nuevo { animation: destello 1.4s ease 3; }
   @keyframes destello { 50% { opacity: .25; } }
+  /* visor 3D (static/visor3d.js): canvas, rótulos por piso y ficha al pasar el mouse */
+  .torre.tres {
+    position: relative; height: 540px; overflow: hidden; border-radius: 12px;
+    background: radial-gradient(ellipse at 45% 60%, rgba(67,198,219,.06), transparent 62%), var(--fondo);
+    border: 1px solid var(--borde);
+  }
+  .torre.tres canvas { display: block; width: 100%; height: 100%; }
+  .torre .rotulos { position: absolute; inset: 0; pointer-events: none; }
+  .torre .rotulo {
+    position: absolute; left: 0; top: 0; font: 11px/1 var(--mono); color: #5b656c; white-space: nowrap;
+    transition: color .5s ease;
+  }
+  .torre .rotulo b { font-weight: 600; margin-right: 6px; }
+  .torre .rotulo[data-clave="terminado"] { color: var(--verde); }
+  .torre .rotulo[data-clave="en_curso"] { color: var(--cian); }
+  .torre .rotulo[data-clave="alerta"] { color: var(--naranja); }
+  .torre .rotulo[data-reprogramado="1"] span { color: var(--cian); }
+  .torre .ayuda-giro {
+    position: absolute; left: 14px; bottom: 12px; font: 11px var(--mono); color: var(--tenue); opacity: .8;
+    transition: opacity .6s ease; pointer-events: none;
+  }
+  .torre .ayuda-giro.oculta { opacity: 0; }
+  .torre .ficha {
+    position: absolute; left: 0; top: 0; width: 296px; pointer-events: none;
+    background: rgba(12,15,17,.94); border: 1px solid var(--borde); border-left: 3px solid var(--tenue);
+    border-radius: 10px; padding: 12px 14px; font-size: 13px; box-shadow: 0 12px 32px rgba(0,0,0,.45);
+  }
+  .torre .ficha[data-clave="terminado"] { border-left-color: var(--verde); }
+  .torre .ficha[data-clave="en_curso"] { border-left-color: var(--cian); }
+  .torre .ficha[data-clave="alerta"] { border-left-color: var(--naranja); }
+  .torre .ficha .cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .torre .ficha .cab b { font-size: 16px; }
+  .torre .ficha .cab em { font: 600 10px var(--mono); text-transform: uppercase; letter-spacing: .06em; font-style: normal; color: var(--tenue); }
+  .torre .ficha[data-clave="terminado"] .cab em { color: var(--verde); }
+  .torre .ficha[data-clave="en_curso"] .cab em { color: var(--cian); }
+  .torre .ficha[data-clave="alerta"] .cab em { color: var(--naranja); }
+  .torre .ficha .act { margin-bottom: 8px; line-height: 1.35; }
+  .torre .ficha .act span, .torre .ficha .fila span { display: block; color: var(--tenue); font: 10px var(--mono); text-transform: uppercase; letter-spacing: .05em; }
+  .torre .ficha .fila { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 3px 0; }
+  .torre .ficha .fila span { display: inline; }
+  .torre .ficha .fila b { font: 600 12px var(--mono); font-variant-numeric: tabular-nums; }
+  .torre .ficha b.mal { color: var(--naranja); }
+  .torre .ficha b.bien { color: var(--verde); }
+  .torre .ficha .barra { height: 4px; border-radius: 2px; background: var(--borde); margin: 2px 0 6px; overflow: hidden; }
+  .torre .ficha .barra i { display: block; height: 100%; background: var(--cian); }
+  .torre .ficha[data-clave="terminado"] .barra i { background: var(--verde); }
+  .torre .ficha[data-clave="alerta"] .barra i { background: var(--naranja); }
+  .torre .ficha .riesgo { margin-top: 6px; color: var(--naranja); font-size: 12px; }
   .avance .total { font-size: 52px; font-weight: 780; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1; }
   .avance .total small { font-size: 22px; color: var(--tenue); font-weight: 600; }
   .avance .tipo { color: var(--cian); font-weight: 650; font-size: 15px; margin: 6px 0 12px; }
@@ -174,7 +223,7 @@
     .pendiente { margin-left: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .bloque, .torre .cara, .barra-avance i { transition: none; }
+    .bloque, .torre .cara, .barra-avance i, .torre .rotulo, .torre .ayuda-giro { transition: none; }
     .torre .nuevo { animation: none; }
   }
 </style>
@@ -216,12 +265,10 @@
           <div class="pie" id="avance-pie"></div>
         </div>
         <div class="leyenda">
-          <span><i style="border-color:var(--verde);background:rgba(76,195,138,.25)"></i>Terminado</span>
-          <span><i style="border-color:var(--cian);background:rgba(67,198,219,.25)"></i>En curso</span>
-          <span><i style="border-color:var(--gris);background:transparent"></i>Pendiente</span>
-          <span><i style="border-color:var(--rojo);background:rgba(255,90,78,.25)"></i>Atrasado</span>
-          <span><i style="border-color:var(--naranja);background:rgba(255,107,26,.45)"></i>Piso afectado</span>
-          <span><i style="border-color:var(--naranja);border-style:dashed;background:transparent"></i>Lote en riesgo</span>
+          <span><i style="border-color:var(--verde);background:rgba(74,222,128,.18)"></i>Terminado</span>
+          <span><i style="border-color:var(--cian);background:rgba(67,198,219,.18)"></i>En ejecución</span>
+          <span><i style="border-color:var(--naranja);background:rgba(255,107,26,.30)"></i>Piso afectado o atrasado</span>
+          <span><i style="border-color:#3b4449;background:transparent"></i>Pendiente</span>
         </div>
         <div class="resaltes" id="resaltes"></div>
       </div>
@@ -260,16 +307,19 @@
 const INTERVALO_MS = 4000;
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const MATERIALES = {acero: "Acero", hormigon: "Hormigón"};
+// Mismos colores que el visor 3D: el SVG queda como respaldo estático si no hay WebGL.
 const COLOR = {
-  terminado: ["var(--verde)", "rgba(76,195,138,.22)"],
-  en_curso: ["var(--cian)", "rgba(67,198,219,.14)"],
-  pendiente: ["#3b4449", "rgba(255,255,255,.015)"],
-  atrasado: ["var(--rojo)", "rgba(255,90,78,.22)"],
-  afectado: ["var(--naranja)", "rgba(255,107,26,.45)"],
+  terminado: ["var(--verde)", "rgba(74,222,128,.16)"],
+  en_curso: ["var(--cian)", "rgba(67,198,219,.10)"],
+  pendiente: ["#3b4449", "transparent"],
+  atrasado: ["var(--naranja)", "rgba(255,107,26,.26)"],
+  afectado: ["var(--naranja)", "rgba(255,107,26,.26)"],
 };
 const $ = id => document.getElementById(id);
 let versionVista = null;
 let estadosVistos = {};
+let visor3d = null;       // static/visor3d.js; si no carga o no hay WebGL, queda el SVG
+let ultimosPisos = null;
 
 function escapar(t) {
   return String(t ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -321,7 +371,8 @@ function torre(pisos) {
     style="fill:rgba(255,255,255,.02);stroke:#1c2226;stroke-dasharray:3 4"/>`;
   pisos.forEach((p, k) => {
     const z0 = k * H, z1 = (k + 1) * H - LOSA;
-    const clave = p.afectado ? "afectado" : p.estado;
+    const abierto = p.imprevisto_abierto ?? p.afectado;  // mismo criterio que el visor 3D
+    const clave = abierto ? "afectado" : p.estado;
     const [borde, fondo] = COLOR[clave];
     const nuevo = estadosVistos[p.piso] !== undefined && estadosVistos[p.piso] !== clave + p.en_riesgo ? " nuevo" : "";
     const titulo = `<title>Piso ${p.piso}: ${p.estado.replace("_", " ")}, ${num(p.avance_pct)} % · termina ${fecha(p.fin)}` +
@@ -330,7 +381,7 @@ function torre(pisos) {
     const caraIzq = [P(0, B, z0), P(A, B, z0), P(A, B, z1), P(0, B, z1)];
     const caraDer = [P(A, B, z0), P(A, 0, z0), P(A, 0, z1), P(A, B, z1)];
     svg += poli(caraIzq, "cara", borde, fondo) + poli(caraDer, "cara", borde, fondo);
-    if (p.estado === "en_curso" && !p.afectado) {
+    if (p.estado === "en_curso" && !abierto) {
       // Avance del piso: relleno proporcional en la cara frontal
       const f = Math.max(0, Math.min(1, p.avance_pct / 100));
       svg += `<polygon points="${[P(0, B, z0), P(A * f, B, z0), P(A * f, B, z1), P(0, B, z1)].join(" ")}" style="fill:rgba(67,198,219,.45)"/>`;
@@ -339,7 +390,7 @@ function torre(pisos) {
     if (p.en_riesgo) svg += `<polygon class="riesgo" points="${caraIzq.join(" ")}"/><polygon class="riesgo" points="${caraDer.join(" ")}"/>`;
     // Rótulo a la derecha
     const [lx, ly] = P(A, 0, (z0 + z1) / 2).split(",").map(Number);
-    const marca = p.afectado ? "var(--naranja)" : p.estado === "atrasado" ? "var(--rojo)" : "";
+    const marca = abierto || p.estado === "atrasado" ? "var(--naranja)" : "";
     const extra = p.atraso_dias > 0 ? ` · +${num(p.atraso_dias)} d` : p.estado === "en_curso" ? ` · ${num(p.avance_pct)} %` : "";
     svg += `<line x1="${lx + 4}" y1="${ly}" x2="${lx + 16}" y2="${ly}" stroke="#2a3236"/>`;
     svg += `<text x="${lx + 20}" y="${ly + 4}" class="${marca ? "fuerte" : ""}" style="${marca ? `fill:${marca}` : ""}">Piso ${p.piso}${escapar(extra)}${p.en_riesgo ? " · lote en riesgo" : ""}</text>`;
@@ -348,9 +399,19 @@ function torre(pisos) {
   return `<svg viewBox="0 0 ${ancho.toFixed(0)} ${alto.toFixed(0)}" role="img" aria-label="Torre de ${n} pisos">${svg}</svg>`;
 }
 
+function montarVisor3D() {
+  if (visor3d || !window.Visor3D) return;
+  visor3d = window.Visor3D.crear($("torre"), {rotular, fecha, dias, num});
+  if (visor3d && ultimosPisos) visor3d.actualizar(ultimosPisos);
+}
+window.addEventListener("visor3d", montarVisor3D);
+
 function visor(v) {
-  $("torre").innerHTML = torre(v.pisos);
-  estadosVistos = Object.fromEntries(v.pisos.map(p => [p.piso, (p.afectado ? "afectado" : p.estado) + p.en_riesgo]));
+  ultimosPisos = v.pisos;
+  // El visor 3D solo cambia colores (con transición): la escena no se recrea en cada actualización.
+  if (visor3d) visor3d.actualizar(v.pisos);
+  else $("torre").innerHTML = torre(v.pisos);
+  estadosVistos = Object.fromEntries(v.pisos.map(p => [p.piso, ((p.imprevisto_abierto ?? p.afectado) ? "afectado" : p.estado) + p.en_riesgo]));
   $("sub-visor").textContent = `${v.total_pisos} pisos · cada piso con su estado frente al plan base.`;
   $("avance-pct").innerHTML = `${num(v.avance_pct)}<small> %</small>`;
   $("avance-tipo").textContent = v.tipo_avance === "programado" ? "Avance programado a la fecha" : "Avance real";
@@ -486,6 +547,8 @@ async function actualizar() {
   }
 }
 actualizar();
+montarVisor3D();
 </script>
+<script type="module" src="/terreno/gerencia/static/visor3d.js"></script>
 </body>
 </html>

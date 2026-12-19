@@ -141,7 +141,7 @@ def test_estado_y_visor_con_el_plan_base(sesion, cliente):
         assert p["avance_pct"] == por_piso[p["piso"]] and p["atraso_dias"] == 0
         assert p["estado"] == ("terminado" if p["avance_pct"] >= 100 else
                                "en_curso" if p["avance_pct"] > 0 else "pendiente")
-        assert not p["afectado"]
+        assert not p["afectado"] and not p["imprevisto_abierto"]
     assert r["desviaciones"] == []
     assert all(a["tipo"] == "abastecimiento" and a["estado"] == "sugerida" for a in r["acciones"])
 
@@ -158,6 +158,61 @@ def test_avance_programado_avanza_con_el_reloj_de_la_sesion():
     piso1 = v["pisos"][0]
     assert piso1["avance_pct"] == por_piso[1] > 0 and piso1["estado"] == "en_curso"
     assert v["pisos_terminados"] == sum(x >= 100 for x in por_piso.values())
+
+
+def _partida_esperada(proyecto, programa, piso, hoy):
+    """Partida en curso a las 00:00 de ``hoy`` (la que empezó primero) o la próxima, calculada aparte."""
+    ahora = max(0, (datetime.combine(hoy, time.min, tzinfo=proyecto.start.tzinfo) - proyecto.start)
+                .total_seconds() / 3600)
+    tramos = programa.by_id()
+    del_piso = [(tramos[a.id].start_h, tramos[a.id].end_h, a.id) for a in proyecto.activities if a.floor == piso]
+    en_curso = [(s, i) for s, e, i in del_piso if s <= ahora < e]
+    return min(en_curso or [(s, i) for s, e, i in del_piso if s >= ahora], default=(None, None))[1]
+
+
+@pytest.mark.parametrize("dias_desde_inicio", [None, 5])
+def test_visor_trae_fechas_planificadas_y_la_partida_con_nombre(dias_desde_inicio):
+    """Lo que muestra la ficha del visor 3D al pasar el mouse por un piso."""
+    base = nueva_sesion(**RAPIDO)
+    if dias_desde_inicio is None:
+        sesion = base
+    else:
+        proyecto, programa = base.motor.ws.project, base.motor.ws.approved
+        inicio_p1 = en_fecha(proyecto, pisos(proyecto, programa)[1][0]).date()
+        sesion = nueva_sesion(fecha=inicio_p1 + timedelta(days=dias_desde_inicio), **RAPIDO)
+    v = resumen(_cliente(sesion))["visor"]
+    proyecto, programa = sesion.motor.ws.project, sesion.motor.ws.approved
+    esperado = pisos(proyecto, programa)
+    for p in v["pisos"]:
+        inicio, _ = esperado[p["piso"]]
+        # Sin aprobaciones, el plan base es el programa vigente.
+        assert p["inicio_base"][:16] == p["inicio"][:16] == en_fecha(proyecto, inicio).isoformat()[:16]
+        if p["estado"] == "terminado":
+            assert p["actividad"] is None
+            continue
+        codigo = _partida_esperada(proyecto, programa, p["piso"], sesion.svc.hoy)
+        # Nombre amigable con el código al lado (nombres.presentar), como el resto del panel.
+        m = re.fullmatch(r"(.+), piso (\d+), sector (\d+) \((P\d{2}-(?:MUR|LOS)\d+-[a-z_]+)\)", p["actividad"])
+        assert m and m.group(4) == codigo and int(m.group(2)) == p["piso"], p["actividad"]
+    if dias_desde_inicio is not None:
+        assert v["pisos"][0]["estado"] == "en_curso" and v["pisos"][0]["actividad"]
+
+
+def test_el_visor_3d_se_sirve_sin_internet(cliente):
+    """visor3d.js y three.js vendorizado, servidos como módulos JS; nada desde un CDN."""
+    panel = cliente.get("/terreno/gerencia").text
+    assert '<script type="module" src="/terreno/gerencia/static/visor3d.js">' in panel
+    assert not re.search(r"<script[^>]+src=\"https?://", panel), "ningún script desde internet"
+    modulos = {"visor3d.js": 'from "./vendor/three/three.module.min.js"',
+               "vendor/three/three.module.min.js": 'from"./three.core.min.js"',
+               "vendor/three/three.core.min.js": 'const t="180"'}
+    for ruta, contiene in modulos.items():
+        r = cliente.get(f"/terreno/gerencia/static/{ruta}")
+        assert r.status_code == 200, ruta
+        assert r.headers["content-type"].startswith("text/javascript"), r.headers["content-type"]
+        assert contiene in r.text and "cdn" not in r.text[:2000].lower()
+    for fuera in ("vendor/three/LICENSE", "../gerencia.py", "..%2Fgerencia.py", "otro.js"):
+        assert cliente.get(f"/terreno/gerencia/static/{fuera}").status_code == 404, fuera
 
 
 # ---------------------------------------------------------------------- 3. riesgos
@@ -220,6 +275,8 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
     # 2. Visor: el piso 2 queda resaltado (lote en riesgo y motivo de la propuesta).
     piso2 = r["visor"]["pisos"][1]
     assert piso2["piso"] == 2 and piso2["afectado"] and piso2["en_riesgo"]
+    # El visor 3D lo pinta naranjo con pulso: imprevisto sin resolver, solo en ese piso.
+    assert [p["piso"] for p in r["visor"]["pisos"] if p["imprevisto_abierto"]] == [2]
 
     # 5. Acciones: la propuesta pendiente de decisión con las mismas opciones que el chat.
     pendiente = r["acciones"][0]
@@ -271,7 +328,13 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
         assert p["atraso_dias"] == dias(ahora[p["piso"]][1] - antes[p["piso"]][1])
         if p["piso"] in atrasados:
             assert p["estado"] == "atrasado"
+        # La ficha del visor 3D: fechas planificadas del plan base y vigentes del programa aprobado.
+        assert p["inicio_base"][:16] == en_fecha(proyecto, antes[p["piso"]][0]).isoformat()[:16]
+        assert p["fin_base"][:16] == en_fecha(proyecto, antes[p["piso"]][1]).isoformat()[:16]
+        assert p["inicio"][:16] == en_fecha(proyecto, ahora[p["piso"]][0]).isoformat()[:16]
     assert r["visor"]["pisos"][1]["afectado"]
+    # Sin propuestas abiertas, el imprevisto queda resuelto salvo que el lote siga en riesgo.
+    assert all(p["imprevisto_abierto"] == p["en_riesgo"] for p in r["visor"]["pisos"])
 
     # 5. Acciones: ya no hay nada pendiente de decisión; la decisión aprobada con su costo.
     assert not any(a["estado"] == "pendiente_de_decision" for a in r["acciones"])
