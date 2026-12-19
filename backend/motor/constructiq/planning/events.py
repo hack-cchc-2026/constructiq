@@ -193,6 +193,13 @@ def reconcile_activity_delays(events: list[DisruptionEvent]) -> tuple[list[Disru
         g = ev.magnitude.get("alternative_group")
         (grupos.setdefault((ev.magnitude.get("activity_id"), g), []) if g is not None else finales).append(ev)
     for (aid, g), evs in grupos.items():
+        if len({_logical_key(e) for e in evs}) < len(evs):
+            # dos hechos del mismo lote en el grupo (incompatibles): no son proveedores alternativos;
+            # quedan todos para que detect_contradictions los envie a revision
+            decisiones.append(dict(tipo="grupo_alternativo_con_hechos_incompatibles", actividad=aid, grupo=g,
+                                   eventos=[e.id for e in evs]))
+            finales += evs
+            continue
         rige = min(evs, key=lambda e: int(e.magnitude["not_before_h"]))
         if len(evs) > 1:
             decisiones.append(dict(tipo="proveedores_alternativos", actividad=aid, grupo=g, rige=rige.id,

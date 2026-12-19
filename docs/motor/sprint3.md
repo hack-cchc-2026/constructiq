@@ -235,3 +235,28 @@ Suite completa (`pytest -m "not benchmark"`): 403 pasaron, 2 fallaron y 1 se omi
    nueva que no reemplaza a la anterior.
 4. El jefe aprueba una opción. La otra queda vencida por versión.
 5. Se muestra la traza: eventos, pasivo, recuperación rápida, verificador y veto logístico.
+
+## Respuesta a la auditoría del Sprint 3
+
+| Hallazgo | Estado | Cambio | Prueba (falla sin el cambio) |
+|---|---|---|---|
+| P0.1: herramientas logísticas no invocadas por el orquestador | Corregido | `Orchestrator._consultar_abastecimiento`: con eventos que traen `supply_lot_id`, el agente logístico consulta `get_supply_context` una vez y `get_minimum_dispatch` una vez por lote. Es solo lectura: queda en la traza (`despacho_minimo`, `contexto_abastecimiento`) y no cambia restricciones ni cifras. Si el puerto no implementa el contrato o falla, se registra y el cálculo sigue. Costo medido de la etapa: 1–2 ms. | `test_agente_logistico.py::test_el_orquestador_consulta_el_despacho_minimo…` (E23) |
+| P0.2: un evento reemplazado reaparecía tras aprobar | Corregido | Nuevo estado `SUPERSEDED` con `superseded_by` en el registro de eventos. Un evento reemplazado por la conciliación sigue OPEN y ligado a la propuesta; el reemplazo se confirma solo al aprobar. Si la propuesta se rechaza, ambos quedan abiertos y se vuelven a conciliar. Reenviar un evento SUPERSEDED no lo resucita. | `test_event_ledger.py::test_actualizacion_reemplazada_no_reaparece_tras_aprobar`, `::test_si_se_rechaza_la_propuesta_el_reemplazo_no_se_confirma` (E17) |
+| P0.3: una contradicción desaparecía en un grupo alternativo | Corregido | Orden: contradicciones sobre los eventos tal como llegan → conciliación solo de los no conflictivos. Además, `reconcile_activity_delays` no reduce al mínimo un grupo con dos hechos del mismo lote. | `test_event_ledger.py::test_reportes_incompatibles_con_grupo_alternativo_van_a_revision`, `test_eventos_actividad.py::test_proveedores_alternativos_con_hechos_incompatibles…` (E18) |
+| P0.4: motivos ocultos en la ficha (fallo de CI) | Corregido (e357d89) | `comparacion._ejecucion` informa la evidencia faltante y el tope del jefe de obra | `test_comparacion.py::test_falta_evidencia_y_fuera_del_tope…` |
+| Análisis ampliado sin las restricciones del jefe | Corregido | `ReplanningService.proposal_constraints` guarda las restricciones con que se calculó cada propuesta (`submit_events`, `replan` y `register_external_proposal`). El análisis ampliado las vuelve a aplicar en los dos caminos (evento directo y abastecimiento). | `test_analisis_ampliado.py::test_ampliado_conserva_las_restricciones…` (E21) |
+
+**Sobre los proveedores alternativos.** `alternative_group` lo declara abastecimiento. El motor lo trata como intercambiabilidad ya acreditada (técnica y comercial). No la infiere.
+
+**Política pasiva entre motor y abastecimiento (E28).** `sensibilidad.py` llama al pasivo con el orden por defecto (`serial`), sin leer `EngineConfig.passive_order`. Mientras el valor por defecto sea `serial`, los dos coinciden. Si se adopta `por_recurso`, hay que propagarlo a la sensibilidad (archivo de Alexis) antes de cambiar el valor por defecto.
+
+**Conflictos con #27 y #28.** Los confirmé por simulación: `canal.py` y `api.py` con #27, y `abastecimiento/integracion.py` con #28. Orden propuesto: fusionar #28 y #27, actualizar #25 sobre main y resolver los conflictos conservando las dos funcionalidades:
+- `_con_calculo` recibe el `Resultado` estructurado y un resumen opcional;
+- el análisis ampliado conserva el evento y las restricciones.
+
+Con #27, `replan(constraints=)` e `Integracion.proponer(constraints=)` ya registran las restricciones por propuesta, así que el análisis ampliado las hereda sin cambios.
+
+**Pendiente de la auditoría:**
+- evals E19, E20, E22 y E24–E27;
+- repeticiones y semillas en la evaluación final;
+- explicación del LLM entregada después del resultado matemático, sin bloquear la interfaz.

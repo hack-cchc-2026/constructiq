@@ -60,3 +60,24 @@ def test_supply_context_del_puerto(puente):
     reg = build_registry(puente.motor.ws)
     r = reg.call("get_supply_context")
     assert isinstance(r, dict) and r
+
+
+def test_el_orquestador_consulta_el_despacho_minimo_cuando_el_evento_trae_supply_lot_id(puente):
+    """E23: un atraso de acero real (Integracion.proponer → ACTIVITY_DELAY con supply_lot_id) hace que
+    el agente logístico invoque solo, una vez por lote, las herramientas de abastecimiento. Solo
+    lectura: el resultado queda en la traza y la aprobación sigue siendo del jefe de obra."""
+    from backend.abastecimiento.inventario import Corte
+    svc = puente.abastecimiento
+    svc.inventario.registrar(svc, Corte(version_base=0, fecha=svc.hoy, fisico_kg=0, certificado_kg=0,
+                                        reservas_kg={}, evidencia_bodega="B"))
+    r = puente.proponer({"AC-P3": ["SIM-despacho"]}, time_budget_s=10)
+    p = r["propuesta"]
+    llamadas = [t for t in p.trace if t.get("tool") in ("get_supply_context", "get_minimum_dispatch")]
+    assert [t["tool"] for t in llamadas].count("get_supply_context") == 1
+    despachos = [t for t in llamadas if t["tool"] == "get_minimum_dispatch"]
+    assert despachos and all(t["ok"] for t in llamadas)
+    assert len({t["args"]["supply_lot_id"] for t in despachos}) == len(despachos)  # una vez por lote
+    assert "AC-P3" in {t["args"]["supply_lot_id"] for t in despachos}
+    dec = [t for t in p.trace if t.get("type") == "decision" and t.get("action") == "despacho_minimo"]
+    assert dec and dec[0]["detail"]["decision"].startswith("solo consulta")
+    assert p.status.value in ("PROPOSED", "NO_ACTION_NEEDED")  # el orquestador no aprueba nada

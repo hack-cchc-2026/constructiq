@@ -477,7 +477,7 @@ class Integracion:
                         propuesta.status = ApprovalStatus.SUPERSEDED
                         self.motor._mark(propuesta, RunState.SUPERSEDED, "revision_cambio_durante_calculo")
                 self.motor.register_external_proposal(propuesta, escenario.proposal_projects(propuesta.id),
-                                                      supersede_previous=reemplazar)
+                                                      supersede_previous=reemplazar, constraints=constraints)
                 self.revisiones_propuestas[propuesta.id] = revision
                 comparacion = ficha(propuesta, foto, proyecto, svc, asignacion)
                 if motivo:

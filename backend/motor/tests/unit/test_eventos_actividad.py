@@ -65,3 +65,14 @@ def test_otros_tipos_pasan_sin_cambios():
                            magnitude={"resource_id": "grua", "start_h": 0, "end_h": 8}, evidence=["x"])
     vigentes, dec = reconcile_activity_delays([otro, ev("a", "X", 100, "AC-P6")])
     assert [e.id for e in vigentes] == ["r", "a"] and dec == []
+
+
+def test_proveedores_alternativos_con_hechos_incompatibles_del_mismo_lote_no_ocultan_la_contradiccion():
+    """Dos reportes del MISMO lote y mismo instante con distinto valor no son proveedores alternativos
+    aunque traigan el mismo alternative_group: no rige el mínimo, quedan ambos y van a revisión."""
+    eventos = [ev("a", "X", 100, "AC-P6", grupo="G"), ev("b", "X", 140, "AC-P6", grupo="G")]
+    assert detect_contradictions(eventos) == ["eventos a y b contradictorios sobre X"]
+    vigentes, dec = reconcile_activity_delays(eventos)
+    assert [e.id for e in vigentes] == ["a", "b"]
+    assert dec[-1]["tipo"] == "grupo_alternativo_con_hechos_incompatibles"
+    assert detect_contradictions(vigentes)  # la conciliación no borra la contradicción

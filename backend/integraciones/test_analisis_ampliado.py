@@ -131,3 +131,38 @@ def test_la_sugerencia_no_alarga_el_chat_sobre_el_limite(sesion_con_propuesta):
     assert len(r.texto) < MAX_TEXTO_CHAT and r.texto.endswith("Toca una opción para aprobarla.")
     if "análisis ampliado" in r.texto:
         assert r.analisis_ampliado_sugerido
+
+
+def test_ampliado_conserva_las_restricciones_del_jefe_de_obra(monkeypatch):
+    """E21: «No quiero gastar más de 500.000» → análisis ampliado: el nuevo cálculo conserva el tope."""
+    from constructiq.agents.feedback import FeedbackConstraints
+    from .test_api import RAPIDO
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_TIEMPO_S", "5")
+    sesion = nueva_sesion(**RAPIDO)
+    r = sesion.recibir(MensajeTerreno(mensaje_id="WA-c1", remitente="jefe_obra",
+                                      texto="La grúa no funciona por 10 días"))
+    assert r.estado == "propuesta", r.texto
+    fc = FeedbackConstraints(max_incremental_cost_clp=500_000, source_text="No quiero gastar más de $500.000")
+    # la ruta «Ajustar» del chat (PR #27) registra así las restricciones con que se calculó la propuesta
+    sesion.motor.proposal_constraints[r.propuesta_id] = fc
+    amp = sesion.analisis_ampliado(SolicitudAmpliado(propuesta_id=r.propuesta_id, remitente="jefe_obra"))
+    nueva = sesion.motor.proposals[amp.propuesta_id]
+    dec = [t for t in nueva.trace if t.get("type") == "decision" and t.get("action") == "restricciones_jefe_obra"]
+    assert dec and dec[0]["detail"]["detalle"] == fc.describe()
+    assert sesion.motor.proposal_constraints[amp.propuesta_id] == fc
+    assert all(not a.approvable for a in nueva.alternatives if a.cost_clp > 500_000)
+
+
+def test_integracion_registra_las_restricciones_de_su_propuesta():
+    from constructiq.agents.feedback import FeedbackConstraints
+    from backend.abastecimiento.inventario import Corte
+    from backend.abastecimiento.modelos import AtrasoDespacho
+    from backend.abastecimiento.test_sensibilidad import _puente
+    puente = _puente(pisos=2)
+    svc = puente.abastecimiento
+    svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=14))
+    svc.inventario.registrar(svc, Corte(version_base=0, fecha=svc.hoy, fisico_kg=0, certificado_kg=0,
+                                        reservas_kg={}, evidencia_bodega="B"))
+    fc = FeedbackConstraints(max_incremental_cost_clp=500_000, source_text="tope")
+    r = puente.proponer({"AC-P2": ["SIM-despacho"]}, time_budget_s=10, constraints=fc)
+    assert puente.motor.proposal_constraints[r["propuesta"].id] == fc

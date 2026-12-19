@@ -40,7 +40,9 @@ from constructiq.domain.integrity import proposal_hash, schedule_hash, sha256_he
 from constructiq.domain.models import ApprovalStatus, DisruptionEvent, Project, Proposal, Schedule
 from constructiq.planning.replanning import EngineConfig, optimize_scenario
 
-EventState = Literal["RECEIVED", "OPEN", "NEEDS_EVIDENCE", "APPLIED"]
+# SUPERSEDED: reemplazado por otro evento (actualizacion posterior, duplicado o proveedor alternativo
+# descartado) en una propuesta APROBADA; conserva su historial y no vuelve a los calculos.
+EventState = Literal["RECEIVED", "OPEN", "NEEDS_EVIDENCE", "APPLIED", "SUPERSEDED"]
 OPEN_STATES = ("RECEIVED", "OPEN", "NEEDS_EVIDENCE")
 
 
@@ -50,8 +52,26 @@ class EventRecord(BaseModel):
     event: DisruptionEvent
     state: EventState = "RECEIVED"
     proposal_ids: list[str] = Field(default_factory=list)
+    superseded_by: list[str] = Field(default_factory=list)
     received_order: int = 0
     updated: str = ""
+
+
+def _reemplazados(prop: Proposal) -> dict[str, list[str]]:
+    """Eventos que la conciliacion de la propuesta dejo fuera, con los que los reemplazan."""
+    out: dict[str, list[str]] = {}
+    for t in prop.trace:
+        if t.get("type") != "decision" or t.get("action") != "conciliacion_evento":
+            continue
+        d = t.get("detail") or {}
+        if d.get("tipo") == "duplicado_exacto":
+            out[d["evento"]] = [d["igual_a"]]
+        elif d.get("tipo") == "actualizacion_posterior":
+            out[d["reemplazado"]] = list(d["por"])
+        elif d.get("tipo") == "proveedores_alternativos":
+            for x in d["descartados"]:
+                out[x] = [d["rige"]]
+    return out
 
 
 def fingerprint(ev: DisruptionEvent) -> str:
@@ -75,6 +95,8 @@ class ReplanningService:
         self.cfg = cfg or EngineConfig()
         self.ws = Workspace(project=project)
         self.proposals: dict[str, Proposal] = {}
+        # restricciones del jefe de obra con que se calculo cada propuesta (analisis ampliado las conserva)
+        self.proposal_constraints: dict[str, Any] = {}
         self.events: dict[str, EventRecord] = {}
         self._proposal_projects: dict[str, dict] = {}
         self.history: list[dict] = []
@@ -202,10 +224,10 @@ class ReplanningService:
                 self.events[e.id] = rec
                 news += 1
             elif _same_event(rec.fingerprint, e, fp):
-                if rec.state == "APPLIED":
+                if rec.state in ("APPLIED", "SUPERSEDED"):
                     dup.append(e.id)
                 continue
-            elif rec.state == "APPLIED":
+            elif rec.state in ("APPLIED", "SUPERSEDED"):
                 blocked.append(e.id)
                 self.history.append({"version": self.ws.project.version, "action": "correccion_bloqueada",
                                      "event": e.id, "reason": "el evento ya se aplico en una version aprobada"})
@@ -292,15 +314,20 @@ class ReplanningService:
                 self._mark(prop, RunState.PENDING_APPROVAL, "esperar_decision_humana")
             prop.content_hash = proposal_hash(prop)
             self.proposals[prop.id] = prop
+            if constraints is not None:
+                self.proposal_constraints[prop.id] = constraints
             self._proposal_projects[prop.id] = {a.id: self.ws.scenario_projects.get(a.id) for a in prop.alternatives}
             used = set(prop.event_ids) if prop.status not in (ApprovalStatus.NEEDS_EVIDENCE,
                                                                 ApprovalStatus.MANUAL_REVIEW) else set()
+            # reemplazados por la conciliacion: siguen abiertos (y ligados a la propuesta) hasta que una
+            # aprobacion confirme el reemplazo; si la propuesta se rechaza o vence, se vuelven a conciliar
+            reemplazados = set(_reemplazados(prop)) if used else set()
             for e in batch:
                 rec = self.events[e.id]
-                if rec.state == "APPLIED":
+                if rec.state in ("APPLIED", "SUPERSEDED"):
                     continue
-                rec.state = "OPEN" if e.id in used else "NEEDS_EVIDENCE"
-                if e.id in used:
+                rec.state = "OPEN" if e.id in used | reemplazados else "NEEDS_EVIDENCE"
+                if e.id in used | reemplazados:
                     rec.proposal_ids.append(prop.id)
                 self._save_event(rec)
         self._save_proposal(prop)
@@ -349,7 +376,7 @@ class ReplanningService:
             return dict(self._proposal_projects.get(proposal_id, {}))
 
     def register_external_proposal(self, proposal: Proposal, scenario_projects: dict[str, Project],
-                                   supersede_previous: bool = False) -> Proposal:
+                                   supersede_previous: bool = False, constraints=None) -> Proposal:
         """Registra una propuesta calculada fuera de este servicio (p.ej. el puente de abastecimiento).
 
         Fija su huella de contenido y los proyectos por alternativa, sin tocar atributos privados.
@@ -365,6 +392,8 @@ class ReplanningService:
                         self._save_proposal(other)
             proposal.content_hash = proposal_hash(proposal)
             self.proposals[proposal.id] = proposal
+            if constraints is not None:
+                self.proposal_constraints[proposal.id] = constraints
             self._proposal_projects[proposal.id] = dict(scenario_projects)
         self._save_proposal(proposal)
         return proposal
@@ -429,6 +458,12 @@ class ReplanningService:
                 if rec is None:  # evento calculado por otro servicio (p.ej. el puente de abastecimiento)
                     continue
                 rec.state = "APPLIED"
+                self._save_event(rec)
+            for eid, por in _reemplazados(prop).items():
+                rec = self.events.get(eid)
+                if rec is None or rec.state == "APPLIED":
+                    continue
+                rec.state, rec.superseded_by = "SUPERSEDED", por
                 self._save_event(rec)
             self.history.append({"version": new_version, "action": "approve", "proposal": proposal_id,
                                  "alternative": alternative_id, "user": user, "makespan_h": alt.makespan_h,
