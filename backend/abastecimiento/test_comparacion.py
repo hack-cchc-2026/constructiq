@@ -60,6 +60,9 @@ def test_ficha_por_kpi(caso):
     rec = next(a for a in f["alternativas"] if a["recomendada"])
     assert rec["id"] == r["propuesta"].recommended_id == f["decision"]["recomendada_orquestador"]
     assert rec["ejecucion"] == "ejecutable"
+    # Ninguna alternativa usa material antes de que llegue, en ningún lote (no solo los en riesgo).
+    assert all(a["material_fuera_de_plazo"] == [] for a in f["alternativas"])
+    assert {v["lote"] for v in r["restricciones_suministro"].values()} >= {"HO-P1", "HO-P2"}
     for a in f["alternativas"]:
         if a["ejecucion"] == "ejecutable":
             assert all(p["material_a_tiempo"] is not False for p in a["programa"]["partidas_abastecimiento"])
@@ -105,6 +108,39 @@ def test_cotizacion_recalcula_solo_presupuesto(caso):
         puente.comparar(r["propuesta"].id, {"HO-P9": oferta})
 
 
+def test_veto_material_antes_de_su_llegada(caso):
+    """Un programa que vacía hormigón antes del despacho queda vetado en la ficha y al aprobar."""
+    from .comparacion import ficha
+    puente, r, _, _ = caso
+    prop = r["propuesta"]
+    alt = next(a for a in prop.alternatives if a.id == prop.recommended_id)
+    svc = puente.abastecimiento
+    guardada = puente.fichas[prop.id]
+    ho = svc.lote("HO-P1")
+    original = alt.schedule
+    tramos = [t.model_copy() for t in original.activities]
+    tramo = min((t for t in tramos if t.activity_id in ho.partidas), key=lambda t: t.start_h)
+    tramo.start_h -= 24  # el vaciado queda un día antes del despacho de HO-P1
+    alt.schedule = original.model_copy(update={"activities": tramos})
+    try:
+        with svc.lock:
+            f = ficha(prop, _ctx(puente, guardada), guardada["proyecto"], svc, guardada["asignacion"])
+        a = next(x for x in f["alternativas"] if x["id"] == alt.id)
+        assert a["ejecucion"] == "vetada" and a["material_fuera_de_plazo"][0]["lote"] == "HO-P1"
+        assert not f["decision"]["definitiva"] and "ADVERTENCIA" in f["mensaje"]
+        with pytest.raises(ValueError, match="Veto de abastecimiento"):
+            puente.aprobar(prop.id, alt.id, "jefe_obra")
+        assert puente.motor.ws.project.version == 1
+    finally:
+        alt.schedule = original
+
+
+def _ctx(puente, guardada):
+    from .comparacion import contexto
+    return contexto(puente.abastecimiento, guardada["proyecto"], guardada["programa"],
+                    guardada["evidencias"], None, guardada["asignacion"], puente._acciones())
+
+
 def test_contexto_del_puerto(caso):
     puente, _, _, _ = caso
     ctx = puente.motor.ws.logi().supply_context()
@@ -135,19 +171,22 @@ def test_propuestas_sucesivas_tras_aprobar(caso):
     prop = r["propuesta"]
     alt = next(a for a in prop.alternatives if a.approvable)
     puente.aprobar(prop.id, alt.id, "jefe_obra")
-    assert puente.comparar(prop.id)["estado_propuesta"] == "APPROVED"
+    vieja = puente.comparar(prop.id)
+    assert vieja["estado_propuesta"] == "APPROVED" and not vieja["decision"]["definitiva"]
     with pytest.raises(ValueError):
         puente.comparar(prop.id, {})
     svc = puente.abastecimiento
     svc.registrar(AtrasoDespacho(lote_id="HO-P2", fecha=svc.hoy, dias=20))
     otra = puente.proponer({"AC-P2": ["SIM"], "HO-P2": ["SIM-planta"]}, time_budget_s=10)
-    assert otra["estado"] in {"PROPOSED", "sin_cambios"}
-    if otra["estado"] == "PROPOSED":
-        f = otra["comparacion"]
-        assert f["programa_version"] == 2
-        assert "HO-P2" in {l["lote"] for l in f["lotes"]}
-        ho = [p for p in next(a for a in f["alternativas"] if a["recomendada"])["programa"]["partidas_abastecimiento"]
-              if p["lote"] == "HO-P2"]
-        assert ho and all(p["material_a_tiempo"] is not False for p in ho)
-    else:
-        assert "HO-P2" in {l["lote"] for l in otra["contexto"]["lotes"]}
+    # El hormigón de HO-P2 llega después del inicio aprobado: la segunda replanificación es obligatoria.
+    assert otra["estado"] == "PROPOSED"
+    f = otra["comparacion"]
+    assert f["programa_version"] == 2
+    assert "HO-P2" in {l["lote"] for l in f["lotes"]}
+    assert all(a["material_fuera_de_plazo"] == [] for a in f["alternativas"])
+    ho = [p for p in next(a for a in f["alternativas"] if a["recomendada"])["programa"]["partidas_abastecimiento"]
+          if p["lote"] == "HO-P2"]
+    assert ho and all(p["material_a_tiempo"] for p in ho)
+    nueva = next(a for a in otra["propuesta"].alternatives if a.id == otra["propuesta"].recommended_id)
+    puente.aprobar(otra["propuesta"].id, nueva.id, "jefe_obra")
+    assert puente.motor.ws.project.version == 3

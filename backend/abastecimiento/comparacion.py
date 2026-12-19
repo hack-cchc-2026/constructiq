@@ -4,11 +4,12 @@ No calcula programas ni recomienda por su cuenta: lee la propuesta del orquestad
 (Alternative, Proposal) y la cruza con lotes, inventario, presupuesto y plan de acción.
 Las unidades no se mezclan: la prima del motor está en CLP y los materiales en UF de 2012.
 """
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from math import ceil
 
 from . import reglas
 from .logistica import informe
-from .modelos import TipoMaterial
+from .modelos import EstadoLote, TipoMaterial
 from .presupuesto import presupuesto
 
 # Evidencias que pide el motor y quién suele conseguirlas en obra (supuesto del prototipo).
@@ -27,6 +28,40 @@ GESTION_EVIDENCIA = {
 
 def _fecha(proyecto, hora):
     return (proyecto.start + timedelta(hours=hora)).date()
+
+
+def _hora(proyecto, fecha):
+    """Supuesto: el material se puede usar desde las 00:00 del día en que queda disponible."""
+    inicio = datetime.combine(fecha, time.min, tzinfo=proyecto.start.tzinfo)
+    return max(0, ceil((inicio - proyecto.start).total_seconds() / 3600))
+
+
+def material_fuera_de_plazo(svc, proyecto, programa, asignacion=None):
+    """Partidas pendientes que parten antes de que su material esté disponible.
+
+    Revisa todos los lotes no liberados, no solo los que están en riesgo. Un ciclo de acero
+    cubierto completamente por bodega no depende del despacho. Llamar con svc.lock tomado.
+    """
+    ciclos = {f["partida"]: f for f in (asignacion or {}).get("ciclos", [])}
+    tramos = programa.by_id()
+    salida = []
+    for lote in svc.lotes.values():
+        if reglas.estado(lote, svc.hoy) == EstadoLote.liberado:
+            continue
+        disponible = reglas.fecha_disponible(lote, svc.proveedores[lote.proveedor_id], svc.hoy)
+        limite = None if disponible is None else _hora(proyecto, disponible)
+        for partida in lote.partidas:
+            tramo = tramos.get(partida)
+            if tramo is None or tramo.fixed:
+                continue
+            fila = ciclos.get(partida)
+            if fila and fila["pendiente_despacho_kg"] == 0:
+                continue
+            if limite is None or tramo.start_h < limite:
+                salida.append(dict(partida=partida, lote=lote.id, inicio_h=tramo.start_h,
+                                   inicio=_fecha(proyecto, tramo.start_h), disponible=disponible,
+                                   faltan_h=None if limite is None else limite - tramo.start_h))
+    return salida
 
 
 def _lote_de_partida(svc, partida):
@@ -140,7 +175,7 @@ def _vencidas(svc, propuesta):
     return lotes
 
 
-def ficha(propuesta, ctx, proyecto, svc=None):
+def ficha(propuesta, ctx, proyecto, svc=None, asignacion=None):
     """Compara las alternativas del orquestador sin cambiar su recomendación."""
     programa = propuesta.original_schedule
     ref = programa.by_id()
@@ -150,6 +185,12 @@ def ficha(propuesta, ctx, proyecto, svc=None):
     for alt in propuesta.alternatives:
         tramos = alt.schedule.by_id()
         estado, motivos = _ejecucion(alt)
+        fuera = material_fuera_de_plazo(svc, proyecto, alt.schedule, asignacion) if svc is not None else []
+        tarde = {f["partida"] for f in fuera}
+        if fuera and estado != "vetada":
+            estado = "vetada"
+            motivos = [*motivos, f"{len(fuera)} partida(s) usan material antes de su disponibilidad: "
+                       + ", ".join(f"{f['partida']} ({f['lote']})" for f in fuera[:3])]
         afectados = []
         for c in ciclos:
             t, r = tramos.get(c["partida"]), ref.get(c["partida"])
@@ -161,10 +202,7 @@ def ficha(propuesta, ctx, proyecto, svc=None):
                 partida=c["partida"], lote=c["lote"], inicio_aprobado=_fecha(proyecto, r.start_h),
                 inicio_alternativa=inicio, desplazamiento_h=t.start_h - r.start_h,
                 disponible_certificado=disponible, cubierto_bodega_kg=c["cubierto_bodega_kg"],
-                material_a_tiempo=None if disponible is None else inicio >= disponible
-                or bool(c["cubierto_bodega_kg"]) and c["pendiente_despacho_kg"] == 0))
-        if any(a["material_a_tiempo"] is False for a in afectados) and estado == "ejecutable":
-            estado, motivos = "condicionada", ["Una partida parte antes de la disponibilidad certificada"]
+                material_a_tiempo=None if disponible is None else c["partida"] not in tarde))
         gestiones = [dict(evidencia=e, responsable=GESTION_EVIDENCIA.get(e, ("Por definir", ""))[0],
                           accion=GESTION_EVIDENCIA.get(e, ("", f"Conseguir {e}"))[1])
                      for e in alt.missing_evidence]
@@ -177,7 +215,7 @@ def ficha(propuesta, ctx, proyecto, svc=None):
                           verificacion=alt.schedule.verification_status.value,
                           partidas_abastecimiento=afectados,
                           partidas_desplazadas=sum(a["desplazamiento_h"] != 0 for a in afectados)),
-            presupuesto=_costo(alt), gestiones=gestiones))
+            material_fuera_de_plazo=fuera, presupuesto=_costo(alt), gestiones=gestiones))
 
     criterio = ("beneficio económico con costo diario evitable" if proyecto.budget.daily_avoidable_cost_clp
                 is not None else "plazo, luego costo y luego perturbación")
@@ -195,6 +233,8 @@ def ficha(propuesta, ctx, proyecto, svc=None):
                 falta = ", ".join(g["evidencia"] for g in a["gestiones"]) or "confirmación"
                 provisional.append(f"{a['id']} ({a['nombre']}) terminaría {rec['programa']['termino_h'] - a['programa']['termino_h']} h "
                                    f"antes, pero falta {falta}")
+        if rec["ejecucion"] != "ejecutable":
+            provisional.append(f"La opción del orquestador {rec['id']} no es ejecutable: " + "; ".join(rec["motivos"]))
         if rec["dominada"]:
             provisional.append(f"El orquestador marcó {rec['id']} como dominada por una alternativa sin costo confirmado")
     diferencias = []
@@ -220,7 +260,9 @@ def ficha(propuesta, ctx, proyecto, svc=None):
                              dato_pendiente="Registrar la llegada o informar el atraso del despacho",
                              plan_accion=None, evidencias=[]))
     decision = dict(recomendada_orquestador=propuesta.recommended_id, criterio_orquestador=criterio,
-                    definitiva=rec is not None and not provisional, motivos_provisional=provisional,
+                    definitiva=(rec is not None and rec["ejecucion"] == "ejecutable" and not provisional
+                                and propuesta.status.value == "PROPOSED"),
+                    motivos_provisional=provisional,
                     aprueba="Jefe de obra")
     return dict(propuesta_id=propuesta.id, estado_propuesta=propuesta.status.value,
                 programa_version=propuesta.source_version, fecha=ctx["fecha"],
@@ -236,6 +278,13 @@ def mensaje(decision, alternativas, ctx, acciones):
         disp = l["disponible_certificado"] or "sin fecha"
         lineas.append(f"{l['lote']} ({l['material']}, {l['estado']}): necesario {l['fecha_necesaria']}, "
                       f"utilizable {disp}, atraso {l['atraso_dias'] if l['atraso_dias'] is not None else 'desconocido'} días.")
+    for a in alternativas:
+        if a["material_fuera_de_plazo"]:
+            f = a["material_fuera_de_plazo"][0]
+            lineas.append(f"ADVERTENCIA {a['id']}: programa {f['partida']} el {f['inicio']} y el material de "
+                          f"{f['lote']} estará disponible el {f['disponible'] or 'sin fecha'}"
+                          + (f" (y {len(a['material_fuera_de_plazo']) - 1} partida(s) más)"
+                             if len(a['material_fuera_de_plazo']) > 1 else "") + ". No se puede aprobar.")
     rec = next((a for a in alternativas if a["recomendada"]), None)
     if rec:
         p = rec["programa"]

@@ -7,17 +7,39 @@ from uuid import uuid4
 from . import reglas
 from .caso import cargar, servicio_base
 from .ciclos import asignar_ciclos, proyecto_con_reservas
-from .comparacion import contexto, ficha
-from .modelos import TipoMaterial
+from .comparacion import _hora, contexto, ficha, material_fuera_de_plazo
+from .modelos import EstadoLote, TipoMaterial
 from .puerto import conectar
 from .servicio import ServicioAbastecimiento
 from constructiq.domain.models import ActivityStatus, ApprovalStatus, DisruptionEvent, EventType
 from constructiq.storage.service import ReplanningService
 
 
-def _hora(proyecto, fecha):
-    inicio = datetime.combine(fecha, time.min, tzinfo=proyecto.start.tzinfo)
-    return max(0, ceil((inicio - proyecto.start).total_seconds() / 3600))
+def restricciones_suministro(svc, proyecto, programa, corte, asignacion=None):
+    """Inicio mínimo de cada partida pendiente según la disponibilidad de su lote.
+
+    Se aplica a todos los lotes no liberados para que el motor no adelante una partida antes de
+    que llegue su material. Los ciclos de acero con reserva usan el balance de inventario.
+    """
+    tramos = programa.by_id()
+    actividades = {a.id: a for a in proyecto.activities}
+    ciclos = {f["partida"] for f in asignacion["ciclos"]} if asignacion else set()
+    limites = {}
+    for lote in svc.lotes.values():
+        if reglas.estado(lote, svc.hoy) == EstadoLote.liberado:
+            continue
+        disponible = reglas.fecha_disponible(lote, svc.proveedores[lote.proveedor_id], svc.hoy)
+        if disponible is None:
+            continue  # sin fecha: preparar() lo deja pendiente y el veto lo bloquea
+        limite = _hora(proyecto, disponible)
+        for partida in lote.partidas:
+            actividad, tramo = actividades.get(partida), tramos.get(partida)
+            if (partida in ciclos or actividad is None or tramo is None
+                    or actividad.status != ActivityStatus.PLANNED or tramo.start_h < corte):
+                continue
+            if limite > corte and (actividad.release_h or 0) < limite:
+                limites[partida] = dict(lote=lote.id, not_before_h=limite, disponible=disponible)
+    return limites
 
 
 def desde_programa(workspace, caso):
@@ -203,6 +225,11 @@ class Integracion:
                                 contexto=foto)
                 if asignacion:
                     proyecto = proyecto_con_reservas(proyecto, asignacion, corte, _hora)
+                suministro = restricciones_suministro(svc, proyecto, programa, corte, asignacion)
+                for actividad in proyecto.activities:
+                    if actividad.id in suministro:
+                        actividad.release_h = max(actividad.release_h or 0,
+                                                  suministro[actividad.id]["not_before_h"])
                 escenario = ReplanningService(proyecto, self.motor.cfg, llm=self.motor.llm)
                 escenario.ws.approved = programa
                 # El adaptador de lectura puede consultar el servicio durante el cálculo.
@@ -222,12 +249,13 @@ class Integracion:
                 self.motor._proposal_projects = proyectos
                 self.motor._save_proposal(propuesta)
                 self.revisiones_propuestas[propuesta.id] = revision
-                comparacion = ficha(propuesta, foto, proyecto, svc)
+                comparacion = ficha(propuesta, foto, proyecto, svc, asignacion)
                 self.fichas[propuesta.id] = dict(proyecto=proyecto, programa=programa,
                                                  evidencias=evidencias, asignacion=asignacion,
                                                  ficha=comparacion)
             return dict(estado=propuesta.status.value, propuesta=propuesta, eventos=eventos,
-                        pendientes=[], reservas_ciclo=asignacion, comparacion=comparacion)
+                        pendientes=[], reservas_ciclo=asignacion, comparacion=comparacion,
+                        restricciones_suministro=suministro)
 
     def comparar(self, propuesta_id, cotizaciones=None):
         """Ficha de una propuesta. Las cotizaciones solo recalculan el presupuesto de materiales."""
@@ -237,12 +265,20 @@ class Integracion:
                 raise KeyError(propuesta_id)
             propuesta = self.motor.proposals[propuesta_id]
             if cotizaciones is None:
-                return dict(guardada["ficha"], estado_propuesta=propuesta.status.value)
+                salida = dict(guardada["ficha"], estado_propuesta=propuesta.status.value)
+                vigente = (propuesta.status.value == "PROPOSED"
+                           and self.revisiones_propuestas.get(propuesta_id) == self._revision())
+                if not vigente:
+                    decision = dict(salida["decision"], definitiva=False)
+                    decision["motivos_provisional"] = [*decision["motivos_provisional"],
+                        f"Propuesta no vigente ({propuesta.status.value} o datos actualizados)"]
+                    salida["decision"] = decision
+                return salida
             if self.revisiones_propuestas.get(propuesta_id) != self._revision():
                 raise ValueError("Los datos cambiaron desde la propuesta: volver a calcular")
             foto = contexto(self.abastecimiento, guardada["proyecto"], guardada["programa"],
                             guardada["evidencias"], cotizaciones, guardada["asignacion"], self._acciones())
-            return ficha(propuesta, foto, guardada["proyecto"], self.abastecimiento)
+            return ficha(propuesta, foto, guardada["proyecto"], self.abastecimiento, guardada["asignacion"])
 
     def aprobar(self, propuesta_id, alternativa_id, responsable):
         """La aprobación humana requiere que la evidencia y el corte sigan vigentes."""
@@ -250,6 +286,16 @@ class Integracion:
             revision = self.revisiones_propuestas.get(propuesta_id)
             if revision is None or revision != self._revision():
                 raise ValueError("La propuesta venció: actualizar datos y volver a calcular")
+            guardada = self.fichas.get(propuesta_id)
+            alternativa = next((a for a in self.motor.proposals[propuesta_id].alternatives
+                                if a.id == alternativa_id), None)
+            if guardada is None or alternativa is None:
+                raise ValueError("Propuesta o alternativa sin revisión de abastecimiento")
+            fuera = material_fuera_de_plazo(self.abastecimiento, guardada["proyecto"],
+                                            alternativa.schedule, guardada["asignacion"])
+            if fuera:
+                raise ValueError("Veto de abastecimiento: " + ", ".join(
+                    f"{f['partida']} parte antes de que llegue {f['lote']}" for f in fuera[:3]))
             programa = self.motor.approve(propuesta_id, alternativa_id, responsable)
             self.conciliar()
             return programa

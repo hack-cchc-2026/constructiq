@@ -147,4 +147,18 @@ El puerto de logística expone `supply_context()` con la misma foto del día. Es
 
 Con el caso base de 12 pisos y AC-P6 atrasado 20 días, el lote queda utilizable el 18 de agosto de 2027 (19 días de atraso). La opción del orquestador termina 168 h después del programa aprobado y desplaza 8 partidas de acero. Con la cotización ficticia de 0,0400 UF/kg más 10 UF, la variación es de 102,8032 UF. Responsables, fechas y cotizaciones son simulados.
 
-Corrección en el puente: cuando una partida de un lote choca con su disponibilidad, se restringen todas las partidas pendientes de ese lote. Antes, el motor podía adelantar una partida que en el programa aprobado partía después del material. La prueba de propuestas sucesivas lo detectó con el hormigón de HO-P2, que quedaba programado antes de estar disponible.
+### Material antes de su llegada: prevención, veto y advertencia
+
+Ningún programa aprobable puede usar un material antes de que esté disponible. Hay tres capas.
+
+1. **Prevención.** Antes de llamar al motor, cada partida pendiente de un lote no liberado recibe como inicio mínimo (`release_h`) la fecha de disponibilidad de su lote, también en los lotes que no están en riesgo. Es el mismo campo que aplica `ACTIVITY_DELAY`. Los ciclos de acero con reserva quedan controlados por el balance de inventario. `restricciones_suministro` en la respuesta lista cada partida, su lote y su límite. Si una partida de un lote choca con la disponibilidad, también se emiten eventos para todas las partidas pendientes del lote.
+2. **Veto.** `POST /abastecimiento/aprobar` revisa la alternativa contra todos los lotes no liberados y rechaza la aprobación con `Veto de abastecimiento` si una partida parte antes de su material o si el lote no tiene fecha. En la ficha esa alternativa queda `vetada`, con `material_fuera_de_plazo`.
+3. **Advertencia.** `mensaje` incluye una línea `ADVERTENCIA` con la partida, su fecha y la fecha del material.
+
+`decision.definitiva` exige además que la opción del orquestador sea ejecutable y que la propuesta siga vigente. `GET /abastecimiento/propuestas/{id}/comparacion` la deja en falso si la propuesta ya fue aprobada, venció o cambiaron los datos de abastecimiento.
+
+Supuesto: el material se puede usar desde las 00:00 del día en que queda disponible, porque las novedades solo traen fecha. La ficha y el motor usan la misma hora. Para resolver por horas, las novedades de llegada y certificado deberían informar la hora.
+
+Pendiente con el responsable del motor: `ReplanningService.approve` llamado directamente no consulta este veto. Hace falta un control previo a la aprobación que abastecimiento pueda registrar, igual que `state_version`.
+
+Con el caso de 12 pisos y AC-P6 atrasado 20 días se agregan 148 restricciones de suministro. La opción del orquestador no cambia (término +168 h) y ninguna alternativa usa material antes de su llegada.
