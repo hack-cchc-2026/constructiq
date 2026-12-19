@@ -15,6 +15,7 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `api.py` | Router de FastAPI y app de demo con reinicio |
 | `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
+| `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
 
 ## Demo
 
@@ -103,6 +104,28 @@ Medición con 12 pisos y «El hormigón del piso 6 viene atrasado 2 días». Se 
 
 CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista: bajo 6 s puede perder la solución óptima. En un computador más lento conviene subir `CONSTRUCTIQ_TERRENO_CP_S` a 7 u 8. `test_demo_ho_p6_con_doce_pisos` (slow) imprime el tiempo y exige que la recomendada tenga 0 días.
 
+## Plan aprobado para MS Project
+
+Después de aprobar, el chat muestra el botón «Descargar plan para MS Project». Baja el programa vigente en XML MSPDI, que MS Project abre con Archivo › Abrir (tipo «Formato XML»).
+
+```text
+GET /terreno/plan.xml?remitente=jefe_obra&version=2   XML MSPDI (descarga)
+GET /terreno/plan/cambios?remitente=jefe_obra         tareas que cambiaron con la última aprobación, y por qué
+```
+
+Solo remitentes autorizados (403). Con `version`, si el programa vigente ya es otro, responde 409: así un botón antiguo no baja otro plan sin avisar. El router está en `msproject.py` (`crear_router_msproject`) y lee la sesión sin modificarla: el programa vigente sale de `motor.ws`, la aprobación de `motor.history`, el programa anterior de la `original_schedule` de la propuesta aprobada y el mensaje que la originó de `sesion.mensajes`.
+
+Qué lleva el archivo:
+
+- Una tarea por actividad, agrupadas por piso. Inicio, fin y duración del programa aprobado: las actividades laborales en días del calendario del proyecto, las esperas físicas (curado) en días transcurridos.
+- Dependencias con tipo (FS, SS, FF, SF) y desfase. Si el desfase depende de la mezcla, va el del modo elegido.
+- Calendario semanal del proyecto (lunes a viernes de 8 a 16 en el caso base).
+- Campos Texto1 «ID ConstructIQ», Texto2 «Modo» y Texto3 «Cambio» (por ejemplo «Inicio +2 d (03-03 → 05-03)»). Las tareas movidas llevan en las notas el motivo: el resumen del imprevisto, el mensaje del jefe de obra y quién aprobó.
+- Línea base 0 = programa anterior, para ver lo que se movió en el Gantt de seguimiento.
+- Restricción «No comenzar antes del» en el inicio aprobado. MS Project no conoce las cuadrillas ni la grúa con que el motor nivela el programa: sin la restricción, al abrir el archivo adelantaría tareas que el motor atrasó a propósito.
+
+No lleva recursos ni asignaciones. Se escribe con `xml.etree` de la biblioteca estándar, sin sumar dependencias a `requirements.txt`. `test_msproject.py` exporta, vuelve a leer y comprueba que se conservan los ids, las fechas, las dependencias y el calendario. No se probó abriéndolo en MS Project (no está instalado en este equipo).
+
 ## Aprobación de eventos que no son de material
 
 Las propuestas de material salen de `Integracion.proponer` y se aprueban con `Integracion.aprobar`, que comprueba que el corte de abastecimiento siga vigente. Los eventos de grúa o clima (`RESOURCE_UNAVAILABLE`, `WEATHER`) irán directo al motor con `ReplanningService.submit_events`, así que `Integracion` no conoce esas propuestas. `ReplanningService.approve` no consulta el veto de abastecimiento (pendiente con el motor en el README de abastecimiento), así que `SesionTerreno.aprobar` revisa `material_fuera_de_plazo` antes de aprobar, aprueba con `motor.approve` y luego llama a `Integracion.conciliar()` con el candado de abastecimiento, para que los lotes y los ciclos sigan el programa nuevo. Lo cubren `test_aprobar_evento_directo_al_motor_y_conciliar` y `test_aprobacion_directa_respeta_el_veto_de_abastecimiento`. Si abastecimiento expone un método para esto, se reemplaza esa rama.
@@ -121,7 +144,8 @@ Las propuestas de material salen de `Integracion.proponer` y se aprueban con `In
 
 - Frases de grúa, cuadrillas y clima hacia `DisruptionEvent` (`RESOURCE_UNAVAILABLE`, `WEATHER`), validadas con `validate_event`.
 - Extractor con LLM que implemente el protocolo `Extractor`, con `ExtractorReglas` como respaldo sin red.
-- Audio con Whisper y conector de MS Project con `mspdi`.
+- Audio con Whisper.
+- MS Project de ida: importar el XML del cliente a `Project` y, al exportar, parchear solo el inicio y el fin de las tareas cambiadas en su propio archivo (hoy se genera un XML nuevo desde el caso base). Es la prueba que pide `docs/integraciones.md` para declarar real el conector. Falta también probar el archivo en MS Project.
 - La sesión vive en la memoria de un proceso: los ids procesados y las aprobaciones se pierden al reiniciar.
 
 ## Pruebas y no determinismo
