@@ -18,7 +18,11 @@ Reglas:
   atraso: abastecimiento suma los días de cada aviso.
 - Las materias de material siempre pasan por abastecimiento (el ``Project`` del caso base no
   tiene lotes): la conversión a horas y actividades la hace ``Integracion.preparar``.
-  ``evento`` queda para los reportes que no son de material (grúa, clima), aún por hacer.
+- Equipos y clima van directo al motor: ``evento`` trae un ``DisruptionEvent``
+  (``RESOURCE_UNAVAILABLE`` para la grúa, ``WEATHER`` para lluvia o viento) con inicio y fin en
+  horas del proyecto, validado con ``validate_event``. Si el mensaje no dice desde o hasta cuándo,
+  se pregunta. Las horas usan la misma convención que abastecimiento (``comparacion._hora``: las
+  00:00 del día, nunca antes del corte).
 
 El normalizador no registra nada: solo lee. Registrar la novedad y pedir la propuesta es
 trabajo de la API.
@@ -32,16 +36,25 @@ from typing import Annotated, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.abastecimiento import reglas
+from backend.abastecimiento.comparacion import _hora
 from backend.abastecimiento.modelos import (AtrasoDespacho, CertificadoEmitido, DemoraCertificado,
                                             EnsayoRechazado, EstadoLote, Llegada, Lote, Novedad,
                                             ReposicionConfirmada, TipoMaterial)
 from backend.abastecimiento.servicio import ServicioAbastecimiento
-from constructiq.domain.models import DisruptionEvent
+from constructiq.domain.models import DataStatus, DisruptionEvent, EventType, Project, Schedule
+from constructiq.planning.events import validate_event
 
-from .reporte import Categoria, Elemento, Extractor, MensajeTerreno, ReporteTerreno, extraer
+from .reporte import (CATEGORIAS_EVENTO, Categoria, Elemento, Extractor, Fenomeno, MensajeTerreno,
+                      ReporteTerreno, extraer)
 
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 NOMBRE_MATERIAL = {TipoMaterial.acero: "acero", TipoMaterial.hormigon: "hormigón"}
+# Recursos del motor que detiene cada fenómeno, si el mensaje no nombra uno. Es un criterio del
+# equipo, no un dato del mensaje: con lluvia no se hormigona y con viento la grúa no opera.
+# Por validar con los mentores.
+EXPUESTOS_CLIMA = {Fenomeno.lluvia: ("hor",), Fenomeno.viento: ("grua",)}
+NOMBRE_RECURSO = {"grua": "la grúa", "hor": "el hormigonado"}
+NOMBRE_FENOMENO = {Fenomeno.lluvia: "Lluvia", Fenomeno.viento: "Viento"}
 
 
 class EstadoNormalizacion(str, Enum):
@@ -60,7 +73,7 @@ class Resultado(BaseModel):
     novedad: Optional[Annotated[Novedad, Field(discriminator="tipo")]] = None
     evento: Optional[DisruptionEvent] = None
     preguntas: list[str] = Field(default_factory=list)
-    falta: Optional[Literal["piso", "material", "fecha"]] = Field(
+    falta: Optional[Literal["piso", "material", "fecha", "inicio", "fin"]] = Field(
         None, description="Dato que se preguntó, para combinar la respuesta del jefe de obra")
     evidencia: list[str] = Field(default_factory=list,
                                  description="Fuente de cada dato: el mensaje y lo consultado")
@@ -79,9 +92,17 @@ def piso_del_lote(lote: Lote) -> int:
     return int(lote.id.split("P")[-1])
 
 
+def _texto_dias(n: int) -> str:
+    return f"{n} {'día' if n == 1 else 'días'}"
+
+
 class Normalizador:
-    def __init__(self, svc: ServicioAbastecimiento):
+    def __init__(self, svc: ServicioAbastecimiento, proyecto: Optional[Project] = None,
+                 programa: Optional[Schedule] = None):
+        """``proyecto`` y ``programa``: los vigentes del motor, para los eventos de equipos y clima."""
         self.svc = svc
+        self.proyecto = proyecto
+        self.programa = programa
 
     # ------------------------------------------------------------------ entrada
     def normalizar(self, reporte: ReporteTerreno) -> Resultado:
@@ -97,6 +118,8 @@ class Normalizador:
             return self._falta(r, base, "No reconocí un imprevisto de materiales.",
                                "¿Qué pasó y con qué material? Por ejemplo: «no llegó el hormigón "
                                "del piso 6, llega el 19».")
+        if r.categoria in CATEGORIAS_EVENTO:
+            return self._evento(r, base)
         if r.ambiguedades:
             return self._falta(r, base, "El mensaje tiene datos contradictorios.",
                                *[f"Aclara: {a}." for a in r.ambiguedades])
@@ -262,6 +285,67 @@ class Normalizador:
                                                            nota=self._nota(r)),
                            f"Certificado de {lote.id} con {dias} días de demora.")
 
+    # ------------------------------------------------------------------ equipos y clima
+    def _evento(self, r: ReporteTerreno, base: list[str]) -> Resultado:
+        proyecto, hoy = self.proyecto, self.svc.hoy
+        if proyecto is None:
+            raise ValueError("Para equipos y clima hace falta el proyecto vigente del motor")
+        grua = r.categoria == Categoria.EQUIPO_DETENIDO
+        que = "está detenida la grúa" if grua else f"se espera {'la lluvia' if r.fenomeno == Fenomeno.lluvia else 'el viento'}"
+        if r.inicio is None:
+            return self._falta(r, base, "Falta desde cuándo.", f"¿Desde cuándo {que}? Por ejemplo: «desde hoy» "
+                               f"o «desde mañana».", falta="inicio")
+        fin = r.fin
+        if r.duracion_dias is not None:
+            por_duracion = r.inicio + timedelta(days=r.duracion_dias)
+            if fin is not None and fin != por_duracion:
+                return self._falta(r, base, "El término y la duración no coinciden.",
+                                   f"Dices hasta el {fecha_corta(fin)} y {_texto_dias(r.duracion_dias)} desde el "
+                                   f"{fecha_corta(r.inicio)}. ¿Cuál es el correcto?", falta="fin")
+            fin = por_duracion
+        if fin is None:
+            hasta = "estará detenida la grúa" if grua else que
+            return self._falta(r, base, "Falta hasta cuándo.", f"¿Hasta cuándo {hasta}? Por ejemplo: "
+                               f"«hasta mañana» o «por 2 días».", falta="fin")
+        if fin <= r.inicio:
+            return self._falta(r, base, "El término queda antes del inicio.",
+                               f"Entendí desde el {fecha_corta(r.inicio)} hasta el {fecha_corta(fin)}. "
+                               f"¿Hasta cuándo es?", falta="fin")
+        corte = max(proyecto.status_h, _hora(proyecto, hoy))
+        inicio_h, fin_h = max(corte, _hora(proyecto, r.inicio)), _hora(proyecto, fin)
+        if fin_h <= inicio_h:  # termina antes de que parta la obra o del corte del programa vigente
+            return Resultado(estado=EstadoNormalizacion.sin_cambios, reporte_id=r.reporte_id, evidencia=base,
+                             resumen=f"La detención termina el {fecha_corta(fin)}, antes del programa vigente "
+                                     f"(parte el {fecha_corta((proyecto.start + timedelta(hours=corte)).date())}): "
+                                     f"no lo cambia.")
+
+        evidencia = list(base)
+        if r.recurso is not None:
+            recursos = [r.recurso]
+        else:
+            recursos = list(EXPUESTOS_CLIMA[r.fenomeno])
+            evidencia.append(f"criterio:{r.fenomeno.value} detiene {', '.join(recursos)} (EXPUESTOS_CLIMA)")
+        detenidos = " y ".join(NOMBRE_RECURSO.get(x, x) for x in recursos)
+        dias = (fin - r.inicio).days
+        desde = "hoy" if r.inicio == hoy else f"el {fecha_corta(r.inicio)}"
+        if grua:
+            tipo, magnitud = EventType.RESOURCE_UNAVAILABLE, {"resource_id": recursos[0]}
+            resumen = f"Grúa detenida desde {desde}; vuelve a operar el {fecha_corta(fin)} ({_texto_dias(dias)})."
+        else:
+            tipo, magnitud = EventType.WEATHER, {"resource_ids": recursos}
+            resumen = (f"{NOMBRE_FENOMENO[r.fenomeno]} desde {desde} hasta el {fecha_corta(fin)} "
+                       f"({_texto_dias(dias)}): se detiene {detenidos}.")
+        evento = DisruptionEvent(
+            id=f"EV-{r.reporte_id}", type=tipo, effective_h=corte, received_at=r.recibido_en, source="terreno",
+            affected_ids=recursos, magnitude={**magnitud, "start_h": inicio_h, "end_h": fin_h},
+            evidence=evidencia, base_version=proyecto.version, description=resumen)
+        validacion = validate_event(proyecto, evento, self.programa)
+        if validacion.status != DataStatus.READY:
+            return self._falta(r, evidencia, f"El motor no acepta el evento ({validacion.status.value}).",
+                               *[f"{i}." for i in validacion.issues])
+        return Resultado(estado=EstadoNormalizacion.listo, reporte_id=r.reporte_id, resumen=resumen,
+                         evento=evento, evidencia=evidencia)
+
     # ------------------------------------------------------------------ salidas
     @staticmethod
     def _nota(r: ReporteTerreno) -> str:
@@ -284,9 +368,13 @@ class Normalizador:
                          falta=falta, evidencia=evidencia)
 
 
-def procesar(mensaje: MensajeTerreno, svc: ServicioAbastecimiento,
-             extractor: Optional[Extractor] = None) -> tuple[ReporteTerreno, Resultado]:
-    """Extrae con el reloj de abastecimiento y normaliza, en un mismo corte."""
+def procesar(mensaje: MensajeTerreno, svc: ServicioAbastecimiento, extractor: Optional[Extractor] = None,
+             proyecto: Optional[Project] = None, programa: Optional[Schedule] = None
+             ) -> tuple[ReporteTerreno, Resultado]:
+    """Extrae con el reloj de abastecimiento y normaliza, en un mismo corte.
+
+    ``proyecto`` y ``programa`` (los vigentes del motor) solo hacen falta para equipos y clima.
+    """
     with svc.lock:
         reporte = extraer(mensaje, svc.hoy, extractor)
-        return reporte, Normalizador(svc).normalizar(reporte)
+        return reporte, Normalizador(svc, proyecto, programa).normalizar(reporte)

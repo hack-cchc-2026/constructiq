@@ -185,3 +185,105 @@ def test_no_llego_sin_piso_varias_entregas_en_transito_pregunta_cual(svc):
     r = normalizar(svc, "No llegó el hormigón")
     assert r.estado == E.falta_dato and r.lote_id is None
     assert "HO-P6" in r.preguntas[0] and "HO-P7" in r.preguntas[0]
+
+
+# ---- Equipos y clima: DisruptionEvent directo al motor ----------------------------------------
+from datetime import datetime, time
+from math import ceil
+
+from constructiq.domain.models import DataStatus, EventType
+from constructiq.planning.events import validate_event
+
+
+@pytest.fixture(scope="module")
+def proyecto():
+    """Proyecto del caso base (2 pisos), sin resolver: basta para validar eventos."""
+    from backend.abastecimiento.caso import cargar
+    from constructiq.adapters.caso_base_adapter import build_from_caso_base
+    caso = cargar()
+    caso["demo"]["pisos_tipo"] = 2
+    return build_from_caso_base(caso)[0]
+
+
+def hora(proyecto, dia):
+    """Horas del proyecto a las 00:00 de ``dia``, calculadas aparte de normalizador.py."""
+    inicio = datetime.combine(dia, time.min, tzinfo=proyecto.start.tzinfo)
+    return max(0, ceil((inicio - proyecto.start).total_seconds() / 3600))
+
+
+def obra(proyecto):
+    """Abastecimiento con el reloj en el inicio de la obra, como la sesión de la demo."""
+    svc = servicio_base()
+    svc.avanzar_hasta(proyecto.start.date())
+    return svc
+
+
+def evento(svc, proyecto, texto):
+    return procesar(mensaje(texto), svc, proyecto=proyecto)[1]
+
+
+def test_grua_parada_hasta_manana(proyecto):
+    svc = obra(proyecto)
+    r = evento(svc, proyecto, "La grúa está parada hasta mañana")
+    assert r.estado == E.listo and r.novedad is None and r.lote_id is None
+    ev = r.evento
+    corte = max(proyecto.status_h, hora(proyecto, svc.hoy))
+    assert ev.type == EventType.RESOURCE_UNAVAILABLE and ev.affected_ids == ["grua"]
+    assert ev.magnitude == {"resource_id": "grua", "start_h": corte,
+                            "end_h": hora(proyecto, svc.hoy + timedelta(days=1))}
+    assert ev.effective_h == corte and ev.base_version == proyecto.version and ev.source == "terreno"
+    assert ev.evidence == ["terreno:WA-0001"] and ev.id == "EV-WA-0001"
+    assert validate_event(proyecto, ev).status == DataStatus.READY
+    assert r.resumen.startswith("Grúa detenida desde hoy; vuelve a operar el ")
+
+
+def test_grua_por_dos_dias(proyecto):
+    svc = obra(proyecto)
+    ev = evento(svc, proyecto, "La grúa no funciona por 2 días").evento
+    assert ev.magnitude["end_h"] == hora(proyecto, svc.hoy + timedelta(days=2))
+
+
+def test_pronostico_de_lluvia_detiene_el_hormigonado(proyecto):
+    svc = obra(proyecto)
+    r = evento(svc, proyecto, "Mañana se pronostica lluvia")
+    ev = r.evento
+    manana = svc.hoy + timedelta(days=1)
+    assert ev.type == EventType.WEATHER and ev.magnitude == {
+        "resource_ids": ["hor"], "start_h": hora(proyecto, manana),
+        "end_h": hora(proyecto, manana + timedelta(days=1))}
+    # El recurso expuesto es un criterio del equipo, no un dato del mensaje: queda en la evidencia.
+    assert any(e.startswith("criterio:lluvia detiene hor") for e in r.evidencia)
+    assert "se detiene el hormigonado" in r.resumen
+    assert validate_event(proyecto, ev).status == DataStatus.READY
+
+
+def test_viento_con_la_grua_nombrada(proyecto):
+    svc = obra(proyecto)
+    r = evento(svc, proyecto, "Hay mucho viento, no se puede usar la grúa hasta mañana")
+    assert r.evento.type == EventType.WEATHER and r.evento.magnitude["resource_ids"] == ["grua"]
+    assert not any(e.startswith("criterio:") for e in r.evidencia)  # lo dijo el mensaje
+
+
+@pytest.mark.parametrize("texto, falta, pregunta", [
+    ("Se cayó la grúa", "fin", "¿Hasta cuándo estará detenida la grúa?"),
+    ("Llueve", "fin", "¿Hasta cuándo se espera la lluvia?"),
+    ("Hay mucho viento, no se puede usar la grúa", "fin", "¿Hasta cuándo se espera el viento?"),
+    ("La grúa estará parada hasta el viernes", "inicio", "¿Desde cuándo está detenida la grúa?"),
+    ("La grúa está parada hasta mañana, por 3 días", "fin", "¿Cuál es el correcto?"),
+])
+def test_lo_que_no_dice_el_mensaje_se_pregunta(proyecto, texto, falta, pregunta):
+    r = evento(obra(proyecto), proyecto, texto)
+    assert r.estado == E.falta_dato and r.evento is None and r.falta == falta
+    assert pregunta in r.preguntas[0]
+
+
+def test_eventos_sin_proyecto_del_motor():
+    with pytest.raises(ValueError, match="proyecto vigente del motor"):
+        normalizar(servicio_base(), "Se cayó la grúa hasta mañana")
+
+
+def test_detencion_antes_de_que_parta_la_obra_no_cambia_nada(proyecto):
+    svc = servicio_base()  # el reloj de abastecimiento parte antes que la obra
+    assert svc.hoy < proyecto.start.date()
+    r = evento(svc, proyecto, "La grúa está parada hasta mañana")
+    assert r.estado == E.sin_cambios and r.evento is None and "no lo cambia" in r.resumen
