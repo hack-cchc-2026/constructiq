@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel
 
 from constructiq.agents.feedback import FeedbackConstraints
+from constructiq.agents.harness import RunState, RunTracker
 from constructiq.agents.llm import LLMError, LLMProvider, NullProvider
 from constructiq.agents.tools import NoArgs, ToolRegistry, ToolSpec, Workspace, build_registry
 from constructiq.domain.models import (
@@ -102,6 +103,8 @@ class Orchestrator:
         self.log: list[Decision] = []
         self.processed = processed_event_ids if processed_event_ids is not None else set()
         self.ctx = _Ctx()
+        self.run: RunTracker | None = None
+        self.runs: list[RunTracker] = []
         self._register_compute_tools()
 
     # ------------------------------------------------------------------ utilidades
@@ -156,6 +159,24 @@ class Orchestrator:
     # ------------------------------------------------------------------ flujo principal
     def handle(self, events: list[DisruptionEvent], cut_h: int | None = None,
                time_budget_s: float | None = None, constraints: FeedbackConstraints | None = None) -> Proposal:
+        """Ejecuta una corrida del harness: MONITORING -> ... -> estado terminal, con transiciones auditadas."""
+        self.run = RunTracker(self.ws.project.id, [e.id for e in events], self.ws.project.version)
+        self.runs.append(self.run)
+        self.reg.run_id = self.run.run_id
+        self._go(RunState.EVENT_DETECTED, "recibir_eventos", "system", result=f"{len(events)} evento(s)")
+        try:
+            return self._handle(events, cut_h, time_budget_s, constraints)
+        except Exception as exc:
+            self._go(RunState.FAILED, "error_interno", "system", result=repr(exc)[:200])
+            raise
+
+    def _go(self, to: RunState, action: str, actor: str, condition: str = "", result: str = "",
+            evidence_ids: list[str] | None = None):
+        if self.run is not None and self.run.state != to:
+            self.run.go(to, action, actor, condition, result, evidence_ids)
+
+    def _handle(self, events: list[DisruptionEvent], cut_h: int | None,
+                time_budget_s: float | None, constraints: FeedbackConstraints | None) -> Proposal:
         t_start = time.perf_counter()
         ws, cfg, ctx = self.ws, self.cfg, self.ctx
         ctx.constraints = constraints
@@ -168,6 +189,7 @@ class Orchestrator:
         self._tool("monitoreo", "get_project_state")
 
         # 1-4 monitoreo: interpretar, validar, deduplicar
+        self._go(RunState.INTERPRETING, "validar_eventos", "agent:monitoreo")
         fresh = []
         for ev in events:
             if ev.id in self.processed:
@@ -189,9 +211,18 @@ class Orchestrator:
             ready = [(e, v) for e, v in ready if e.id not in bad]
         if not ready:
             status = ApprovalStatus.MANUAL_REVIEW if contradictions else ApprovalStatus.NEEDS_EVIDENCE
+            if contradictions:
+                self._go(RunState.ESCALATED, "escalar_revision_manual", "agent:monitoreo",
+                         condition="eventos contradictorios", result="; ".join(contradictions)[:300])
+            else:
+                self._go(RunState.NEEDS_EVIDENCE, "solicitar_evidencia", "agent:monitoreo",
+                         condition="ningun evento validado",
+                         result="; ".join(i for _, v in pending for i in v.issues)[:300])
             return self._empty_proposal(status, base_version, [e.id for e, _ in pending],
                                         "Sin eventos validados: se requiere evidencia o revision manual.")
         ctx.events = [e for e, _ in ready]
+        self._go(RunState.READY, "eventos_validados", "agent:monitoreo",
+                 result=f"{len(ready)} listo(s), {len(pending)} pendiente(s)", evidence_ids=[e.id for e in ctx.events])
         ctx.cut_h = cut_h if cut_h is not None else max(ws.project.status_h, min(e.effective_h for e in ctx.events))
 
         # logistico: antecedentes de los eventos
@@ -220,20 +251,26 @@ class Orchestrator:
         ctx.disrupted = dis
         self._d("matematico", "corte_y_eventos", cut_h=ctx.cut_h, events=[e.id for e in ctx.events])
         ws.schedules["approved"] = ws.approved
+        self._go(RunState.SIMULATING, "impacto_pasivo", "agent:matematico", condition=f"corte t={ctx.cut_h} h")
         pas = self._tool("matematico", "calculate_passive_impact")
         passive = ws.schedules.get("passive")
         if pas["verified"] and passive is not None and passive.n_changes == 0 \
                 and passive.makespan_h <= ws.approved.makespan_h:
             self._d("matematico", "sin_intervencion", reason="el programa vigente sigue factible sin cambios")
+            self._go(RunState.NO_ACTION, "sin_intervencion", "agent:matematico",
+                     condition="pasivo verificado, sin cambios y sin atraso", result=f"C={passive.makespan_h} h")
             return self._empty_proposal(ApprovalStatus.NO_ACTION_NEEDED, base_version, [e.id for e in ctx.events],
                                         "El evento no afecta el programa vigente: sigue factible y verificado "
                                         "sin cambios. No requiere intervencion.")
+        self._go(RunState.OPTIMIZING, "optimizar", "agent:matematico")
         opt = self._tool("matematico", "run_cp_sat")
         r = ctx.last_opt
         if r.schedule is None:
+            self._go(RunState.INFEASIBLE, "sin_programa_factible", "agent:matematico", result=str(r.cpsat_status))
             return self._empty_proposal(ApprovalStatus.INFEASIBLE, base_version, [e.id for e in ctx.events],
                                         "No se encontro un programa factible verificado para la contingencia.")
         # verificador (veto independiente)
+        self._go(RunState.VERIFYING, "verificar", "agent:verificador")
         for key in ("passive", "optimized"):
             if key in ws.schedules:
                 rep = self._tool("verificador", "verify_schedule", {"schedule_key": key})
@@ -300,6 +337,8 @@ class Orchestrator:
             summ = summarize_chain(chain)
             self._d("investigador", "restricciones_activas", **summ,
                     sample=[c.model_dump() for c in chain[:12]])
+            self._go(RunState.INVESTIGATING, "investigar_hipotesis", "agent:investigador",
+                     condition=f"atraso residual {residual} h > tolerancia {cfg.residual_tolerance_h} h")
             hyps = self.select_hypotheses(summ, ctx.disrupted)
             self._d("investigador", "hipotesis_seleccionadas", ids=[h.id for h in hyps])
             base0 = self._tool("investigador", "generate_baseline")
@@ -340,7 +379,8 @@ class Orchestrator:
                     a.approvable = False
                     a.risks.append("Fuera de las restricciones del jefe de obra: " + "; ".join(why))
 
-        # pareto
+        # pareto (las alternativas de hipotesis se verificaron al evaluarlas)
+        self._go(RunState.VERIFYING, "verificar_alternativas", "agent:verificador", result=f"{len(alts)} alternativa(s)")
         verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED]
         pts = [(a.makespan_h, a.cost_clp, a.disruption or 0) for a in verified]
         nd = set(non_dominated(pts))
@@ -358,6 +398,10 @@ class Orchestrator:
                         original_schedule=ws.approved, alternatives=alts, recommended_id=rec_id,
                         status=ApprovalStatus.PROPOSED, expires_at_version=base_version)
         prop.summary = self.communicate(prop, rec, aff, [e.id for e, _ in pending])
+        self.run.proposal_id = prop.id
+        self._go(RunState.PROPOSED, "proponer", "agent:comunicador",
+                 result=f"recomendada {rec_id}" if rec_id else "sin alternativa aprobable",
+                 evidence_ids=[a.id for a in alts])
         prop.trace = self.trace()
         return prop
 
@@ -567,8 +611,26 @@ class Orchestrator:
         return text
 
     def trace(self) -> list[dict]:
-        return ([{"type": "decision", "agent": d.agent, "action": d.action, "detail": d.detail} for d in self.log]
-                + [{"type": "tool", **c} for c in self.reg.trace()])
+        out = ([{"type": "decision", "agent": d.agent, "action": d.action, "detail": d.detail} for d in self.log]
+               + [{"type": "tool", **c} for c in self.reg.trace()])
+        if self.run is not None:
+            out += [{"type": "transition", **t} for t in self.run.dump()]
+            out.append({"type": "run_metrics", **self.run_metrics()})
+        return out
+
+    def run_metrics(self) -> dict:
+        """Metricas medidas de la corrida actual (los tokens LLM solo si el proveedor los informa)."""
+        run = self.run
+        calls = [c for c in self.reg.calls if c.run_id == run.run_id] if run else []
+        solver = sum(c.elapsed_s for c in calls if c.tool in ("run_cp_sat", "generate_baseline",
+                                                               "evaluate_hypothesis"))
+        llm = [d for d in self.log if d.action in ("llm_herramienta", "llm_seleccion", "redaccion_llm")]
+        return {"run_id": run.run_id if run else None, "state": run.state.value if run else None,
+                "path": run.path() if run else [], "tool_calls": len(calls),
+                "failed_tool_calls": sum(not c.ok for c in calls),
+                "redundant_tool_calls": sum(c.redundant for c in calls), "llm_steps": len(llm),
+                "solver_time_s": round(solver, 3),
+                "wall_time_s": round(time.perf_counter() - run.t0, 3) if run else None}
 
     def _empty_proposal(self, status, version, ev_ids, summary) -> Proposal:
         a = self.ws.approved

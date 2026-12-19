@@ -32,7 +32,8 @@ from pydantic import BaseModel, Field
 from constructiq.agents.logistics_port import SimulatedLogisticsAdapter
 from constructiq.agents.orchestrator import Orchestrator
 from constructiq.agents.tools import Workspace
-from constructiq.domain.exceptions import StaleProposalError
+from constructiq.agents.harness import RunState, RunTracker
+from constructiq.domain.exceptions import PermissionDeniedError, StaleProposalError
 from constructiq.domain.models import ApprovalStatus, DisruptionEvent, Project, Proposal, Schedule
 from constructiq.planning.replanning import EngineConfig, optimize_scenario
 
@@ -68,6 +69,7 @@ class ReplanningService:
         self.llm = llm
         self.state_sources: dict[str, Callable[[], Any]] = {}
         self.approval_listeners: list[Callable[[dict], None]] = []
+        self.runs: dict[str, RunTracker] = {}  # propuesta -> corrida del harness que la produjo
         self.db = sqlite3.connect(db_path, check_same_thread=False) if db_path else None
         if self.db:
             self.db.executescript("""
@@ -238,19 +240,27 @@ class ReplanningService:
         except Exception as exc:
             # el evento no queda marcado: se puede reintentar
             self.history.append({"version": version_at_start, "action": "fallo_calculo",
-                                 "events": [e.id for e in batch], "error": repr(exc)[:300]})
+                                 "events": [e.id for e in batch], "error": repr(exc)[:300],
+                                 "run_id": orch.run.run_id if orch.run else None})
             raise
         prop.state_snapshot = snap_at_start
+        if orch.run is not None:
+            self.runs[prop.id] = orch.run
         with self.lock:
             if self.ws.project.version != version_at_start:
                 prop.status = ApprovalStatus.SUPERSEDED  # llego una aprobacion/cambio mientras se calculaba
+                self._mark(prop, RunState.SUPERSEDED, "version_cambio_durante_calculo")
             elif prop.status == ApprovalStatus.PROPOSED and self._snapshot() != snap_at_start:
                 prop.status = ApprovalStatus.SUPERSEDED  # cambio el estado externo durante el calculo
                 prop.summary += "\nEl estado externo cambio durante el calculo: recalcular."
+                self._mark(prop, RunState.SUPERSEDED, "estado_externo_cambio_durante_calculo")
             for other in self.proposals.values():
                 if other.status == ApprovalStatus.PROPOSED and prop.status == ApprovalStatus.PROPOSED:
                     other.status = ApprovalStatus.SUPERSEDED
+                    self._mark(other, RunState.SUPERSEDED, f"reemplazada_por_{prop.id}")
                     self._save_proposal(other)
+            if prop.status == ApprovalStatus.PROPOSED:
+                self._mark(prop, RunState.PENDING_APPROVAL, "esperar_decision_humana")
             self.proposals[prop.id] = prop
             self._proposal_projects[prop.id] = {a.id: self.ws.scenario_projects.get(a.id) for a in prop.alternatives}
             used = set(prop.event_ids) if prop.status not in (ApprovalStatus.NEEDS_EVIDENCE,
@@ -280,13 +290,33 @@ class ReplanningService:
                         alternatives=[], status=status, expires_at_version=self.ws.project.version,
                         summary=summary)
 
+    # ------------------------------------------------------------------ harness: ciclo de vida
+    def _mark(self, prop: Proposal, to: RunState, action: str, actor: str = "system", result: str = "") -> None:
+        """Registra la transicion en la corrida de la propuesta (si la produjo este servicio) y en su traza."""
+        run = self.runs.get(prop.id)
+        if run is None or run.state == to:
+            return
+        if not run.can(to):
+            self.history.append({"version": self.ws.project.version, "action": "transicion_no_permitida",
+                                 "proposal": prop.id, "from": run.state.value, "to": to.value})
+            return
+        rec = run.go(to, action, actor, result=result)
+        prop.trace.append({"type": "transition", **rec.model_dump(mode="json")})
+
+    def transitions(self, proposal_id: str) -> list[dict]:
+        """Transiciones auditadas de la corrida que produjo la propuesta (para el panel)."""
+        run = self.runs.get(proposal_id)
+        return run.dump() if run else [t for t in self.proposals[proposal_id].trace if t.get("type") == "transition"]
+
     def approve(self, proposal_id: str, alternative_id: str, user: str) -> Schedule:
+        actor = human_actor(user)  # un agente o el modelo de lenguaje no pueden aprobar
         with self.lock:
             prop = self.proposals[proposal_id]
             if prop.status != ApprovalStatus.PROPOSED:
                 raise StaleProposalError(f"propuesta en estado {prop.status.value}")
             if prop.source_version != self.ws.project.version:
                 prop.status = ApprovalStatus.EXPIRED
+                self._mark(prop, RunState.EXPIRED, "version_proyecto_cambio")
                 self._save_proposal(prop)
                 raise StaleProposalError("la version del proyecto cambio: propuesta vencida")
             now = self._snapshot()
@@ -298,6 +328,7 @@ class ReplanningService:
                            if prop.state_snapshot.get(k) != now.get(k)]
                 if changed:
                     prop.status = ApprovalStatus.EXPIRED
+                    self._mark(prop, RunState.EXPIRED, "estado_externo_cambio", result=",".join(sorted(changed)))
                     self._save_proposal(prop)
                     raise StaleProposalError(f"cambio el estado de {sorted(changed)} desde que se calculo la "
                                              "propuesta: debe recalcularse")
@@ -312,6 +343,11 @@ class ReplanningService:
             self._refresh_logistics()
             prop.status = ApprovalStatus.APPROVED
             prop.decided_by = user
+            self._mark(prop, RunState.APPROVED, "aprobar", actor, result=alternative_id)
+            self._mark(prop, RunState.APPLIED, "aplicar_programa", result=f"version {new_version}")
+            if self.approval_listeners:
+                self._mark(prop, RunState.SYNC_PENDING, "notificar_suscriptores",
+                           result=f"{len(self.approval_listeners)} suscriptor(es)")
             for eid in prop.event_ids:
                 rec = self.events.get(eid)
                 if rec is None:  # evento calculado por otro servicio (p.ej. el puente de abastecimiento)
@@ -328,11 +364,17 @@ class ReplanningService:
             info = {"version": new_version, "project": self.ws.project, "schedule": self.ws.approved,
                     "proposal_id": proposal_id, "alternative_id": alternative_id, "user": user}
         # fuera del candado: un suscriptor que falla no revierte la decision humana ya registrada
+        sync_ok = True
         for listener in list(self.approval_listeners):
             try:
                 listener(info)
             except Exception as exc:
+                sync_ok = False
                 self.history.append({"version": new_version, "action": "listener_error", "error": repr(exc)[:300]})
+        if sync_ok:  # si un suscriptor fallo, queda en SYNC_PENDING para reintento
+            with self.lock:
+                self._mark(prop, RunState.MONITORING, "sincronizado")
+                self._save_proposal(prop)
         return self.ws.approved
 
     def _refresh_logistics(self) -> None:
@@ -354,8 +396,10 @@ class ReplanningService:
             prop = self.proposals[proposal_id]
             if prop.status != ApprovalStatus.PROPOSED:
                 raise StaleProposalError(f"propuesta en estado {prop.status.value}")
+            actor = human_actor(user)
             prop.status = ApprovalStatus.REJECTED
             prop.decided_by = user
+            self._mark(prop, RunState.REJECTED, "rechazar", actor, result=f"{category}: {reason}"[:200])
             self.history.append({"version": self.ws.project.version, "action": "reject", "proposal": proposal_id,
                                  "user": user, "reason": reason, "category": category,
                                  "recommended": prop.recommended_id})
@@ -365,6 +409,14 @@ class ReplanningService:
 
 REJECTION_CATEGORIES = ("COST", "RESOURCE", "SAFETY", "CONTRACT", "DATA", "STABILITY", "PREFERENCE",
                         "OTHER")
+
+
+def human_actor(user: str) -> str:
+    """Las decisiones de aprobar o rechazar son solo humanas: rechaza identidades de agente o sistema."""
+    u = (user or "").strip()
+    if not u or u.split(":")[0].lower() in ("agent", "llm", "system", "bot", "auto"):
+        raise PermissionDeniedError(f"solo una persona responsable puede decidir (usuario={user!r})")
+    return u if u.startswith("human:") else f"human:{u}"
 
 
 def _now() -> str:
