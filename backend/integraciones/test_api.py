@@ -1,0 +1,258 @@
+"""Canal de terreno de punta a punta: mensaje -> abastecimiento -> motor -> aprobación.
+
+Usa el caso base con 2 pisos (HO-P2) para que corra rápido; la demo con 12 pisos y HO-P6 está
+en la prueba marcada como slow.
+
+Las fechas de los lotes salen de la línea base de CP-SAT, que no es determinista con límite de
+tiempo (con el CPU cargado cambia el programa). Por eso las pruebas leen las fechas de la sesión
+en vez de suponerlas.
+"""
+from datetime import date, timedelta
+
+import pytest
+
+pytest.importorskip("constructiq.adapters.caso_base_adapter")
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from constructiq.domain.models import DisruptionEvent, EventType
+from .api import crear_app_demo, crear_router, nueva_sesion
+from .canal import SesionTerreno, SolicitudAprobacion
+from .config import ConfigTerreno
+from .normalizador import fecha_corta
+
+MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+         "octubre", "noviembre", "diciembre")
+
+RAPIDO = dict(pisos=2, motor_cfg=dict(cp_time_s=2, hypothesis_cp_time_s=1, max_hypotheses=1),
+              baseline_s=2, time_budget_s=10)
+FRASE_DEMO = "El hormigón del piso 2 viene atrasado 2 días"
+
+
+@pytest.fixture
+def app():
+    return crear_app_demo(**RAPIDO)
+
+
+@pytest.fixture
+def cliente(app):
+    return TestClient(app)
+
+
+def enviar(cliente, texto, mid="WA-0001", remitente="jefe_obra"):
+    return cliente.post("/terreno/mensaje", json=dict(mensaje_id=mid, remitente=remitente, texto=texto))
+
+
+def entrega(cliente, lote_id) -> date:
+    """Fecha comprometida del lote en la sesión vigente."""
+    lotes = cliente.get("/terreno/demo/lotes").json()["lotes"]
+    return date.fromisoformat(next(l for l in lotes if l["id"] == lote_id)["fecha_entrega"])
+
+
+def test_demo_de_punta_a_punta(cliente):
+    r = enviar(cliente, FRASE_DEMO)
+    assert r.status_code == 200
+    chat = r.json()
+    assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P2" and chat["novedad_registrada"]
+    assert "2 días de atraso" in chat["resumen"]
+    assert 1 <= len(chat["alternativas"]) <= 3
+    primera = chat["alternativas"][0]
+    assert primera["recomendada"] and primera["opcion"] == 1
+    assert all({"dias_atraso", "costo_clp", "alternativa_id"} <= set(o) for o in chat["alternativas"])
+    assert len(chat["texto"]) < 600 and "Toca una opción" in chat["texto"]
+
+    # Reintento del mismo mensaje: misma respuesta, sin registrar otra novedad.
+    otra = enviar(cliente, FRASE_DEMO).json()
+    assert otra["repetido"] and otra["propuesta_id"] == chat["propuesta_id"]
+    lotes = cliente.get("/terreno/demo/lotes").json()["lotes"]
+    assert [l for l in lotes if l["id"] == "HO-P2"][0]["en_riesgo"]
+
+    toque = dict(propuesta_id=chat["propuesta_id"], alternativa_id=primera["alternativa_id"],
+                 remitente="jefe_obra")
+    a = cliente.post("/terreno/aprobar", json=toque)
+    assert a.status_code == 200 and a.json()["version"] == 2
+    assert "Aprobado por Jefe de obra (demo)" in a.json()["texto"]
+    assert cliente.post("/terreno/aprobar", json=toque).json()["repetido"]
+    # Abastecimiento restringe todas las partidas del lote a su llegada (7a2bc2e): tras aprobar y
+    # conciliar, ninguna partida de HO-P2 queda antes del hormigón.
+    lotes = cliente.get("/terreno/demo/lotes").json()["lotes"]
+    assert not [l for l in lotes if l["id"] == "HO-P2"][0]["en_riesgo"]
+    assert chat["descartadas"] == []
+
+
+def test_reintento_no_duplica_la_novedad():
+    sesion = nueva_sesion(**RAPIDO)
+    app = FastAPI()
+    app.include_router(crear_router(lambda: sesion))
+    cliente = TestClient(app)
+    enviar(cliente, FRASE_DEMO)
+    assert enviar(cliente, FRASE_DEMO).json()["repetido"]
+    assert len(sesion.svc.novedades) == 1
+
+
+def test_planta_avisa_nueva_fecha(cliente):
+    comprometida = entrega(cliente, "HO-P2")
+    nueva = comprometida + timedelta(days=2)
+    chat = enviar(cliente, f"La planta avisa que el hormigón del piso 2 llega el {nueva.day} de "
+                           f"{MESES[nueva.month - 1]}").json()
+    assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P2"
+    assert f"{fecha_corta(comprometida)} pasa al {fecha_corta(nueva)} (2 días de atraso)" in chat["resumen"]
+
+
+def test_sin_piso_pregunta_en_vez_de_inventar(cliente):
+    chat = enviar(cliente, "No llegó el hormigón").json()
+    assert chat["estado"] == "falta_dato" and not chat["novedad_registrada"]
+    assert "HO-P1" in chat["preguntas"][0] and "HO-P2" in chat["preguntas"][0]
+    assert chat["propuesta_id"] is None and chat["alternativas"] == []
+
+
+def test_sin_piso_usa_la_entrega_en_transito(cliente):
+    # Dos días antes de la entrega de HO-P1, esa es la única entrega de hormigón en tránsito.
+    comprometida = entrega(cliente, "HO-P1")
+    inicio = date.fromisoformat(cliente.get("/terreno/demo/lotes").json()["hoy"])
+    fecha = max(inicio, comprometida - timedelta(days=2))
+    hoy = cliente.post("/terreno/demo/reiniciar", json={"fecha": fecha.isoformat()}).json()["hoy"]
+    assert hoy == fecha.isoformat()
+    chat = enviar(cliente, "No llegó el hormigón").json()
+    assert chat["estado"] == "falta_dato" and chat["lote_id"] == "HO-P1"
+    assert fecha_corta(comprometida) in chat["preguntas"][0]
+
+
+def test_remitente_no_autorizado(cliente):
+    r = enviar(cliente, FRASE_DEMO, remitente="+56900000000")
+    assert r.status_code == 403
+    assert not any(l["en_riesgo"] for l in cliente.get("/terreno/demo/lotes").json()["lotes"])
+    r = cliente.post("/terreno/aprobar", json=dict(propuesta_id="x", alternativa_id="A1",
+                                                   remitente="+56900000000"))
+    assert r.status_code == 403
+
+
+def test_mismo_id_con_otro_texto(cliente):
+    enviar(cliente, "No llegó el hormigón")
+    assert enviar(cliente, FRASE_DEMO).status_code == 409
+
+
+def test_propuesta_reemplazada_no_se_aprueba(cliente):
+    primera = enviar(cliente, FRASE_DEMO, mid="WA-1").json()
+    segunda = enviar(cliente, "El acero del piso 2 viene atrasado 3 días", mid="WA-2").json()
+    assert segunda["estado"] == "propuesta"
+    toque = dict(propuesta_id=primera["propuesta_id"],
+                 alternativa_id=primera["alternativas"][0]["alternativa_id"], remitente="jefe_obra")
+    r = cliente.post("/terreno/aprobar", json=toque)
+    assert r.status_code == 409 and "recalcular" in r.json()["detail"]
+
+
+def test_reiniciar_deja_la_sesion_limpia(cliente):
+    enviar(cliente, FRASE_DEMO)
+    estado = cliente.post("/terreno/demo/reiniciar").json()
+    assert estado["hoy"] == "2027-03-01" and not any(l["en_riesgo"] for l in estado["lotes"])
+    assert not enviar(cliente, FRASE_DEMO).json()["repetido"]
+    assert cliente.post("/terreno/demo/reiniciar", json={"fecha": "2027-01-01"}).status_code == 400
+
+
+def test_config_desde_entorno(monkeypatch):
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_REMITENTES", "+56911111111=Ana Pérez; jefe_obra")
+    config = ConfigTerreno.desde_entorno()
+    assert config.remitentes == {"+56911111111": "Ana Pérez", "jefe_obra": "jefe_obra"}
+    assert not config.autorizado("otro")
+
+
+def test_aprobar_evento_directo_al_motor_y_conciliar():
+    """Camino de grúa o clima: la propuesta no sale de Integracion.proponer."""
+    sesion: SesionTerreno = nueva_sesion(**RAPIDO)
+    motor = sesion.motor
+    evento = DisruptionEvent(id="EV-GRUA", type=EventType.RESOURCE_UNAVAILABLE, effective_h=0,
+                             magnitude={"resource_id": "grua", "start_h": 24, "end_h": 120},
+                             evidence=["prueba"], confidence=0.9, base_version=1)
+    propuesta = motor.submit_events([evento], cut_h=0, time_budget_s=10)
+    alternativa = next(a for a in propuesta.alternatives if a.approvable)
+    r = sesion.aprobar(SolicitudAprobacion(propuesta_id=propuesta.id, alternativa_id=alternativa.id,
+                                           remitente="jefe_obra"))
+    assert r.version == motor.ws.project.version == 2
+    assert sesion.integracion.version == 2  # abastecimiento conciliado con el programa nuevo
+
+
+def test_aprobacion_directa_respeta_el_veto_de_abastecimiento():
+    """ReplanningService.approve no consulta el veto: la sesión lo revisa antes de aprobar."""
+    from backend.abastecimiento.modelos import AtrasoDespacho
+    from .canal import Conflicto, opciones
+
+    sesion: SesionTerreno = nueva_sesion(**RAPIDO)
+    evento = DisruptionEvent(id="EV-GRUA", type=EventType.RESOURCE_UNAVAILABLE, effective_h=0,
+                             magnitude={"resource_id": "grua", "start_h": 24, "end_h": 120},
+                             evidence=["prueba"], confidence=0.9, base_version=1)
+    propuesta = sesion.motor.submit_events([evento], cut_h=0, time_budget_s=10)
+    # Después de calcular, el hormigón del piso 2 se atrasa 20 días: las alternativas lo usan antes.
+    sesion.svc.registrar(AtrasoDespacho(lote_id="HO-P2", fecha=sesion.svc.hoy, dias=20))
+    vetos = sesion._vetos(propuesta)
+    assert vetos and all(f["lote"] == "HO-P2" for filas in vetos.values() for f in filas)
+    assert not opciones(propuesta, vetos)
+    alternativa = next(a for a in propuesta.alternatives if a.approvable)
+    with pytest.raises(Conflicto, match="Veto de abastecimiento"):
+        sesion.aprobar(SolicitudAprobacion(propuesta_id=propuesta.id, alternativa_id=alternativa.id,
+                                           remitente="jefe_obra"))
+    assert sesion.motor.ws.project.version == 1
+
+
+@pytest.mark.slow
+def test_demo_ho_p6_con_doce_pisos():
+    """Con los tiempos de la demo (ConfigCalculo): bajo 10 s y la recomendada recupera todo el atraso."""
+    import time
+    cliente = TestClient(crear_app_demo())
+    inicio = time.perf_counter()
+    chat = enviar(cliente, "El hormigón del piso 6 viene atrasado 2 días").json()
+    print(f"propuesta HO-P6 en {time.perf_counter() - inicio:.1f} s")
+    assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P6"
+    o = chat["alternativas"][0]
+    assert o["recomendada"] and o["dias_atraso"] == 0 and chat["descartadas"] == []
+    a = cliente.post("/terreno/aprobar", json=dict(propuesta_id=chat["propuesta_id"],
+                                                   alternativa_id=o["alternativa_id"], remitente="jefe_obra"))
+    assert a.status_code == 200 and a.json()["version"] == 2
+
+
+# ---- Chat web y respuestas a preguntas ------------------------------------------------------
+def test_chat_web_se_sirve(cliente):
+    r = cliente.get("/terreno/chat")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    html = r.text
+    for esperado in ("Analizando el impacto en la obra", "/terreno/mensaje", "/terreno/aprobar",
+                     "/terreno/demo/reiniciar", "#FF6B1A", "#43C6DB", "#050607", "Mona Sans"):
+        assert esperado in html
+
+
+def test_respuesta_a_la_pregunta_completa_el_reporte(cliente):
+    pregunta = enviar(cliente, "El hormigón viene atrasado 2 días", mid="WA-1").json()
+    assert pregunta["estado"] == "falta_dato" and "piso" in pregunta["preguntas"][0]
+    chat = enviar(cliente, "2", mid="WA-2").json()
+    assert chat["interpretado"] == "El hormigón viene atrasado 2 días. Piso: 2"
+    assert chat["estado"] == "propuesta" and chat["lote_id"] == "HO-P2"
+
+
+def test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior(cliente):
+    enviar(cliente, "No llegó el hormigón", mid="WA-1")
+    chat = enviar(cliente, "La planta avisa que el hormigón del piso 2 llega el 4 de abril", mid="WA-2").json()
+    assert chat["interpretado"] is None and chat["estado"] == "propuesta"
+
+
+def test_no_llego_sin_piso_y_respuesta(cliente):
+    enviar(cliente, "No llegó el hormigón", mid="WA-1")
+    chat = enviar(cliente, "el 2", mid="WA-2").json()
+    # La entrega de HO-P2 aún no vence (el reloj va en el inicio de la obra): no se inventa un atraso.
+    assert chat["interpretado"] == "No llegó el hormigón. Piso: el 2"
+    assert chat["estado"] == "falta_dato" and chat["lote_id"] == "HO-P2"
+    assert fecha_corta(entrega(cliente, "HO-P2")) in chat["preguntas"][0]
+
+
+def test_config_de_tiempos(monkeypatch):
+    from .config import ConfigCalculo
+    assert ConfigCalculo.desde_entorno() == ConfigCalculo(time_budget_s=5, cp_time_s=6, hypothesis_cp_time_s=2)
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_TIEMPO_S", "3,5")
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "8")
+    config = ConfigCalculo.desde_entorno()
+    assert config.time_budget_s == 3.5 and config.motor_cfg() == dict(cp_time_s=8, hypothesis_cp_time_s=2)
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "rápido")
+    with pytest.raises(ValueError, match="CONSTRUCTIQ_TERRENO_CP_S"):
+        ConfigCalculo.desde_entorno()
+    monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "0")
+    with pytest.raises(ValueError, match="mayor que cero"):
+        ConfigCalculo.desde_entorno()
