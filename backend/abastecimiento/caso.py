@@ -44,8 +44,11 @@ def servicio_base(inicio=INICIO, caso=None):
             fecha_necesaria=uso, fecha_entrega=uso - timedelta(days=3)))
         lotes.append(Lote(
             id=f"HO-P{piso}", material="hormigon", proveedor_id=plantas[0].id,
+            hormigon_muros_m3=cantidades["hormigon_muros_m3"]["valor"],
             descripcion="Hormigón de muros, volumen del piso",
             cantidad=f'{cantidades["hormigon_muros_m3"]["valor"]} m³',
             partidas=[f"hormigon_muros_piso_{piso}"], requiere_certificado=False,
             fecha_necesaria=vertido, fecha_entrega=vertido))
-    return ServicioAbastecimiento([acero, *plantas], lotes)
+    svc = ServicioAbastecimiento([acero, *plantas], lotes)
+    svc.precios_unitarios_uf = dict(datos.get("precios_unitarios_uf", {}))
+    return svc

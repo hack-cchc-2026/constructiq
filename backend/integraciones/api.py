@@ -1,0 +1,129 @@
+"""Endpoints del canal de terreno.
+
+    POST /terreno/mensaje   mensaje del jefe de obra -> respuesta corta para el chat
+    POST /terreno/aprobar   aprobación con un toque (propuesta_id + alternativa_id)
+
+Para sumarlo a otra app con una Integracion existente:
+    app.include_router(crear_router(lambda: SesionTerreno(integracion)))   # una sesión fija
+
+Demo local (caso base, programa verificado del motor, sesión que se puede reiniciar):
+    python -m uvicorn backend.integraciones.api:crear_app_demo --factory --port 8732
+    POST /terreno/demo/reiniciar   deja la sesión limpia, sin novedades ni riesgos abiertos
+"""
+from __future__ import annotations
+
+import copy
+from datetime import date
+from functools import lru_cache
+from typing import Callable, Optional
+
+from fastapi import APIRouter, FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict
+
+from .canal import (Conflicto, NoAutorizado, RespuestaAprobacion, RespuestaChat, SesionTerreno,
+                    SolicitudAprobacion)
+from .config import ConfigTerreno
+from .reporte import MensajeTerreno
+
+
+def crear_router(sesion: Callable[[], SesionTerreno]) -> APIRouter:
+    """``sesion``: función que devuelve la sesión vigente (permite reiniciarla en la demo)."""
+    r = APIRouter(prefix="/terreno", tags=["terreno"])
+
+    @r.post("/mensaje", response_model=RespuestaChat)
+    def mensaje(m: MensajeTerreno):
+        try:
+            return sesion().recibir(m)
+        except NoAutorizado as error:
+            raise HTTPException(403, str(error)) from error
+        except Conflicto as error:
+            raise HTTPException(409, str(error)) from error
+
+    @r.post("/aprobar", response_model=RespuestaAprobacion)
+    def aprobar(s: SolicitudAprobacion):
+        try:
+            return sesion().aprobar(s)
+        except NoAutorizado as error:
+            raise HTTPException(403, str(error)) from error
+        except Conflicto as error:
+            raise HTTPException(409, str(error)) from error
+
+    return r
+
+
+# ---------------------------------------------------------------------- demo
+@lru_cache(maxsize=4)
+def _programa_base(pisos: Optional[int], cfg_clave: tuple, baseline_s: float):
+    """Caso base y programa verificado del motor. Se calcula una vez por proceso."""
+    from constructiq.adapters.caso_base_adapter import build_from_caso_base
+    from constructiq.storage.service import ReplanningService
+    from backend.abastecimiento.caso import cargar
+
+    caso = cargar()
+    if pisos:
+        caso["demo"]["pisos_tipo"] = pisos
+    proyecto, _, _ = build_from_caso_base(caso)
+    motor = ReplanningService(proyecto, _cfg(cfg_clave))
+    programa = motor.generate_baseline(time_s=baseline_s)
+    return caso, proyecto, programa
+
+
+def _cfg(clave: tuple):
+    from constructiq.planning.replanning import EngineConfig
+    return EngineConfig(**dict(clave))
+
+
+def nueva_sesion(pisos: Optional[int] = None, fecha: Optional[date] = None,
+                 config: Optional[ConfigTerreno] = None, motor_cfg: Optional[dict] = None,
+                 baseline_s: float = 10, time_budget_s: float = 5) -> SesionTerreno:
+    """Sesión limpia sobre el caso base: programa aprobado, lotes desde el programa y sin novedades.
+
+    ``fecha`` avanza el reloj de abastecimiento (las entregas anteriores llegan según lo programado).
+    """
+    from constructiq.storage.service import ReplanningService
+    from backend.abastecimiento.integracion import Integracion, desde_programa
+
+    if motor_cfg is None:
+        motor_cfg = dict(cp_time_s=1.5, hypothesis_cp_time_s=0.4, n_orders=2,
+                         mode_policies=("cheapest",), max_hypotheses=1, epsilon_steps_h=())
+    clave = tuple(sorted(motor_cfg.items()))
+    caso, proyecto, programa = _programa_base(pisos, clave, baseline_s)
+    caso = copy.deepcopy(caso)
+    motor = ReplanningService(proyecto.model_copy(deep=True), _cfg(clave))
+    motor.ws.approved = programa.model_copy(deep=True)
+    svc = desde_programa(motor.ws, caso)
+    if fecha is not None:
+        if fecha < svc.hoy:
+            raise ValueError(f"La sesión parte el {svc.hoy}: la fecha no puede ser anterior")
+        svc.avanzar_hasta(fecha)
+    return SesionTerreno(Integracion(motor, svc, caso), config, time_budget_s=time_budget_s)
+
+
+class Reinicio(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fecha: Optional[date] = None
+
+
+def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None,
+                   baseline_s: float = 10, time_budget_s: float = 5) -> FastAPI:
+    opciones = dict(pisos=pisos, motor_cfg=motor_cfg, baseline_s=baseline_s, time_budget_s=time_budget_s)
+    estado = {"sesion": nueva_sesion(**opciones)}
+    app = FastAPI(title="ConstructIQ · Canal de terreno (demo)")
+    app.include_router(crear_router(lambda: estado["sesion"]))
+
+    @app.post("/terreno/demo/reiniciar", tags=["terreno"])
+    def reiniciar(body: Optional[Reinicio] = None):
+        try:
+            estado["sesion"] = nueva_sesion(fecha=body.fecha if body else None, **opciones)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        svc = estado["sesion"].svc
+        return dict(hoy=svc.hoy, lotes=svc.resumen_lotes())
+
+    @app.get("/terreno/demo/lotes", tags=["terreno"])
+    def lotes():
+        svc = estado["sesion"].svc
+        with svc.lock:
+            return dict(hoy=svc.hoy, lotes=svc.resumen_lotes())
+
+    return app

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan de acción · ConstructIQ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f6;color:#112f40;font:15px/1.5 system-ui,sans-serif}
+header{background:#112f40;color:white;padding:16px 5%;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+a{color:inherit}
+main{width:90%;max-width:1150px;margin:30px auto}
+h1,h2,p{margin:0 0 10px}h1{letter-spacing:-1px}h2{font-size:21px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+small,label{font-size:13px;color:#456171;display:block}
+button,input,select{border:1px solid #cbd9df;background:white;color:inherit;font:inherit;border-radius:7px;padding:10px 13px}
+button{cursor:pointer;font-weight:600}button:hover{border-color:#096957}
+button:disabled{opacity:.5}button.primary{background:#096957;color:white}
+#metrics,.grid{display:grid;gap:14px;margin:20px 0}
+#metrics{grid-template-columns:repeat(5,1fr)}
+section,article,#metrics div{background:white;border:1px solid #dae4e8;border-radius:12px;padding:20px;min-width:0;overflow-wrap:anywhere}
+#metrics b{font-size:28px;display:block}
+.grid{grid-template-columns:2fr 3fr;align-items:start}
+.item{display:block;width:100%;text-align:left;margin-top:12px;padding:15px}
+.item[aria-current=true]{background:#eaf7f3;border-color:#096957;box-shadow:inset 4px 0 #096957}
+.item small{margin-top:5px;font-weight:400}
+.tag{color:#096957;font-size:13px;font-weight:650}
+.warn,#error{color:#a33c16}
+aside{background:#f1f5f6;padding:15px;border-radius:8px;margin:16px 0}
+label{font-weight:600;margin:12px 0}input{display:block;width:100%;margin-top:5px;font-size:16px;font-weight:400;color:#112f40}
+ol{padding-left:22px}li{padding:4px 0 10px 6px}
+@media(max-width:750px){.grid{grid-template-columns:1fr}#metrics{grid-template-columns:1fr 1fr;gap:7px}#metrics div{padding:10px}#metrics div:last-child{grid-column:span 2}#list{max-height:275px;overflow:auto}main{margin:14px auto}section,article{padding:14px}}
+</style>
+<header><b>ConstructIQ &nbsp; / &nbsp; Abastecimiento</b><a href="/">← Inventario</a></header>
+<main>
+<div class="row"><div><h1>Plan de acción</h1><small id="date"></small></div><button id="refresh">Actualizar</button></div>
+<div id="metrics"></div><p id="schedule"></p>
+<div class="grid">
+<section><div class="row"><h2>Gestiones</h2>
+<select id="filter" aria-label="Filtrar gestiones">
+<option value="">Todas</option><option value="sugerida">Por asignar</option>
+<option value="pendiente">Pendientes</option><option value="en_ejecucion">En ejecución</option>
+<option value="en_revision">En revisión</option><option value="late">Vencidas</option>
+<option value="cerrada">Cerradas</option></select></div>
+<div id="list"></div></section>
+<article><div id="detail"></div><p role="alert" id="error"></p></article>
+</div>
+<small>Los registros se conservan durante esta sesión del servidor. Los nombres son declarados y las referencias identifican documentos externos.</small>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const api = '/abastecimiento/acciones'
+const states = {sugerida:'Por asignar', pendiente:'Pendiente', en_ejecucion:'En ejecución', en_revision:'En revisión', cerrada:'Cerrada'}
+const verbs = {asignar:'Asignada a', iniciar:'Iniciada por', presentar:'Respaldo presentado por', devolver:'Devuelta por', validar:'Validada por'}
+const esc = s => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const fecha = s => s ? s.split('-').reverse().join('/') : 'Sin confirmar'
+let plan, selected, rows
+async function request(url, payload){
+  const r = await fetch(url, payload ? {method:'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)} : {})
+  const data = await r.json()
+  if(!r.ok) throw Error(typeof data.detail==='string' ? data.detail : 'Revisa los campos ingresados.')
+  return data
+}
+async function load(){
+  try{
+    plan = await request(api)
+    $('date').textContent = 'Fecha de obra · '+fecha(plan.hoy)
+    const k = plan.indicadores
+    const delay = k.atraso_max_dias===null?'Sin atraso cuantificable':k.atraso_max_dias+' días de atraso máximo en materiales'
+    $('schedule').textContent = delay+' · Lotes en riesgo sin fecha confirmada ('+k.sin_fecha+')'
+    const metrics = [['Lotes en riesgo',k.riesgos],['Acciones abiertas',k.total-k.cerradas],['Vencidas',k.vencidas],
+      ['En revisión',k.en_revision],['Cierres en plazo',k.cumplimiento_pct===null?'Sin cierres':k.cumplimiento_pct+' %']]
+    $('metrics').innerHTML = metrics.map(([label,n])=>`<div><small>${label}</small><b>${n}</b></div>`).join('')
+    render()
+  }catch(e){$('error').textContent=e.message}
+}
+function render(){
+  if(!plan) return
+  const f = $('filter').value
+  rows = [...plan.acciones,...plan.sugeridas.map(t=>({...t,estado:'sugerida'}))]
+    .filter(t=>!f || (f==='late'? t.vencida : t.estado===f))
+  const t = rows.find(a=>(a.id||a.lote)===selected) || rows[0]
+  selected = t?.id || t?.lote
+  $('list').innerHTML = rows.map((a,i)=>`<button class="item" data-i="${i}" aria-current="${a===t}">
+    <div class="row">${esc(a.lote)} <span class="tag ${a.vencida?'warn':''}">${a.vencida?'Vencida · ':''}${states[a.estado]}</span></div>
+    ${esc(a.accion)}<small>${a.id?esc(a.responsable)+' · Hasta '+fecha(a.limite):'Prioridad '+esc(a.prioridad)+' · '+esc(a.cantidad)}</small></button>`).join('')
+  $('error').textContent=''
+  $('detail').innerHTML = t ? detail(t) : 'Sin gestiones para esta selección.'
+  if($('form')) $('form').onsubmit = e=>save(e,t)
+}
+function detail(t){
+  const head = `<span class="tag">${esc(t.id || "Sugerencia")} · ${esc(t.lote)} · ${states[t.estado]}</span>
+    <h2>${esc(t.accion)}</h2><p>${esc(t.partida.replaceAll('_',' '))}</p>`
+  if(!t.id) return head+`<p>Necesario el ${fecha(t.necesaria)} · Disponibilidad estimada ${fecha(t.disponible)}</p>
+    <aside><b>Mensaje sugerido para ${esc(t.responsable)}</b><br>${esc(t.borrador)}</aside>
+    <form id="form"><label>Responsable en obra<input name="responsable" required maxlength="100"></label>
+    <label>Fecha límite<input type="date" name="limite" min="${plan.hoy}" required></label>
+    <button class="primary">Asignar acción</button></form>`
+  const history = t.historial.map(h=>`<li><small>${fecha(h.fecha)}</small>${verbs[h.operacion]} ${esc(h.autor)}
+    ${h.referencia?'<br><b>Documento</b> · '+esc(h.referencia):''}${h.nota?'<br>'+esc(h.nota):''}</li>`).join('')
+  const revision = t.estado==='en_revision'
+  const action = t.estado==='pendiente'?'iniciar':revision?'validar':'presentar'
+  const buttons = {iniciar:'Iniciar gestión',presentar:'Enviar a revisión',validar:'Validar y cerrar'}
+  return head+`<p>${esc(t.responsable)} · Plazo ${fecha(t.limite)}</p>
+    <aside><b>${esc(t.contacto)}</b><br>${esc(t.dato)}</aside>
+    ${t.riesgo_activo?'<p class="warn">El lote sigue en riesgo. Disponibilidad estimada · '+fecha(t.riesgo.disponible)+'. Validar el respaldo solo cierra la gestión.</p>':''}
+    <h2>Historial</h2><ol>${history}</ol>`+(t.estado==='cerrada'?'':`
+    <form id="form"><label>${revision?'Quién revisa':'Quién registra'}<input name="autor" required maxlength="100"></label>
+    ${action==='presentar'?'<label>Referencia del documento<input name="referencia" required maxlength="240" placeholder="Folio, acta o enlace"></label>':''}
+    <label>Observación ${revision?'(obligatoria para devolver)':'(opcional)'}<input name="nota" maxlength="500"></label>
+    <div class="row"><button class="primary" value="${action}">${buttons[action]}</button>${revision?'<button value="devolver">Devolver</button>':''}</div></form>`)
+}
+async function save(e,t){
+  e.preventDefault()
+  const form=e.target, data=Object.fromEntries(new FormData(form))
+  if(t.id) Object.assign(data,{operacion:e.submitter.value,version:t.version})
+  else Object.assign(data,{lote:t.lote,evento:t.evento,accion:t.accion})
+  const buttons=form.querySelectorAll('button')
+  buttons.forEach(b=>b.disabled=true)
+  try{
+    const saved=await request(t.id?api+'/'+t.id+'/movimientos':api,data)
+    selected=saved.id
+    $('filter').value=''
+    await load()
+  }catch(err){$('error').textContent=err.message}
+  finally{buttons.forEach(b=>b.disabled=false)}
+}
+$('list').onclick=e=>{
+  const b=e.target.closest('button')
+  if(!b) return
+  const t=rows[b.dataset.i]
+  selected=t.id||t.lote
+  render()
+  if(innerWidth<=750) $('detail').scrollIntoView()
+}
+$('refresh').onclick=load
+$('filter').onchange=render
+load()
+</script>
+</html>

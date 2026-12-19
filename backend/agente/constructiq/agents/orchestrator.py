@@ -338,7 +338,7 @@ class Orchestrator:
         if "passive" in ws.schedules:
             alts.append(mk_alt("A0", "Mantener orden vigente (pasivo)", ws.schedules["passive"], ctx.disrupted, 0,
                                "Desplaza el programa sin reorganizar."))
-        alts.append(mk_alt("A1", "Reprogramacion optimizada sin costo adicional (CP-SAT)", r.schedule, ctx.disrupted,
+        alts.append(mk_alt("A1", "Reprogramación verificada", r.schedule, ctx.disrupted,
                            r.schedule.cost_clp, "Reordena actividades futuras respetando restricciones duras."))
         # variantes de estabilidad (epsilon sobre plazo, minimizando perturbacion)
         for k, eps in enumerate(cfg.epsilon_steps_h):

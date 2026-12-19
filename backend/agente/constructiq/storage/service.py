@@ -23,6 +23,7 @@ import hashlib
 import json
 import sqlite3
 import threading
+from contextlib import nullcontext
 from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -66,6 +67,8 @@ class ReplanningService:
         self._proposal_projects: dict[str, dict] = {}
         self.history: list[dict] = []
         self.lock = threading.Lock()
+        self.approval_context = nullcontext
+        self.approval_guard = None
         self.llm = llm
         self.state_sources: dict[str, Callable[[], Any]] = {}
         self.approval_listeners: list[Callable[[dict], None]] = []
@@ -113,6 +116,11 @@ class ReplanningService:
         return svc
 
     # -------------------------------------------------------------- estado externo
+    def register_approval_guard(self, context, guard) -> None:
+        """Adquirir primero el candado del proveedor, igual que en el puente."""
+        self.approval_context = context
+        self.approval_guard = guard
+
     def register_state_source(self, name: str, version_fn: Callable[[], Any]) -> None:
         """Registra una fuente externa (p.ej. inventario) cuya version debe seguir vigente al aprobar."""
         self.state_sources[name] = version_fn
@@ -316,7 +324,7 @@ class ReplanningService:
 
     def approve(self, proposal_id: str, alternative_id: str, user: str) -> Schedule:
         actor = human_actor(user)  # un agente o el modelo de lenguaje no pueden aprobar
-        with self.lock:
+        with self.approval_context(), self.lock:
             prop = self.proposals[proposal_id]
             if prop.status != ApprovalStatus.PROPOSED:
                 raise StaleProposalError(f"propuesta en estado {prop.status.value}")
@@ -342,6 +350,8 @@ class ReplanningService:
             if not alt.approvable:
                 raise StaleProposalError(f"alternativa {alternative_id} no aprobable: "
                                          f"falta {alt.missing_evidence} / verificacion {alt.schedule.verification_status.value}")
+            if self.approval_guard is not None:
+                self.approval_guard(prop, alt)
             proj = self._proposal_projects[proposal_id][alternative_id]
             new_version = self.ws.project.version + 1
             self.ws.project = proj.model_copy(update={"version": new_version})
