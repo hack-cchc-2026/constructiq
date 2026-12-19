@@ -13,11 +13,14 @@ from . import reglas
 from .comparacion import _hora
 from constructiq.domain.models import ActivityStatus
 from constructiq.planning.events import freeze_progress
-from constructiq.planning.replanning import passive_makespan
+from constructiq.planning.replanning import passive_impact, passive_makespan
 
 HORIZONTE_DIAS = 45
 SUPUESTO = ("Sin reorganizar el programa ni usar stock de bodega; el motor puede recuperar parte. "
             "Material utilizable desde las 00:00 del día indicado.")
+SUPUESTO_DESPACHO = ("Ciclos completos en orden cronológico; los anticipados llegan certificados a tiempo y el resto "
+                     "en la fecha disponible del lote. Sin costo ni factibilidad comercial del parcial: requiere "
+                     "cotización y confirmación del proveedor. Impacto pasivo del motor (cota prudente).")
 
 
 class Sensibilidad:
@@ -121,3 +124,90 @@ class Sensibilidad:
                       supuesto=SUPUESTO)
         self._cache[lote_id] = salida
         return salida
+
+    def despacho_minimo(self, lote_id):
+        """Menor anticipo de acero, en ciclos completos y en orden, que deja el término sin cambio.
+
+        Los ciclos anticipados conservan su liberación (llegan a tiempo); el resto queda utilizable
+        en la fecha disponible del lote. El impacto es el pasivo del motor (cota prudente) y la
+        alternativa elegida pasa por el verificador independiente. Solo consulta: no aprueba nada.
+        """
+        estado = self._preparar()
+        clave = ("despacho", lote_id)
+        if clave in self._cache:
+            return self._cache[clave]
+        lote = self.svc.lote(lote_id)
+        ciclos_acero = getattr(self.svc, "ciclos_acero", None) or {}
+        pendientes = {a.id for a in estado["congelado"].activities
+                      if a.id in lote.partidas and a.status == ActivityStatus.PLANNED}
+        tramos = estado["programa"].by_id()
+        orden = sorted((p for p in pendientes if p in ciclos_acero and p in tramos),
+                       key=lambda p: (tramos[p].start_h, p))
+        prov = self.svc.proveedores[lote.proveedor_id]
+        disponible = reglas.fecha_disponible(lote, prov, self.svc.hoy)
+        if lote.material.value != "acero" or not orden or estado["base_h"] is None or disponible is None:
+            self._cache[clave] = None
+            return None
+        sin = self._impacto(estado, set(orden), disponible)
+        kg = {p: ciclos_acero[p]["demanda_kg"] for p in orden}
+        salida = dict(lote=lote_id, disponible=disponible, impacto_sin_intervencion_h=sin,
+                      ciclos_totales=len(orden), kg_totales=sum(kg.values()), supuesto=SUPUESTO_DESPACHO)
+        if not sin:
+            salida.update(requiere_anticipo=False, ciclos_anticipados=0, kg_anticipados=0, porcentaje=0,
+                          impacto_resultante_h=sin, deficit_kg=0, verificado=None, filas=[], pendientes=[])
+            self._cache[clave] = salida
+            return salida
+        mejor = None
+        for k in range(1, len(orden) + 1):
+            impacto = self._impacto(estado, set(orden[k:]), disponible) if k < len(orden) else 0
+            if impacto is None:
+                continue
+            if mejor is None or impacto < mejor[1]:
+                mejor = (k, impacto)
+            if impacto == 0:
+                break
+        if mejor is None:
+            self._cache[clave] = None
+            return None
+        k, impacto = mejor
+        anticipados = orden[:k]
+        cubierto, pendientes_dato = self._cobertura(estado)
+        dias_previos = prov.dias_certificado + lote.demora_certificado \
+            + (reglas.DIAS_HASTA_USO_CERTIFICADO if lote.requiere_certificado else 0)
+        inicio = estado["congelado"].start
+        filas = []
+        for p in anticipados:
+            uso = (inicio + timedelta(hours=tramos[p].start_h)).date()
+            entrega = uso - timedelta(days=dias_previos)
+            filas.append(dict(partida=p, demanda_kg=kg[p], uso=uso, entrega_limite=entrega,
+                              cubierto_bodega_kg=None if cubierto is None else cubierto.get(p, 0),
+                              solo_certificado=entrega < self.svc.hoy))
+        kg_ant = sum(kg[p] for p in anticipados)
+        deficit = None if cubierto is None else kg_ant - sum(f["cubierto_bodega_kg"] for f in filas)
+        salida.update(requiere_anticipo=True, ciclos_anticipados=k, kg_anticipados=kg_ant,
+                      porcentaje=round(100 * kg_ant / salida["kg_totales"], 1) if salida["kg_totales"] else None,
+                      impacto_resultante_h=impacto, deficit_kg=deficit,
+                      verificado=self._verificar(estado, set(orden[k:]), disponible),
+                      filas=filas, pendientes=pendientes_dato)
+        self._cache[clave] = salida
+        return salida
+
+    def _cobertura(self, estado):
+        """kg de bodega asignados por ciclo; sin corte vigente no se supone stock cero."""
+        from .ciclos import asignar_ciclos
+        try:
+            asignacion = asignar_ciclos(self.svc, self.ws.project, estado["programa"], estado["corte"])
+        except ValueError:
+            return None, ["Bodega debe registrar el corte del día (0 kg si no hay stock) con su referencia"]
+        return {f["partida"]: f["cubierto_kg"] for f in asignacion["ciclos"]}, []
+
+    def _verificar(self, estado, partidas, fecha):
+        """Pasa la alternativa por el verificador independiente del motor."""
+        with self._candado:
+            proyecto = estado["congelado"].model_copy(deep=True)
+            limite = _hora(proyecto, fecha)
+            for actividad in proyecto.activities:
+                if actividad.id in partidas and actividad.status == ActivityStatus.PLANNED:
+                    actividad.release_h = max(actividad.release_h or 0, limite)
+            programa, reporte = passive_impact(proyecto, estado["programa"])
+        return None if reporte is None else reporte.passed

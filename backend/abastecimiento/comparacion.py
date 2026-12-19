@@ -118,6 +118,7 @@ def contexto(svc, proyecto, programa, evidencias=None, cotizaciones=None, asigna
                 id=accion["id"], estado=accion["estado"], responsable=accion["responsable"],
                 limite=accion["limite"], vencida=accion["estado"] != "cerrada" and accion["limite"] < svc.hoy),
             cobertura_bodega=cobertura.get(lote.id), sensibilidad=tarea.get("sensibilidad"),
+            despacho_minimo=tarea.get("despacho_minimo"),
             presupuesto=None if uf is None else dict(
                 base_uf=uf["base_uf"], variacion_uf=uf["variacion_uf"],
                 cotizacion=None if uf["cotizacion"] is None else uf["cotizacion"].referencia)))
@@ -152,7 +153,8 @@ def _ejecucion(alt):
     if alt.missing_evidence:
         return "condicionada", [f"Falta {e}" for e in alt.missing_evidence]
     if not alt.approvable:
-        return "condicionada", ["El orquestador no la marcó como aprobable"]
+        jefe = [r for r in alt.risks if r.startswith("Fuera de las restricciones del jefe de obra")]
+        return "condicionada", jefe or ["El orquestador no la marcó como aprobable"]
     return "ejecutable", []
 
 
@@ -292,6 +294,16 @@ def mensaje(decision, alternativas, ctx, acciones):
                           + f"desde el {paso['desde']} suma {paso['impacto_h']} h al término"
                           + ("" if s["impacto_actual_h"] is None else f" (con la fecha actual: {s['impacto_actual_h']} h)")
                           + ".")
+        d = l.get("despacho_minimo")
+        if d and d["requiere_anticipo"]:
+            evita = ("evita las" if d["impacto_resultante_h"] == 0
+                     else f"deja {d['impacto_resultante_h']} h de")
+            bodega = ("; falta el corte de bodega para saber cuánto pedir" if d["deficit_kg"] is None
+                      else f"; tras bodega faltan {d['deficit_kg']} kg")
+            lineas.append(f"  Despacho mínimo {l['lote']}: anticipar {d['kg_anticipados']} kg ({d['ciclos_anticipados']} de "
+                          f"{d['ciclos_totales']} ciclos, {d['porcentaje']} %) entregados antes del "
+                          f"{d['filas'][0]['entrega_limite']} {evita} {d['impacto_sin_intervencion_h']} h; el resto puede "
+                          f"llegar el {d['disponible']}{bodega}.")
     for a in alternativas:
         if a["material_fuera_de_plazo"]:
             f = a["material_fuera_de_plazo"][0]

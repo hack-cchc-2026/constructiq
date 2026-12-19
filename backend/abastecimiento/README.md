@@ -165,7 +165,7 @@ Ningún programa aprobable puede usar un material antes de que esté disponible.
 
 `decision.definitiva` exige además que la opción del orquestador sea ejecutable y que la propuesta siga vigente. `GET /abastecimiento/propuestas/{id}/comparacion` la deja en falso si la propuesta ya fue aprobada, venció o cambiaron los datos de abastecimiento.
 
-Supuesto (P1-1 de la auditoría): las novedades solo traen fecha, y un certificado o una recepción pueden registrarse a las 16:00. Por eso el material con certificado (acero) se usa desde las 00:00 del **día siguiente** a su liberación, real o estimada (`reglas.DIAS_HASTA_USO_CERTIFICADO`). El hormigón se vacía el mismo día que llega. Una entrega estimada que ya venció sin llegada sigue el supuesto de «a lo más hoy». La fecha utilizable (`fecha_disponible`) es la misma para el atraso, la severidad, el riesgo, las restricciones al motor, el veto y la holgura; la alerta se resuelve el día en que el material ya se usa, e informa la liberación y desde cuándo se usa. Un lote liberado hoy que se usa mañana sigue en riesgo y recibe restricción y veto (`reglas.utilizable`), pero su respaldo es el propio certificado registrado: no se pide «respaldo del imprevisto». Supuesto: una partida que ya partió sigue con ese lote liberado; el día de espera solo restringe las partidas que aún no parten. En el caso base el acero se libera un día antes de su necesidad, así que el programa aprobado no cambia; un atraso de acero cuenta un día más que antes. Para resolver por horas, las novedades de llegada y certificado deberían informar la hora.
+Supuesto (P1-1 de la auditoría): las novedades solo traen fecha, y un certificado o una recepción pueden registrarse a las 16:00. Por eso el material con certificado (acero) se usa desde las 00:00 del **día siguiente** a su liberación, real o estimada (`reglas.DIAS_HASTA_USO_CERTIFICADO`). El hormigón se vacía el mismo día que llega. Una entrega estimada que ya venció sin llegada sigue el supuesto de «a lo más hoy»: el orquestador la marca como entrega vencida y la recomendación queda provisional hasta registrar la llegada. En cambio, si el acero ya se recibió y venció la fecha estimada de certificación sin registro del documento, la fecha de uso queda desconocida y solo pueden continuar los ciclos cubiertos íntegramente por bodega (regla del PR #20, que reemplaza el «a lo más mañana» propuesto en la revisión del #15). `/abastecimiento/lotes` separa `fecha_disponible_estimada` de `fecha_disponible_confirmada`, que solo existe con recepción y certificado registrados (`reglas.fecha_disponible_confirmada`). Las gestiones del día excluyen solo los lotes que ya se pueden usar; un lote liberado que se usa mañana aparece como «Programar uso». La fecha utilizable (`fecha_disponible`) es la misma para el atraso, la severidad, el riesgo, las restricciones al motor, el veto y la holgura; la alerta se resuelve el día en que el material ya se usa, e informa la liberación y desde cuándo se usa. Un lote liberado hoy que se usa mañana sigue en riesgo y recibe restricción y veto (`reglas.utilizable`), pero su respaldo es el propio certificado registrado: no se pide «respaldo del imprevisto». Supuesto: una partida que ya partió sigue con ese lote liberado; el día de espera solo restringe las partidas que aún no parten. En el caso base el acero se libera un día antes de su necesidad, así que el programa aprobado no cambia; un atraso de acero cuenta un día más que antes. Para resolver por horas, las novedades de llegada y certificado deberían informar la hora.
 
 `ReplanningService.approve` llamado directamente también aplica este veto: `Integracion` lo registra con `register_approval_guard`. Una propuesta enviada directo al motor (grúa, clima) no tiene ficha, así que el veto calcula la asignación de bodega con el corte vigente y no veta los ciclos de acero que salen del stock. Sin inventario completo veta todo lo que dependa del despacho. La regla es una sola, `Integracion.veto_logistico`: el chat del canal de terreno, `Integracion.aprobar` y el guardián del motor la usan, y cada fila trae su `motivo` verificable.
 
@@ -183,7 +183,42 @@ Las gestiones de `/logistica`, la ficha y el contexto del puerto se ordenan prim
 
 Cálculo: se congela el avance al corte, se aplica la fecha al inicio de las partidas pendientes del lote y se mide el impacto pasivo del motor contra el pasivo sin cambios. Es una cota prudente: sin reorganizar el programa ni usar stock de bodega, porque el motor puede recuperar parte. La holgura se busca por bisección en un horizonte de 45 días; las pruebas comprueban que coincide con el recorrido día a día. Sin motor, en el modo independiente, el orden y los campos no cambian. La primera consulta tarda unos 2 s por lote en 12 pisos; luego se responde desde la caché hasta que cambie el programa, el reloj, una novedad o la bodega.
 
+### Despacho mínimo urgente: cuánto acero anticipar
+
+La holgura dice hasta cuándo puede esperar el lote completo. El despacho mínimo dice cuánto acero hay que anticipar para que el atraso no mueva el término. Se anticipan ciclos de enfierradura completos, en orden cronológico. Esos ciclos conservan su fecha y los demás quedan utilizables en la fecha disponible del lote. Se elige el menor número de ciclos con impacto pasivo 0, y esa alternativa pasa por el verificador independiente del motor (`verificado`).
+
+En el caso de 12 pisos, AC-P6 (29.001 kg, 8 ciclos; primer uso el 30 jul 2027):
+
+| Atraso | Impacto sin intervención | Anticipo mínimo | Impacto resultante |
+|---|---|---|---|
+| 3 días | 168 h | 3.159 kg (1 ciclo, 10,9 %) | 0 h |
+| 7 días | 168 h | 6.318 kg (2 ciclos, 21,8 %) | 0 h |
+| 14 días | 168 h | 6.318 kg (2 ciclos, 21,8 %) | 0 h |
+| 21 días | 336 h | 9.477 kg (3 ciclos, 32,7 %) | 0 h |
+| 30 días | 504 h | 20.197 kg (6 ciclos, 69,6 %) | 0 h |
+
+Por cada ciclo anticipado se informa la fecha de uso y la fecha límite de entrega del parcial: uso − días de certificación − 1 día de uso. Un ciclo cuya fecha límite ya pasó se marca `solo_certificado`: solo sirve acero ya certificado. Con corte de bodega vigente, `deficit_kg` descuenta lo que la bodega cubre por ciclo (`asignar_ciclos`). Sin corte queda en null con el pendiente de registrarlo, porque no se supone stock cero.
+
+`GET /abastecimiento/despacho-minimo?lote=AC-P6` responde en unos 0,2 s (sin `lote`, lista los lotes de acero de las gestiones). El dato también va en la ficha («Despacho mínimo AC-P6: anticipar 6318 kg (2 de 8 ciclos, 21,8 %)…»), en el contexto del puerto (`supply_context`) y en el borrador al proveedor, que pide el parcial y no el lote completo.
+
+Contrato con el orquestador (acordado con Benjamín):
+
+- Cada `ACTIVITY_DELAY` de abastecimiento lleva `magnitude["supply_lot_id"]` y el lote en su id (`AB-{solicitud}-{lote}-{partida}`). No usa `lot_id`, porque en el modo integrado `project.lots` está vacío y el motor lo rechazaría. Si dos lotes restringen la misma partida, el motor aplica la fecha mayor.
+- `PuertoAbastecimiento.minimum_dispatch(lot_id)` es de solo consulta y separa lo calculado de lo que falta:
+  - `estado`: `requiere_anticipo`, `no_requiere_anticipo`, `sin_fecha`, `no_aplica`, `sin_motor` o `sin_partidas_pendientes`;
+  - `kg_anticipados` y `porcentaje_anticipado`;
+  - `inventario_conocido` y `deficit_tras_bodega_kg`, que queda en null sin corte;
+  - `fechas_limite` por ciclo;
+  - `verificado`;
+  - `supuestos`;
+  - `pendientes`, con `dato` (`inventario`, `evidencia`, `disponibilidad` o `motor`) y su motivo.
+  La evidencia es la de la propuesta vigilada. Benjamín integra `get_supply_context` y `get_minimum_dispatch` en el agente logístico.
+
+Supuestos: no considera el costo ni la factibilidad comercial del parcial, que requieren cotización y confirmación del proveedor. El impacto es el pasivo del motor (cota prudente). Es solo una consulta: no cambia el programa, y la decisión es del jefe de obra.
+
 ### Reevaluación automática
+
+Restricciones del jefe de obra («Ajustar» del chat): `Integracion.proponer(..., constraints=FeedbackConstraints(...))` y el campo `restricciones` de `POST /abastecimiento/replanificacion` las pasan al orquestador. Las alternativas que no cumplen quedan no aprobables, y la ficha muestra el motivo «Fuera de las restricciones del jefe de obra: …». La respuesta trae `restricciones_jefe` y `no_interpretado`. La propuesta vigilada las guarda, así que la reevaluación automática las mantiene. Límite: `max_incremental_cost_clp` es el costo incremental del motor en CLP, no la variación de materiales en UF de las cotizaciones.
 
 Con `reevaluar=True`, el puente conserva en memoria la última solicitud que espera el inventario de acero, incluso antes de tener una propuesta. Cuando bodega registra un corte válido del día, reintenta el cálculo con las evidencias, cotizaciones y el límite de tiempo originales. Un corte incompleto mantiene la espera. Si falta el respaldo del imprevisto, hay que aportarlo para calcular. El reintento nunca aprueba el programa.
 
