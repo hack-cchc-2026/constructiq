@@ -199,24 +199,27 @@ En el caso de 12 pisos, AC-P6 (29.001 kg, 8 ciclos; primer uso el 30 jul 2027):
 
 Por cada ciclo anticipado se informa la fecha de uso y la fecha límite de entrega del parcial: uso − días de certificación − 1 día de uso. Un ciclo cuya fecha límite ya pasó se marca `solo_certificado`: solo sirve acero ya certificado. Con corte de bodega vigente, `deficit_kg` descuenta lo que la bodega cubre por ciclo (`asignar_ciclos`). Sin corte queda en null con el pendiente de registrarlo, porque no se supone stock cero.
 
-`GET /abastecimiento/despacho-minimo?lote=AC-P6` responde en unos 0,2 s (sin `lote`, lista los lotes de acero de las gestiones). El dato también va en la ficha («Despacho mínimo AC-P6: anticipar 6318 kg (2 de 8 ciclos, 21,8 %)…»), en el contexto del puerto (`supply_context`) y en el borrador al proveedor, que pide el parcial y no el lote completo.
+`GET /abastecimiento/despacho-minimo?lote=AC-P6` permite consultar el cálculo. Sin el parámetro `lote` lista los lotes de acero de las gestiones. La ficha, el contexto logístico y el borrador usan la misma instrucción. Sin corte se pide respaldo a bodega. Con cobertura total se mantienen las reservas. Si falta acero, se cotiza únicamente el déficit para la fecha del primer ciclo sin cobertura completa. Si venció el plazo, se consulta por acero certificado. Un certificado anticipado elimina la espera de certificación, pero se exige la recepción física y se conserva el día previo al uso. Si falla la verificación o se desconoce el impacto, se solicita revisión a Planificación.
 
 Contrato con el orquestador (acordado con Benjamín):
 
 - Cada `ACTIVITY_DELAY` de abastecimiento lleva `magnitude["supply_lot_id"]` y el lote en su id (`AB-{solicitud}-{lote}-{partida}`). No usa `lot_id`, porque en el modo integrado `project.lots` está vacío y el motor lo rechazaría. Si dos lotes restringen la misma partida, el motor aplica la fecha mayor.
 - `PuertoAbastecimiento.minimum_dispatch(lot_id)` es de solo consulta y separa lo calculado de lo que falta:
-  - `estado`: `requiere_anticipo`, `no_requiere_anticipo`, `sin_fecha`, `no_aplica`, `sin_motor` o `sin_partidas_pendientes`;
+  - `estado` conserva la necesidad teórica antes de descontar bodega. Puede indicar `requiere_anticipo`, `no_requiere_anticipo`, `sin_fecha`, `no_aplica`, `sin_motor`, `sin_partidas_pendientes` o `sin_verificar`.
+  - Para decidir la gestión se consulta `estado_gestion`. Refleja el estado anterior salvo cuando corresponde `requiere_inventario`, `cubierto_bodega`, `plazo_vencido` o `sin_verificar`. Tienen prioridad las gestiones de recepción, calidad, reposición y uso (`confirmar_recepcion`, `verificar_certificado`, `solicitar_reposicion`, `programar_uso`).
   - `kg_anticipados` y `porcentaje_anticipado`;
   - `inventario_conocido` y `deficit_tras_bodega_kg`, que queda en null sin corte;
   - `fechas_limite` por ciclo;
   - `verificado`;
   - `supuestos`;
-  - `pendientes`, con `dato` (`inventario`, `evidencia`, `disponibilidad` o `motor`) y su motivo.
+  - `pendientes`, con `dato` (`inventario`, `evidencia`, `disponibilidad`, `stock_certificado` o `motor`) y su motivo.
   La evidencia es la de la propuesta vigilada. Benjamín integra `get_supply_context` y `get_minimum_dispatch` en el agente logístico.
 
 Supuestos: no considera el costo ni la factibilidad comercial del parcial, que requieren cotización y confirmación del proveedor. El impacto es el pasivo del motor (cota prudente). Es solo una consulta: no cambia el programa, y la decisión es del jefe de obra.
 
 ### Reevaluación automática
+
+Cada solicitud manual recibe un número de orden dentro de la sesión. Una reevaluación automática conserva el número de su solicitud original. Si entra otra solicitud mientras la anterior espera o calcula, el puente descarta el resultado antiguo antes de guardarlo y la reevaluación queda en `SUPERSEDED`. La última solicitud conserva sus propias evidencias y cotizaciones. Un cálculo ya iniciado puede terminar y consumir tiempo del motor.
 
 Restricciones del jefe de obra («Ajustar» del chat): `Integracion.proponer(..., constraints=FeedbackConstraints(...))` y el campo `restricciones` de `POST /abastecimiento/replanificacion` las pasan al orquestador. Las alternativas que no cumplen quedan no aprobables, y la ficha muestra el motivo «Fuera de las restricciones del jefe de obra: …». La respuesta trae `restricciones_jefe` y `no_interpretado`. La propuesta vigilada las guarda, así que la reevaluación automática las mantiene. Límite: `max_incremental_cost_clp` es el costo incremental del motor en CLP, no la variación de materiales en UF de las cotizaciones.
 
@@ -233,3 +236,32 @@ Corrección asociada: los despachos de acero por ciclo que se entregan al motor 
 **Hormigón de losas.** En la aplicación integrada hay un lote `HL-Pn` por piso con las tres partidas de hormigón de losa del programa: 118,41 m³ (94,9 m³ de losa más 23,5 m³ de vigas, que se hormigonan juntas). Tiene las mismas alertas, gestión con la planta, restricciones de suministro, veto, ficha, holgura y reevaluación que los demás lotes. El presupuesto lo valoriza a 3,46 UF/m³ e informa el supuesto: las vigas van al precio de losas porque el Anexo AB no trae su precio. Con 12 pisos, el valor de referencia integrado sube de 18.754,0416 a 23.670,4248 UF (36 lotes).
 
 Ejemplo de 12 pisos: un atraso de 5 días de HL-P6 tiene severidad alta, pero no mueve el término porque ese lote tiene 7 días de holgura (límite 7 de septiembre de 2027).
+
+## Demo de gastos generales evitables
+
+Ejecutar desde la raíz con las dependencias del proyecto. El chat existente queda en
+http://127.0.0.1:18752/terreno/chat y permite reportar “El hormigón del piso 6 viene atrasado 5 días”.
+
+```sh
+export PYTHONPATH=backend/motor:backend/agente CONSTRUCTIQ_LLM=none
+export CONSTRUCTIQ_GG_GASTOS_UF=42453.25 CONSTRUCTIQ_GG_PLAZO_DIAS=551
+export CONSTRUCTIQ_GG_EVITABLE_PCT=50 CONSTRUCTIQ_GG_UF_BASE_CLP=22313.43
+export CONSTRUCTIQ_TERRENO_CP_S=7 CONSTRUCTIQ_TERRENO_TIEMPO_S=10.5
+python -m uvicorn backend.abastecimiento.demo_ahorro:crear_demo --factory --port 18752
+```
+
+Los cuatro parámetros GG se leen al iniciar la demo y tienen los valores predeterminados del ejemplo.
+Los dos primeros provienen de la [memoria de Mancilla, tabla 2.15 y anexo LLL](https://repositorio.uchile.cl/handle/2250/182523)
+para el edificio original de 22 pisos. El porcentaje de 0 a 100 es hipotético, aplicado como
+referencia a la simulación de 12 pisos. La UF base del contrato (figura 4.44, p. 97)
+equivale a 22.313,43 pesos históricos. No se actualiza a la UF de hoy. Para otro servicio se puede asignar un
+`EscenarioAhorro` a `svc.escenario_ahorro` antes de proponer. Sin escenario, la ficha habitual se conserva.
+
+En cada alternativa ejecutable, `presupuesto.estimacion_gg` compara el atraso del programa pasivo
+con el de la alternativa, medidos respecto del programa aprobado. Cada 24 horas evitadas equivalen
+a un día. Multiplicar días evitados por gastos UF / plazo y por el porcentaje dividido por 100.
+El cálculo convierte los importes en UF sin redondear y luego presenta dos decimales en UF
+y pesos enteros en `diario_evitable_clp_historico` y `ahorro_bruto_clp_historico`.
+Con los parámetros indicados, siete días evitados representan 269,67 UF o $6.017.190 históricos. Los valores negativos representan un sobrecosto. La prima incremental
+en CLP se informa aparte. La estimación bruta no cambia el orden de las opciones ni aprueba
+el programa. La ficha se consulta en `GET /abastecimiento/propuestas/{propuesta_id}/comparacion`.

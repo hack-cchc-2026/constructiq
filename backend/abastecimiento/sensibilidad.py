@@ -100,7 +100,7 @@ class Sensibilidad:
         inicio = lote.fecha_necesaria
         curva = self._curva(estado, pendientes, inicio)
         holgura = -1  # -1: ya en la fecha de necesidad mueve el término
-        while holgura < HORIZONTE_DIAS and (curva(holgura + 1) or 0) == 0:
+        while holgura < HORIZONTE_DIAS and curva(holgura + 1) == 0:
             holgura += 1
         escalones = []
         desde = holgura + 1
@@ -145,14 +145,22 @@ class Sensibilidad:
                        key=lambda p: (tramos[p].start_h, p))
         prov = self.svc.proveedores[lote.proveedor_id]
         disponible = reglas.fecha_disponible(lote, prov, self.svc.hoy)
-        if lote.material.value != "acero" or not orden or estado["base_h"] is None or disponible is None:
+        if lote.material.value != "acero" or not orden or disponible is None:
             self._cache[clave] = None
             return None
         sin = self._impacto(estado, set(orden), disponible)
         kg = {p: ciclos_acero[p]["demanda_kg"] for p in orden}
         salida = dict(lote=lote_id, disponible=disponible, impacto_sin_intervencion_h=sin,
                       ciclos_totales=len(orden), kg_totales=sum(kg.values()), supuesto=SUPUESTO_DESPACHO)
-        if not sin:
+        def sin_verificar():
+            salida.update(requiere_anticipo=None, ciclos_anticipados=None, kg_anticipados=None,
+                          porcentaje=None, impacto_resultante_h=None, deficit_kg=None,
+                          verificado=None, filas=[], pendientes=["No se pudo calcular el impacto pasivo"])
+            self._cache[clave] = salida
+            return salida
+        if sin is None:
+            return sin_verificar()
+        if sin == 0:
             salida.update(requiere_anticipo=False, ciclos_anticipados=0, kg_anticipados=0, porcentaje=0,
                           impacto_resultante_h=sin, deficit_kg=0, verificado=None, filas=[], pendientes=[])
             self._cache[clave] = salida
@@ -161,7 +169,7 @@ class Sensibilidad:
         for k in range(1, len(orden) + 1):
             impacto = self._impacto(estado, set(orden[k:]), disponible) if k < len(orden) else 0
             if impacto is None:
-                continue
+                return sin_verificar()
             if mejor is None or impacto < mejor[1]:
                 mejor = (k, impacto)
             if impacto == 0:
@@ -172,8 +180,7 @@ class Sensibilidad:
         k, impacto = mejor
         anticipados = orden[:k]
         cubierto, pendientes_dato = self._cobertura(estado)
-        dias_previos = prov.dias_certificado + lote.demora_certificado \
-            + (reglas.DIAS_HASTA_USO_CERTIFICADO if lote.requiere_certificado else 0)
+        dias_previos = reglas.dias_previos_al_uso(lote, prov)
         inicio = estado["congelado"].start
         filas = []
         for p in anticipados:
@@ -197,8 +204,8 @@ class Sensibilidad:
         from .ciclos import asignar_ciclos
         try:
             asignacion = asignar_ciclos(self.svc, self.ws.project, estado["programa"], estado["corte"])
-        except ValueError:
-            return None, ["Bodega debe registrar el corte del día (0 kg si no hay stock) con su referencia"]
+        except ValueError as error:
+            return None, [str(error)]
         return {f["partida"]: f["cubierto_kg"] for f in asignacion["ciclos"]}, []
 
     def _verificar(self, estado, partidas, fecha):

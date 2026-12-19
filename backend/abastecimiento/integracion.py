@@ -151,6 +151,7 @@ class Integracion:
             self.caso['demo']['pisos_tipo'] = replanificador.ws.project.metadata['floors']
         self.version = replanificador.ws.project.version
         self.calculo = Lock()
+        self._solicitud = 0
         self.revisiones_propuestas = {}
         conectar(replanificador.ws, abastecimiento)
         from .sensibilidad import Sensibilidad
@@ -356,7 +357,8 @@ class Integracion:
         for a in comparacion["acciones"]:
             if a["accion"] == "Confirmar recepción":
                 esperados[a["lote"]] = "llegada"
-        self.vigilada = dict(propuesta_id=propuesta.id, evidencias=evidencias, cotizaciones=cotizaciones,
+        self.vigilada = dict(solicitud=self._solicitud, propuesta_id=propuesta.id,
+                             evidencias=deepcopy(evidencias), cotizaciones=deepcopy(cotizaciones),
                              esperados=esperados, recomendada=self._recomendada(comparacion),
                              time_budget_s=time_budget_s, constraints=constraints)
 
@@ -383,10 +385,13 @@ class Integracion:
             self._programar_reevaluacion(v, f"corte de inventario del {corte.fecha}", "inventario")
 
     def _programar_reevaluacion(self, v, dato, esperado):
-        self.vigilada = None
-        info = dict(propuesta_anterior=v["propuesta_id"], estado="pendiente",
-                    dato_recibido=dato, esperado=esperado, resultado=None)
-        self.reevaluacion = info
+        with self.abastecimiento.lock:
+            if self.vigilada is not v or v["solicitud"] != self._solicitud:
+                return
+            self.vigilada = None
+            info = dict(propuesta_anterior=v["propuesta_id"], estado="pendiente",
+                        dato_recibido=dato, esperado=esperado, resultado=None)
+            self.reevaluacion = info
         if not self.reevaluar:
             return
         if self.sincrono:
@@ -395,33 +400,53 @@ class Integracion:
             Thread(target=self._reevaluar, args=(v, info), daemon=True).start()
 
     def _reevaluar(self, vigilada, info):
-        info["estado"] = "en_curso"
+        with self.abastecimiento.lock:
+            if vigilada["solicitud"] != self._solicitud:
+                info.update(estado=ApprovalStatus.SUPERSEDED.value, resultado=None)
+                return
+            info["estado"] = "en_curso"
         try:
-            r = self.proponer(vigilada["evidencias"], time_budget_s=vigilada.get("time_budget_s", 30),
+            r = self.proponer(vigilada["evidencias"], time_budget_s=vigilada["time_budget_s"],
                               cotizaciones=vigilada["cotizaciones"], motivo=info,
                               constraints=vigilada.get("constraints"), _anterior=vigilada)
-        except Exception as error:  # se informa; la decisión sigue en manos del jefe de obra
-            info.update(estado="error", resultado=str(error)[:300])
-            return
-        if "propuesta" in r:
-            nueva = self._recomendada(r["comparacion"])
-            antes = vigilada["recomendada"]
-            cambio = antes is not None and any(antes.get(k) != (nueva or {}).get(k)
-                                               for k in ("nombre", "termino_h"))
-            info["resultado"] = dict(propuesta_nueva=r["propuesta"].id, recomendada_antes=antes,
-                                     recomendada_ahora=nueva, cambio_recomendacion=cambio)
-        else:
-            info["resultado"] = dict(pendientes=r["pendientes"])
-        info["estado"] = r["estado"]
+            estado = r["estado"]
+            if "propuesta" in r:
+                nueva = self._recomendada(r["comparacion"])
+                antes = vigilada["recomendada"]
+                cambio = antes is not None and any(antes.get(k) != (nueva or {}).get(k)
+                                                   for k in ("nombre", "termino_h"))
+                resultado = dict(propuesta_nueva=r["propuesta"].id, recomendada_antes=antes,
+                                 recomendada_ahora=nueva, cambio_recomendacion=cambio)
+            else:
+                resultado = dict(pendientes=r["pendientes"])
+        except Exception as error:
+            estado, resultado = "error", str(error)[:300]
+        with self.abastecimiento.lock:
+            if vigilada["solicitud"] != self._solicitud:
+                estado, resultado = ApprovalStatus.SUPERSEDED.value, None
+            info.update(estado=estado, resultado=resultado)
+
+    def _verificar_solicitud(self, solicitud):
+        if solicitud != self._solicitud:
+            raise ValueError("Otra solicitud más reciente reemplazó este cálculo")
 
     def proponer(self, evidencias, time_budget_s=30, cotizaciones=None, motivo=None, *, constraints=None,
                  _anterior=None):
         """`constraints` (FeedbackConstraints): condiciones del jefe de obra («Ajustar»). Van al
         orquestador, que deja no aprobables las alternativas que no las cumplen; se conservan en la
         reevaluación automática."""
+        svc = self.abastecimiento
+        # Tomar turno antes de esperar el motor. Una reevaluación conserva el turno original.
+        with svc.lock:
+            if _anterior is None:
+                self._solicitud += 1
+                self.vigilada = None
+                solicitud = self._solicitud
+            else:
+                solicitud = _anterior["solicitud"]
         with self.calculo:
-            svc = self.abastecimiento
             with svc.lock:
+                self._verificar_solicitud(solicitud)
                 self.conciliar()
                 ws = self.motor.ws
                 proyecto = ws.project.model_copy(deep=True)
@@ -446,7 +471,7 @@ class Integracion:
                         esperados.update({p["lote_id"]: "novedad" for p in pendientes})
                         esperados.update({p["lote_id"]: "inventario" for p in pendientes
                                           if p.get("dato") == "inventario"})
-                        self.vigilada = dict(propuesta_id=anterior.get("propuesta_id"),
+                        self.vigilada = dict(solicitud=solicitud, propuesta_id=anterior.get("propuesta_id"),
                                              recomendada=anterior.get("recomendada"), esperados=esperados,
                                              evidencias=deepcopy(evidencias), cotizaciones=deepcopy(cotizaciones),
                                              time_budget_s=time_budget_s, constraints=constraints)
@@ -469,6 +494,7 @@ class Integracion:
             # Orden de candados: svc -> motor, el mismo de ReplanningService.approve con el guardián.
             # svc.lock se mantiene hasta registrar, así ninguna aprobación se cuela entre medio.
             with svc.lock:
+                self._verificar_solicitud(solicitud)
                 with self.motor.lock:
                     if self._revision() != revision:
                         propuesta.status = ApprovalStatus.SUPERSEDED

@@ -13,6 +13,14 @@ DIAS_EN_TRANSITO = 2  # se considera en tránsito 2 días antes de la entrega
 DIAS_HASTA_USO_CERTIFICADO = 1
 
 
+def dias_previos_al_uso(lote: Lote, proveedor: Proveedor) -> int:
+    """Plazo entre entrega y uso del mismo lote, con o sin certificado anticipado."""
+    if not lote.requiere_certificado:
+        return 0
+    certificacion = 0 if lote.fecha_certificado else proveedor.dias_certificado + lote.demora_certificado
+    return certificacion + DIAS_HASTA_USO_CERTIFICADO
+
+
 def _uso(lote: Lote, liberacion: date) -> date:
     if not lote.requiere_certificado:
         return liberacion
@@ -122,3 +130,27 @@ def en_riesgo(lote: Lote, proveedor: Proveedor, hoy: date) -> bool:
         return False
     disp = fecha_disponible(lote, proveedor, hoy)
     return disp is None or disp > lote.fecha_necesaria
+
+
+def estado_gestion_despacho(d, lote, hoy):
+    """Distingue la necesidad teórica del anticipo de la gestión tras descontar bodega."""
+    est = estado(lote, hoy)
+    if est == EstadoLote.liberado:
+        return "programar_uso"
+    if est == EstadoLote.retenido or (lote.demora_certificado and not lote.fecha_certificado):
+        return "verificar_certificado"
+    if est == EstadoLote.rechazado:
+        return "solicitar_reposicion"
+    if lote.fecha_certificado and not lote.fecha_llegada and lote.fecha_entrega <= hoy:
+        return "confirmar_recepcion"
+    if d["requiere_anticipo"] is False:
+        return "no_requiere_anticipo"
+    if d["requiere_anticipo"] is None or d["verificado"] is not True or d["impacto_resultante_h"] != 0:
+        return "sin_verificar"
+    if d["deficit_kg"] is None:
+        return "requiere_inventario"
+    if d["deficit_kg"] == 0:
+        return "cubierto_bodega"
+    if any(f["solo_certificado"] and f["cubierto_bodega_kg"] < f["demanda_kg"] for f in d["filas"]):
+        return "plazo_vencido"
+    return "requiere_anticipo"
