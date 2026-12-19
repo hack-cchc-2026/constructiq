@@ -428,8 +428,9 @@ class SesionTerreno:
                         pendiente_despacho_kg=f.get("pendiente_despacho_kg"), motivo=f["motivo"])
                    for aid, filas in vetos.items() if aid in nombres for f in filas]
         condiciones = self.condiciones.get(propuesta.id)
+        nota = nota_calculo(propuesta)
         diag = diagnostico(propuesta, self.motor.ws.project, self._recalcula(propuesta), condiciones,
-                           [o.alternativa_id for o in alternativas], motivos)
+                           [o.alternativa_id for o in alternativas], motivos, nota_calculo=nota)
         base = dict(base, vetos=detalle, criterio_veto=veto["criterio"], diagnostico=diag)
         base["condiciones"] = describir(condiciones)
         impacto = _dias(max(0, propuesta.passive_makespan_h - propuesta.baseline_makespan_h))
@@ -456,11 +457,12 @@ class SesionTerreno:
             lineas.append(f"{o.opcion}) {o.nombre}: {_texto_dias(o.dias_atraso)} de atraso, "
                           f"{_clp(o.costo_clp)}{cambios}{marca}")
         lineas += no_ofrecidas
-        nota = nota_calculo(propuesta)
-        if nota:
-            lineas.append(nota)
+        # Una sola línea de diagnóstico: la nota de cálculo y, si queda atraso, dónde ver el detalle
+        # (motivo, cadena crítica, alternativa no ofrecida), que va en el panel «Ver análisis del agente».
         if diag is not None:
-            lineas.append(diag.texto)
+            lineas.append(diag.linea)
+        elif nota:
+            lineas.append(nota)
         lineas.append("Toca una opción para aprobarla.")
         return RespuestaChat(estado="propuesta", resumen=resumen, alternativas=alternativas,
                              descartadas=descartadas, nota_calculo=nota, texto="\n".join(lineas), **base)

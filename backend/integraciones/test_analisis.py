@@ -223,7 +223,11 @@ def test_diagnostico_cuando_queda_atraso(cliente):
     assert d["impacto_dias"] == dias(impacto) and d["atraso_residual_dias"] == dias(residual)
     assert d["texto"].startswith(f"Impacto estimado: {dias(impacto)} días.")
     assert d["sin_mejora"] == (propuesta.passive_makespan_h - mejor.makespan_h <= 0)
-    assert d["texto"] in chat["texto"]
+    # En el chat, una sola línea de diagnóstico; el detalle completo va al panel (ver el final).
+    assert "\n" not in d["linea"] and d["linea"] in chat["texto"].splitlines()
+    assert d["linea"].endswith("Detalle en «Ver análisis del agente».")
+    assert chat["nota_calculo"] is None or d["linea"].startswith(chat["nota_calculo"])
+    assert d["texto"] not in chat["texto"] and "Por qué no hay más" not in chat["texto"]
     # El motivo sale tal cual de la traza (con tildes para mostrarlo).
     acciones = {t["action"]: t["detail"] for t in propuesta.trace if t.get("type") == "decision"}
     if "detencion" in acciones:

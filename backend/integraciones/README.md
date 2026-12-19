@@ -207,7 +207,7 @@ El monto sale de un fragmento del texto. Si es ambiguo («como 800», «hasta $8
 - **Material.** `Integracion.proponer` no acepta condiciones (pedido 9, para Alexis). Mientras tanto, las condiciones se aplican a las alternativas ya calculadas, con la misma regla de costo que usa el orquestador, y la respuesta lo dice: «No pude recalcular… Apliqué costo adicional ≤ $800.000 a las alternativas ya calculadas.». Cuando `proponer` reciba un parámetro `constraints`, el canal lo usa sin otro cambio (`SesionTerreno._recalcula`).
 - **Aprobación.** Lo que no cumple las condiciones no se ofrece, y `aprobar` lo rechaza. Tampoco se aprueba una alternativa exploratoria: responde «requiere confirmar: …». El veto logístico y la aprobación del jefe de obra no cambian.
 
-**Diagnóstico.** Aparece cuando la mejor alternativa ofrecida deja atraso. Muestra:
+**Diagnóstico.** Aparece cuando la mejor alternativa ofrecida deja atraso. En el chat ocupa una sola línea (`diagnostico.linea`), para que la respuesta no pase de 600 caracteres en el celular. La línea es la nota de cálculo (`nota_calculo`, PR #23) seguida de «Detalle en «Ver análisis del agente».», o, si no hay nota, «Quedan 8 días de atraso. Detalle en…». No repite el impacto ni lo que recupera cada opción, que ya están en el chat. Debajo quedan los botones de hipótesis. Con HO-P2 atrasado 20 días (2 pisos) y tres opciones, la respuesta mide 595 caracteres: la nota de cálculo y la perturbación de las opciones empatadas de #23 ocupan unos 190. El detalle (`diagnostico.texto`) es la primera sección del panel y muestra:
 
 - «Impacto estimado: X días.», cuánto recupera la mejor alternativa y por qué no hay más, tal como lo dice la traza (`detencion`, `sin_mejoras`, `omitido`);
 - la cadena crítica (`restricciones_activas`);
@@ -217,6 +217,7 @@ Los botones de hipótesis recalculan con los demás tipos excluidos y responden 
 
 **Panel.**
 
+- **Diagnóstico:** el detalle completo, solo si la mejor alternativa deja atraso.
 - **Actividad:** herramientas y transiciones ordenadas por hora. Las decisiones van aparte porque no traen hora (pedido 3). La actividad se muestra al terminar: el orquestador no informa avance en vivo (pedido 1).
 - **Restricciones y verificaciones.**
 - **Alternativas:** todas, con por qué no se ofrece cada una.

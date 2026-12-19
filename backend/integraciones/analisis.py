@@ -12,7 +12,10 @@ falta queda en ``None`` y el chat dice «Sin dato». Nada se estima aquí.
   partida y la disponibilidad de su lote en esa alternativa (misma lectura que el veto); el nivel
   usa el criterio de ``CRITERIO_RIESGO``, que se muestra junto a la tabla.
 - ``diagnostico``: solo cuando la mejor alternativa deja atraso. El motivo y la restricción activa
-  salen de la traza (``detencion``, ``sin_mejoras``, ``omitido``, ``restricciones_activas``).
+  salen de la traza (``detencion``, ``sin_mejoras``, ``omitido``, ``restricciones_activas``). En el
+  chat va solo ``linea``: la nota de cálculo del canal (o el atraso que queda) y dónde ver el
+  detalle, sin repetir cifras que el chat ya muestra, para que la respuesta quepa en el celular.
+  ``texto`` es el detalle completo y se muestra en el panel «Ver análisis del agente».
 """
 from __future__ import annotations
 
@@ -200,7 +203,8 @@ class Diagnostico(_Base):
     hipotesis: list[HipotesisEvaluada] = Field(default_factory=list)
     botones: list[Boton] = Field(default_factory=list)
     nota_botones: Optional[str] = None
-    texto: str
+    linea: str = Field(description="Una línea para el chat: nota de cálculo (o atraso que queda) y dónde ver el detalle")
+    texto: str = Field(description="Detalle completo para el panel: motivo, alternativa no ofrecida, cadena crítica")
 
 
 class Tiempos(_Base):
@@ -243,6 +247,14 @@ def dias(horas: Optional[float]) -> Optional[float]:
         return None
     d = round(horas / 24, 1)
     return int(d) if d == int(d) else d
+
+
+VER_DETALLE = "Detalle en «Ver análisis del agente»."
+
+
+def _n_dias(horas: float) -> str:
+    d = dias(horas)
+    return f"{str(d).replace('.', ',')} {'día' if d == 1 else 'días'}"
 
 
 def _decisiones(propuesta: Proposal, accion: str) -> list[dict]:
@@ -312,8 +324,10 @@ def _mejor(propuesta: Proposal):
 
 def diagnostico(propuesta: Proposal, proyecto, recalcula: bool,
                 condiciones: Optional[FeedbackConstraints] = None, ofrecidas: Optional[list[str]] = None,
-                motivos: Optional[dict[str, str]] = None) -> Optional[Diagnostico]:
+                motivos: Optional[dict[str, str]] = None, nota_calculo: Optional[str] = None) -> Optional[Diagnostico]:
     """Solo si la mejor alternativa ofrecida deja atraso: impacto, por qué no hay más y qué probar.
+
+    ``nota_calculo`` es la nota del canal (``canal.nota_calculo``): si viene, encabeza la línea del chat.
 
     ``ofrecidas`` y ``motivos`` vienen de la clasificación del canal (veto, ficha, condiciones). Si el
     agente encontró algo mejor que no se ofrece, se dice cuál y por qué.
@@ -347,6 +361,7 @@ def diagnostico(propuesta: Proposal, proyecto, recalcula: bool,
             nota = "la descartaste en tus condiciones"
         botones.append(Boton(tipo=tipo, nombre=NOMBRES_HIPOTESIS[tipo], recalcula=recalcula and not prohibida,
                              habilitado=not prohibida, nota=nota))
+    linea = f"{nota_calculo or f'Quedan {_n_dias(residual)} de atraso.'} {VER_DETALLE}"
     texto = f"Impacto estimado: {dias(impacto)} días."
     if recupera <= 0:
         texto += " Ninguna alternativa recupera plazo."
@@ -369,7 +384,7 @@ def diagnostico(propuesta: Proposal, proyecto, recalcula: bool,
         "contrato): el botón responde con lo que el agente ya evaluó.")
     return Diagnostico(impacto_dias=dias(impacto), recupera_dias=dias(recupera), atraso_residual_dias=dias(residual),
                        sin_mejora=recupera <= 0, restriccion_activa=activa, motivo=motivo, hipotesis=evaluadas,
-                       botones=botones, nota_botones=nota_botones, texto=texto)
+                       botones=botones, nota_botones=nota_botones, linea=linea, texto=texto)
 
 
 # ---------------------------------------------------------------------- logística

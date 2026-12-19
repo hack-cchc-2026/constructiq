@@ -540,7 +540,8 @@ function diagnostico(b, r) {
   const d = r.diagnostico;
   const caja = document.createElement("div");
   caja.className = "diagnostico";
-  caja.innerHTML = `<p>${resaltar(d.texto)}</p>` + (d.nota_botones
+  // Una línea en el chat; el detalle (motivo, alternativa no ofrecida, cadena crítica) va en el panel.
+  caja.innerHTML = `<p>${resaltar(d.linea)}</p>` + (d.nota_botones
     ? `<p class="tenue">Probar una hipótesis. ${escapar(d.nota_botones)}</p>`
     : '<p class="tenue">Probar una hipótesis (recalcula y pasa por tu aprobación):</p>');
   const lista = document.createElement("div");
@@ -626,6 +627,11 @@ function duracion(ms) {
 }
 
 function pintarAnalisis(cuerpo, a) {
+  // 0. Diagnóstico completo (en el chat va solo una línea): solo si la mejor alternativa deja atraso.
+  if (a.diagnostico) {
+    const d = a.diagnostico;
+    seccion(cuerpo, "Diagnóstico", `quedan ${dias(d.atraso_residual_dias)}`, `<p>${resaltar(d.texto)}</p>`, true);
+  }
   // 1. Actividad: herramientas y transiciones por hora; decisiones en su orden (sin hora en la traza).
   const t = a.tiempos;
   let html = '<p class="nota">Se muestra al terminar el cálculo: el motor todavía no informa el avance en vivo.</p>';
