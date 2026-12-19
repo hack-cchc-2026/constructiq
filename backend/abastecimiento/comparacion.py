@@ -79,7 +79,9 @@ def contexto(svc, proyecto, programa, evidencias=None, cotizaciones=None, asigna
     """
     evidencias = evidencias or {}
     cotizaciones = cotizaciones or {}
-    tareas = {t["lote"]: t for t in informe(svc)["tareas"]}
+    lista = informe(svc)["tareas"]
+    tareas = {t["lote"]: t for t in lista}
+    orden = {t["lote"]: i for i, t in enumerate(lista)}
     costos = presupuesto(svc, cotizaciones)
     por_lote_uf = {f["lote"]: f for f in costos["lotes"]}
     inventario = svc.inventario.informe(svc)
@@ -92,7 +94,8 @@ def contexto(svc, proyecto, programa, evidencias=None, cotizaciones=None, asigna
     filas_ciclo = {f["partida"]: f for f in (asignacion or {}).get("ciclos", [])}
 
     lotes, ciclos = [], []
-    for lote in sorted(svc.lotes.values(), key=lambda l: (l.fecha_necesaria, l.id)):
+    # Mismo orden que las gestiones: impacto en el término cuando hay motor.
+    for lote in sorted(svc.lotes.values(), key=lambda l: (orden.get(l.id, len(orden)), l.fecha_necesaria, l.id)):
         prov = svc.proveedores[lote.proveedor_id]
         if not reglas.en_riesgo(lote, prov, svc.hoy):
             continue
@@ -114,7 +117,7 @@ def contexto(svc, proyecto, programa, evidencias=None, cotizaciones=None, asigna
             plan_accion=None if accion is None else dict(
                 id=accion["id"], estado=accion["estado"], responsable=accion["responsable"],
                 limite=accion["limite"], vencida=accion["estado"] != "cerrada" and accion["limite"] < svc.hoy),
-            cobertura_bodega=cobertura.get(lote.id),
+            cobertura_bodega=cobertura.get(lote.id), sensibilidad=tarea.get("sensibilidad"),
             presupuesto=None if uf is None else dict(
                 base_uf=uf["base_uf"], variacion_uf=uf["variacion_uf"],
                 cotizacion=None if uf["cotizacion"] is None else uf["cotizacion"].referencia)))
@@ -274,10 +277,20 @@ def ficha(propuesta, ctx, proyecto, svc=None, asignacion=None):
 def mensaje(decision, alternativas, ctx, acciones):
     """Resumen para leer en menos de un minuto."""
     lineas = []
+    if ctx.get("reevaluacion"):
+        lineas.append(f"Recalculado porque llegó: {ctx['reevaluacion']['dato_recibido']}.")
     for l in ctx["lotes"]:
         disp = l["disponible_certificado"] or "sin fecha"
         lineas.append(f"{l['lote']} ({l['material']}, {l['estado']}): necesario {l['fecha_necesaria']}, "
                       f"utilizable {disp}, atraso {l['atraso_dias'] if l['atraso_dias'] is not None else 'desconocido'} días.")
+        s = l.get("sensibilidad")
+        if s and s["escalones"]:
+            limite = s["fecha_limite_sin_impacto"]
+            paso = s["escalones"][0]
+            lineas.append(f"  {l['lote']}: " + (f"hasta el {limite} no mueve el término; " if limite else "")
+                          + f"desde el {paso['desde']} suma {paso['impacto_h']} h al término"
+                          + ("" if s["impacto_actual_h"] is None else f" (con la fecha actual: {s['impacto_actual_h']} h)")
+                          + ".")
     for a in alternativas:
         if a["material_fuera_de_plazo"]:
             f = a["material_fuera_de_plazo"][0]

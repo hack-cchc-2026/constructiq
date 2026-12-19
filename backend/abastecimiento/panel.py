@@ -64,7 +64,7 @@ def crear_demo():
     return montar_panel(crear_app(svc), svc, workspace)
 
 
-def crear_integrada():
+def crear_integrada(reevaluar=True):
     """Entrada para ejecutar los dos módulos con el caso base del equipo."""
     from fastapi import HTTPException
     from pydantic import BaseModel
@@ -79,7 +79,7 @@ def crear_integrada():
     motor.generate_baseline(time_s=10)
     svc = desde_programa(motor.ws, caso)
     from .presupuesto import Cotizacion, Escenario
-    integracion = Integracion(motor, svc, caso)
+    integracion = Integracion(motor, svc, caso, reevaluar=reevaluar)
     app = montar_panel(crear_app(svc, archivo=getenv("CONSTRUCTIQ_INTEGRADA_DB")), svc, motor.ws)
     integracion.registro = app.state.registro
 
@@ -117,6 +117,28 @@ def crear_integrada():
             return integracion.proponer(solicitud.evidencias, cotizaciones=solicitud.cotizaciones)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
+
+    @app.get('/abastecimiento/sensibilidad')
+    def sensibilidad(lote: str | None = None):
+        """Holgura de suministro: fecha límite sin mover el término y escalones de impacto."""
+        from .logistica import informe
+        from .servicio import LoteNoEncontrado
+        with svc.lock:
+            integracion.conciliar()
+            if lote is not None:
+                try:
+                    return [integracion.sensibilidad.lote(lote)]
+                except LoteNoEncontrado as error:
+                    raise HTTPException(404, f"Lote {lote} no existe") from error
+            return [t["sensibilidad"] for t in informe(svc)["tareas"] if t.get("sensibilidad")]
+
+    @app.get('/abastecimiento/reevaluacion')
+    def reevaluacion():
+        """Estado del recálculo automático tras llegar el dato que faltaba."""
+        vigilada = integracion.vigilada
+        return dict(ultima=integracion.reevaluacion,
+                    vigilando=None if vigilada is None else dict(propuesta_id=vigilada["propuesta_id"],
+                                                                  esperados=vigilada["esperados"]))
 
     @app.get('/abastecimiento/propuestas/{propuesta_id}/comparacion')
     def comparacion(propuesta_id: str):

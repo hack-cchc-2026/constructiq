@@ -48,6 +48,26 @@ def gestionar(lote, proveedor, estado, hoy):
             f"¿Pueden entregar a más tardar el {limite} para dejar {proveedor.dias_certificado} días de certificación? Confirmen la fecha comprometida.")
 
 
+def _borrador_con_limite(svc, tarea, curva):
+    """Un solo pedido con la fecha que evita mover el término de obra."""
+    lote = svc.lote(tarea["lote"])
+    proveedor = svc.proveedores[lote.proveedor_id]
+    limite = curva["fecha_limite_sin_impacto"]
+    paso = curva["escalones"][0]
+    inicio = (f"Hola, necesitamos {lote.cantidad} para {tarea['partida'].replace('_', ' ')} "
+              f"(lote {lote.id}). ")
+    consecuencia = f"Desde el {paso['desde']} se mueve el término de obra en {paso['impacto_h']} h. "
+    if tarea["accion"] in ("Confirmar entrega", "Solicitar reposición", "Coordinar despacho"):
+        if lote.requiere_certificado and proveedor.dias_certificado:
+            entrega = limite - timedelta(days=proveedor.dias_certificado)
+            pedido = (f"¿Pueden entregar a más tardar el {entrega}, para certificar y usarlo el {limite}? ")
+        else:
+            pedido = f"¿Pueden entregar a más tardar el {limite}? "
+        return inicio + pedido + consecuencia + "Confirmen la fecha comprometida."
+    return (inicio + tarea["dato_pendiente"] + f" Necesitamos el material utilizable a más tardar el {limite}. "
+            + consecuencia.strip())
+
+
 def informe(svc: ServicioAbastecimiento):
     hoy = svc.hoy
     tareas = []
@@ -78,6 +98,24 @@ def informe(svc: ServicioAbastecimiento):
             borrador=f"Hola, necesitamos {lote.cantidad} para {lote.partidas[0].replace('_', ' ')} el {lote.fecha_necesaria} (lote {lote.id}). {pedido}",
         ))
     orden = {"alta": 0, "media": 1, "baja": 2, "preventiva": 3}
-    tareas.sort(key=lambda t: (orden[t["prioridad"]], t["necesaria"], t["lote"]))
+    sensibilidad = getattr(svc, "sensibilidad", None)
+    if sensibilidad is None:
+        tareas.sort(key=lambda t: (orden[t["prioridad"]], t["necesaria"], t["lote"]))
+    else:
+        for t in tareas:
+            curva = sensibilidad(t["lote"])
+            t["sensibilidad"] = curva
+            t["impacto_termino_h"] = None if curva is None else curva["impacto_actual_h"]
+            t["fecha_limite_llegada"] = None if curva is None else curva["fecha_limite_sin_impacto"]
+            if curva and curva["fecha_limite_sin_impacto"] and curva["escalones"]:
+                t["borrador"] = _borrador_con_limite(svc, t, curva)
+
+        def clave(t):
+            # Impacto en el término primero; sin fecha cuenta como el peor caso.
+            impacto = t.get("impacto_termino_h")
+            sin_fecha = t["disponible"] is None and t["prioridad"] != "preventiva"
+            return (t["prioridad"] == "preventiva", 0 if sin_fecha else 1, -(impacto or 0),
+                    orden[t["prioridad"]], t["necesaria"], t["lote"])
+        tareas.sort(key=clave)
     return dict(fecha=hoy, total=len(svc.lotes), liberados=liberados,
                 riesgos=sum(t["prioridad"] != "preventiva" for t in tareas), tareas=tareas)

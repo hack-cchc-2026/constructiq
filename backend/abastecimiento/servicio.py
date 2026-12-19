@@ -41,6 +41,8 @@ class ServicioAbastecimiento:
         self.eventos: list[EventoAbastecimiento] = []
         self.novedades: list[Novedad] = []
         self._ultima_alerta: dict[str, tuple[Optional[Motivo], Optional[date]]] = {}
+        # Suscriptores opcionales: reciben cada novedad ya aplicada (p.ej. reevaluación).
+        self.al_registrar: list = []
 
     # ---------- consultas ----------
     def lote(self, lote_id: str) -> Lote:
@@ -103,6 +105,8 @@ class ServicioAbastecimiento:
 
         detalle = novedad.nota or None
         ev = self._evaluar(lote, prov, detalle)
+        for suscriptor in list(self.al_registrar):
+            suscriptor(novedad)
         return [ev] if ev else []
 
     def avanzar_hasta(self, fecha: date) -> list[EventoAbastecimiento]:

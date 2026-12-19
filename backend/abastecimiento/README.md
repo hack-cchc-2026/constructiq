@@ -162,3 +162,21 @@ Supuesto: el material se puede usar desde las 00:00 del día en que queda dispon
 Pendiente con el responsable del motor: `ReplanningService.approve` llamado directamente no consulta este veto. Hace falta un control previo a la aprobación que abastecimiento pueda registrar, igual que `state_version`.
 
 Con el caso de 12 pisos y AC-P6 atrasado 20 días se agregan 148 restricciones de suministro. La opción del orquestador no cambia (término +168 h) y ninguna alternativa usa material antes de su llegada.
+
+### Holgura de suministro: cuánto puede esperar cada material
+
+Los días de atraso no dicen cuánto se mueve la obra. En el caso de 12 pisos, un día de atraso de AC-P3 (severidad baja) corre el término en 168 h, mientras que tres días de AC-P12 (severidad media) no lo mueven, porque ese piso tiene 10 días de holgura. En la aplicación integrada, cada lote en riesgo o en ventana preventiva informa:
+
+- `holgura_dias` y `fecha_limite_sin_impacto`: hasta qué fecha puede quedar utilizable sin mover el término.
+- `escalones`: desde qué fecha y cuántas horas se suman. AC-P6 y HO-P6 suben 168 h por semana; AC-P12 parte con 24 h.
+- `impacto_actual_h`: el efecto de la fecha disponible hoy. Es null si el lote no tiene fecha, y en ese caso los escalones indican cuánto vale conseguirla.
+
+Las gestiones de `/logistica`, la ficha y el contexto del puerto se ordenan primero por lotes sin fecha, luego por impacto en el término, luego por severidad y luego por fecha. La severidad no cambia. El borrador al proveedor pide una sola fecha: "¿Pueden entregar a más tardar el 3 ago, para certificar y usarlo el 5 ago? Desde el 6 ago se mueve el término de obra en 168 h". `GET /abastecimiento/sensibilidad` lista los lotes de las gestiones y acepta `?lote=` para cualquier otro.
+
+Cálculo: se congela el avance al corte, se aplica la fecha al inicio de las partidas pendientes del lote y se mide el impacto pasivo del motor contra el pasivo sin cambios. Es una cota prudente: sin reorganizar el programa ni usar stock de bodega, porque el motor puede recuperar parte. La holgura se busca por bisección en un horizonte de 45 días; las pruebas comprueban que coincide con el recorrido día a día. Sin motor, en el modo independiente, el orden y los campos no cambian. La primera consulta tarda unos 2 s por lote en 12 pisos; luego se responde desde la caché hasta que cambie el programa, el reloj, una novedad o la bodega.
+
+### Reevaluación automática
+
+Cuando hay una propuesta vigente, el puente vigila los lotes que la condicionan: los lotes en riesgo, la reposición de un lote sin fecha y la llegada de una entrega vencida. Al registrar una novedad de esos lotes, vuelve a calcular con las mismas evidencias, en segundo plano en `crear_integrada`. La ficha nueva empieza con "Recalculado porque llegó: …" e informa si cambió la opción del orquestador. `GET /abastecimiento/reevaluacion` muestra el estado y qué se está vigilando. Si el dato nuevo deja un lote sin respaldo, la respuesta es `requiere_confirmacion` y la vigilancia sigue. Ejemplo: AC-P1 llega, queda retenido hasta su certificado y, al emitirse el certificado, la propuesta se recalcula sola. La aprobación sigue siendo del jefe de obra.
+
+Corrección asociada: los despachos de acero por ciclo que se entregan al motor ahora toman el estado real del lote. Un lote liberado o retenido ya no aparece como "entrega vencida sin recepción".
