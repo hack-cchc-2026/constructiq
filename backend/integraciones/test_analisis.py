@@ -51,39 +51,52 @@ def dias(horas):
 
 # ---------------------------------------------------------------------- ajustar
 def test_ajustar_propuesta_de_material(cliente):
+    sesion = sesion_de(cliente)
     chat = enviar(cliente, FRASE_PROPUESTA).json()
     assert chat["estado"] == "propuesta"
-    pid = chat["propuesta_id"]
+    pid = original = chat["propuesta_id"]
+    novedades = len(sesion.svc.novedades)
 
     r = ajustar(cliente, pid, "No puedo gastar más de 800 mil")
     assert r.status_code == 200
     a = r.json()
-    # Integracion.proponer no acepta condiciones (pedido 9): se aplican a lo ya calculado y se dice.
-    assert a["recalculado"] is False and a["reemplaza"] is None and a["propuesta_id"] == pid
+    # Integracion.proponer recibe las condiciones (PR #21): recalcula y la propuesta nueva reemplaza
+    # a la anterior, sin registrar otra novedad.
+    assert a["estado"] == "propuesta", a["texto"]
+    assert a["recalculado"] is True and a["reemplaza"] == pid and a["propuesta_id"] != pid
     assert a["condiciones"] == ["costo adicional ≤ $800.000"] and a["no_entendido"] == []
-    assert "Apliqué costo adicional ≤ $800.000" in a["resumen"] and "No entendí" not in a["resumen"]
+    assert a["resumen"].startswith("Recalculé con costo adicional ≤ $800.000.") and "No entendí" not in a["resumen"]
     assert all(o["costo_clp"] <= 800_000 for o in a["alternativas"])
-    assert sesion_de(cliente).condiciones[pid].max_incremental_cost_clp == 800_000
+    pa = a["propuesta_id"]
+    assert sesion.condiciones[pa].max_incremental_cost_clp == 800_000
+    assert sesion.motor.proposals[pid].status == ApprovalStatus.SUPERSEDED
+    assert len(sesion.svc.novedades) == novedades
+    jefe = [t["detail"] for t in sesion.motor.proposals[pa].trace if t.get("action") == "restricciones_jefe_obra"]
+    assert jefe and jefe[0]["detalle"] == ["costo incremental <= 800,000 CLP"]
+    viejo = cliente.post("/terreno/aprobar", json=dict(propuesta_id=pid, alternativa_id="A1", remitente="jefe_obra"))
+    assert viejo.status_code == 409  # la reemplazada no se aprueba
 
     # Con una frase que no se entiende: se aplica lo demás y se dice qué no se entendió.
-    b = ajustar(cliente, pid, "Hasta 1 millón; tiene que terminar antes del 30 de mayo", mid="AJ-2").json()
+    b = ajustar(cliente, pa, "Hasta 1 millón; tiene que terminar antes del 30 de mayo", mid="AJ-2").json()
     assert b["no_entendido"] == ["tiene que terminar antes del 30 de mayo"]
     assert "No entendí: «tiene que terminar antes del 30 de mayo»" in b["resumen"]
     assert b["condiciones"] == ["costo adicional ≤ $1.000.000"]  # el tope nuevo reemplaza al anterior
+    assert b["reemplaza"] == pa
+    pid = b["propuesta_id"]
 
     # Ambiguo: se pregunta y la propuesta no cambia.
     c = ajustar(cliente, pid, "como 800", mid="AJ-3").json()
     assert c["estado"] == "falta_dato" and "«como 800»" in c["preguntas"][0]
-    assert c["alternativas"] == [] and sesion_de(cliente).condiciones[pid].max_incremental_cost_clp == 1_000_000
+    assert c["alternativas"] == [] and sesion.condiciones[pid].max_incremental_cost_clp == 1_000_000
 
     # Cada mensaje_id una sola vez; remitentes autorizados.
-    assert ajustar(cliente, pid, "No puedo gastar más de 800 mil").json()["repetido"]
-    assert ajustar(cliente, pid, "otro texto").status_code == 409
+    assert ajustar(cliente, original, "No puedo gastar más de 800 mil").json()["repetido"]
+    assert ajustar(cliente, original, "otro texto").status_code == 409
     assert ajustar(cliente, pid, "hasta 800 mil", mid="WA-0001").status_code == 409  # id ya usado en /mensaje
     assert ajustar(cliente, pid, "hasta 800 mil", mid="AJ-9", remitente="intruso").status_code == 403
 
     # La aprobación sigue pasando por el jefe de obra, el veto y las condiciones.
-    opcion = a["alternativas"][0]
+    opcion = b["alternativas"][0]
     ok = cliente.post("/terreno/aprobar", json=dict(propuesta_id=pid, alternativa_id=opcion["alternativa_id"],
                                                     remitente="jefe_obra"))
     assert ok.status_code == 200 and ok.json()["version"] == 2
@@ -237,18 +250,19 @@ def test_diagnostico_cuando_queda_atraso(cliente):
     if "restricciones_activas" in acciones:
         assert d["restriccion_activa"].startswith(f"Cadena crítica de {acciones['restricciones_activas']['length']}")
     assert [b["tipo"] for b in d["botones"]] == list(HYPOTHESIS_KINDS)
-    # Propuesta de material: no se recalcula con una hipótesis (pedido 9) y se avisa una vez.
-    assert d["nota_botones"] and "pedido 9" in d["nota_botones"]
-    assert not any(b["recalcula"] for b in d["botones"])
+    assert analisis(cliente, pid).json()["diagnostico"]["texto"] == d["texto"]
+    # Propuesta de material: la hipótesis recalcula con Integracion.proponer(constraints=...) (PR #21).
+    assert all(b["recalcula"] for b in d["botones"])
 
     h = cliente.post("/terreno/hipotesis", json=dict(mensaje_id="H-1", propuesta_id=pid, remitente="jefe_obra",
                                                      tipo="add_crew")).json()
-    assert h["estado"] == "sin_cambios" and h["propuesta_id"] == pid
-    assert h["resumen"].startswith("No pude recalcular con cuadrilla adicional")
+    assert h["recalculado"] is True and h["reemplaza"] == pid and h["propuesta_id"] != pid
+    assert h["resumen"].startswith("Evalué cuadrilla adicional.")
+    nueva = sesion_de(cliente).motor.proposals[h["propuesta_id"]]
     evaluada = any((t.get("detail") or {}).get("id", "").startswith("H-crew")
-                   for t in propuesta.trace if t.get("action") == "hipotesis_evaluada")
+                   for t in nueva.trace if t.get("action") == "hipotesis_evaluada")
     assert ("El agente evaluó cuadrilla adicional" in h["resumen"]) == evaluada
-    assert analisis(cliente, pid).json()["diagnostico"]["texto"] == d["texto"]
+    assert propuesta.status == ApprovalStatus.SUPERSEDED
 
 
 def test_chat_trae_ajustar_y_panel(cliente):

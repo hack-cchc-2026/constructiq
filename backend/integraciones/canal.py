@@ -22,16 +22,14 @@
   ``ajuste.interpretar`` saca el tope con reglas propias y lo demás con ``parse_feedback``; lo
   ambiguo se pregunta. Un evento directo se recalcula con ``motor.replan(constraints=...)`` y la
   propuesta nueva reemplaza a la anterior. Una propuesta de material se recalcula con
-  ``Integracion.proponer(constraints=...)`` si abastecimiento lo acepta; si no (pedido 9 del
-  contrato), las condiciones se aplican a las alternativas ya calculadas y se dice así. Las
+  ``Integracion.proponer(constraints=...)`` (PR #21), que también reemplaza a la anterior. Las
   condiciones quedan en la sesión: lo que no las cumple no se ofrece ni se aprueba.
 - Hipótesis a pedido (cuadrilla, proveedor, despacho, turno): mismo recálculo, con los demás tipos
-  excluidos. Si no se puede recalcular, se responde con lo que la traza dice de esa hipótesis.
+  excluidos; la respuesta dice lo que la traza dice de esa hipótesis.
 - ``analisis``: el objeto del panel «Ver análisis del agente» (``analisis.construir``).
 """
 from __future__ import annotations
 
-import inspect
 import logging
 import re
 from threading import Lock
@@ -391,12 +389,6 @@ class SesionTerreno:
                 motivos[a.id] = f"fuera de las {MAX_OPCIONES} mejores"
         return alternativas, motivos, veto, vetos
 
-    def _recalcula(self, propuesta: Proposal) -> bool:
-        """¿Se puede recalcular esta propuesta con condiciones? Material: solo si abastecimiento lo acepta."""
-        if propuesta.id not in self.integracion.revisiones_propuestas:
-            return True
-        return "constraints" in inspect.signature(self.integracion.proponer).parameters
-
     def _con_calculo(self, resumen_base: str, calculo: dict, base: dict) -> RespuestaChat:
         estado = calculo["estado"]
         if estado == "requiere_confirmacion":
@@ -429,7 +421,7 @@ class SesionTerreno:
                    for aid, filas in vetos.items() if aid in nombres for f in filas]
         condiciones = self.condiciones.get(propuesta.id)
         nota = nota_calculo(propuesta)
-        diag = diagnostico(propuesta, self.motor.ws.project, self._recalcula(propuesta), condiciones,
+        diag = diagnostico(propuesta, self.motor.ws.project, condiciones,
                            [o.alternativa_id for o in alternativas], motivos, nota_calculo=nota)
         base = dict(base, vetos=detalle, criterio_veto=veto["criterio"], diagnostico=diag)
         base["condiciones"] = describir(condiciones)
@@ -451,8 +443,10 @@ class SesionTerreno:
             iguales.setdefault((o.dias_atraso, o.costo_clp, o.cambios), []).append(o)
         for o in alternativas:
             cambios = f", {o.cambios} cambios" if o.cambios is not None else ""
-            if len(iguales[(o.dias_atraso, o.costo_clp, o.cambios)]) > 1 and o.perturbacion_h is not None:
-                cambios += f", perturbación {o.perturbacion_h} h (otra secuencia)"
+            if len(iguales[(o.dias_atraso, o.costo_clp, o.cambios)]) > 1:
+                # Mismo plazo, costo y cambios, otro programa (#23). En el chat basta con señalarlo: las
+                # horas de perturbación van en perturbacion_h de la opción y en el panel.
+                cambios += " (otra secuencia)"
             marca = " (recomendada)" if o.recomendada else ""
             lineas.append(f"{o.opcion}) {o.nombre}: {_texto_dias(o.dias_atraso)} de atraso, "
                           f"{_clp(o.costo_clp)}{cambios}{marca}")
@@ -512,11 +506,7 @@ class SesionTerreno:
         aplicadas = frase(describir(condiciones))
         return self._recalcular(
             propuesta, condiciones, condiciones, solicitud.mensaje_id,
-            encabezado=f"Recalculé con {aplicadas}.{no_entendi}",
-            sin_recalculo=(f"No pude recalcular: las propuestas de material todavía no aceptan condiciones "
-                           f"(pedido a abastecimiento). Apliqué {aplicadas} a las alternativas ya "
-                           f"calculadas.{no_entendi}"),
-            no_entendido=ajuste.no_entendido)
+            encabezado=f"Recalculé con {aplicadas}.{no_entendi}", no_entendido=ajuste.no_entendido)
 
     def hipotesis(self, solicitud: SolicitudHipotesis) -> RespuestaChat:
         self._autorizar(solicitud.remitente)
@@ -531,16 +521,11 @@ class SesionTerreno:
         if condiciones is not None and solicitud.tipo in condiciones.forbid_kinds:
             resumen = f"No evalué {nombre}: lo descartaste en tus condiciones ({frase(describir(condiciones))})."
             return RespuestaChat(estado="sin_cambios", resumen=resumen, texto=resumen, **base)
-        if not self._recalcula(propuesta):
-            resumen = (f"No pude recalcular con {nombre}: las propuestas de material todavía no aceptan una "
-                       f"hipótesis elegida (pedido a abastecimiento). "
-                       f"{self._lo_que_dice_la_traza(propuesta, solicitud.tipo)}")
-            return RespuestaChat(estado="sin_cambios", resumen=resumen, texto=resumen, **base)
         # Solo para este cálculo: los demás tipos quedan fuera. Las condiciones del jefe se mantienen.
         otros = [k for k in HYPOTHESIS_KINDS if k != solicitud.tipo]
         corrida = combinar(condiciones, FeedbackConstraints(forbid_kinds=otros, source_text=f"evaluar {nombre}"))
         respuesta = self._recalcular(propuesta, corrida, condiciones, solicitud.mensaje_id,
-                                     encabezado=f"Evalué {nombre}.", sin_recalculo="")
+                                     encabezado=f"Evalué {nombre}.")
         nueva = self.motor.proposals.get(respuesta.propuesta_id) if respuesta.propuesta_id else None
         if nueva is not None and nueva.id != propuesta.id:
             antes = f"Evalué {nombre}."
@@ -566,10 +551,12 @@ class SesionTerreno:
 
     def _recalcular(self, propuesta: Proposal, corrida: FeedbackConstraints,
                     condiciones: Optional[FeedbackConstraints], mensaje_id: str, *, encabezado: str,
-                    sin_recalculo: str, no_entendido: Optional[list[str]] = None) -> RespuestaChat:
+                    no_entendido: Optional[list[str]] = None) -> RespuestaChat:
         """Recalcula con ``corrida``; la propuesta resultante hereda ``condiciones`` (las del jefe de obra).
 
-        La propuesta nueva pasa por el mismo veto, la misma clasificación y la misma aprobación.
+        Evento directo: ``motor.replan``. Material: ``Integracion.proponer(constraints=...)`` (PR #21),
+        con las evidencias de la sesión, sin registrar otra novedad. En los dos casos la propuesta nueva
+        reemplaza a la anterior y pasa por el mismo veto, la misma clasificación y la misma aprobación.
         """
         base = dict(mensaje_id=mensaje_id, no_entendido=no_entendido or [])
         material = propuesta.id in self.integracion.revisiones_propuestas
@@ -578,15 +565,9 @@ class SesionTerreno:
                 nueva = self.motor.replan(cut_h=corte_h(propuesta), constraints=corrida,
                                           time_budget_s=self.time_budget_s)
                 calculo = dict(estado=nueva.status.value, propuesta=nueva, comparacion=None)
-                recalculado = True
-            elif self._recalcula(propuesta):
+            else:
                 calculo = self.integracion.proponer(dict(self.evidencias), time_budget_s=self.time_budget_s,
                                                     constraints=corrida)
-                recalculado = True
-            else:
-                calculo = dict(estado=propuesta.status.value, propuesta=propuesta,
-                               comparacion=(self.integracion.fichas.get(propuesta.id) or {}).get("ficha"))
-                recalculado = False
         except Exception as error:
             log.exception("No se pudo recalcular %s", propuesta.id)
             resumen = f"No se pudo recalcular: {error}. La propuesta anterior sigue vigente."
@@ -596,8 +577,8 @@ class SesionTerreno:
         if nueva is not None and condiciones is not None:
             self.condiciones[nueva.id] = condiciones
         reemplaza = propuesta.id if nueva is not None and nueva.id != propuesta.id else None
-        respuesta = self._con_calculo(encabezado if recalculado else sin_recalculo, calculo, base)
-        return respuesta.model_copy(update={"reemplaza": reemplaza, "recalculado": recalculado})
+        respuesta = self._con_calculo(encabezado, calculo, base)
+        return respuesta.model_copy(update={"reemplaza": reemplaza, "recalculado": True})
 
     # ------------------------------------------------------------------ análisis
     def analisis(self, propuesta_id: str, remitente: str, costo_diario_clp: Optional[int] = None) -> Analisis:
@@ -608,7 +589,7 @@ class SesionTerreno:
         alternativas, motivos, _, _ = self._clasificar(propuesta)
         return construir(propuesta, self.integracion, ofrecidas=[o.alternativa_id for o in alternativas],
                          motivos=motivos, condiciones=self.condiciones.get(propuesta.id),
-                         recalcula=self._recalcula(propuesta), costo_diario_clp=costo_diario_clp)
+                         costo_diario_clp=costo_diario_clp)
 
     # ------------------------------------------------------------------ aprobación
     def aprobar(self, solicitud: SolicitudAprobacion) -> RespuestaAprobacion:

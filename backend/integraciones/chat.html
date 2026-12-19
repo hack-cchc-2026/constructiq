@@ -541,9 +541,8 @@ function diagnostico(b, r) {
   const caja = document.createElement("div");
   caja.className = "diagnostico";
   // Una línea en el chat; el detalle (motivo, alternativa no ofrecida, cadena crítica) va en el panel.
-  caja.innerHTML = `<p>${resaltar(d.linea)}</p>` + (d.nota_botones
-    ? `<p class="tenue">Probar una hipótesis. ${escapar(d.nota_botones)}</p>`
-    : '<p class="tenue">Probar una hipótesis (recalcula y pasa por tu aprobación):</p>');
+  caja.innerHTML = `<p>${resaltar(d.linea)}</p>` +
+    '<p class="tenue">Probar una hipótesis (recalcula y pasa por tu aprobación):</p>';
   const lista = document.createElement("div");
   lista.className = "hipotesis";
   for (const h of d.botones) {
@@ -665,6 +664,7 @@ function pintarAnalisis(cuerpo, a) {
     const conf = x.requiere_confirmar.length ? `<br><span class="aviso">Requiere confirmar: ${x.requiere_confirmar.map(escapar).join(", ")}</span>` : "";
     return `<li><b>${escapar(x.id)}</b> ${escapar(x.nombre)}${estado}<br>${dias(x.dias_atraso)} de atraso · ${costo}` +
       (x.cambios != null ? ` · ${x.cambios} cambios` : "") +
+      (x.perturbacion != null ? ` · perturbación ${num(x.perturbacion, 0)} h` : "") +
       (x.motivo ? `<br><span class="tenue">No se ofrece: ${escapar(x.motivo)}</span>` : "") + conf + "</li>";
   }).join("") + "</ul>";
   if (a.hipotesis.length) {

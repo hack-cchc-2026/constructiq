@@ -202,7 +202,6 @@ class Diagnostico(_Base):
     motivo: Optional[str] = None
     hipotesis: list[HipotesisEvaluada] = Field(default_factory=list)
     botones: list[Boton] = Field(default_factory=list)
-    nota_botones: Optional[str] = None
     linea: str = Field(description="Una línea para el chat: nota de cálculo (o atraso que queda) y dónde ver el detalle")
     texto: str = Field(description="Detalle completo para el panel: motivo, alternativa no ofrecida, cadena crítica")
 
@@ -322,7 +321,7 @@ def _mejor(propuesta: Proposal):
     return min(aprobables, key=lambda a: (a.makespan_h, a.cost_clp)) if aprobables else None
 
 
-def diagnostico(propuesta: Proposal, proyecto, recalcula: bool,
+def diagnostico(propuesta: Proposal, proyecto,
                 condiciones: Optional[FeedbackConstraints] = None, ofrecidas: Optional[list[str]] = None,
                 motivos: Optional[dict[str, str]] = None, nota_calculo: Optional[str] = None) -> Optional[Diagnostico]:
     """Solo si la mejor alternativa ofrecida deja atraso: impacto, por qué no hay más y qué probar.
@@ -359,7 +358,7 @@ def diagnostico(propuesta: Proposal, proyecto, recalcula: bool,
         prohibida = condiciones is not None and tipo in condiciones.forbid_kinds
         if prohibida:
             nota = "la descartaste en tus condiciones"
-        botones.append(Boton(tipo=tipo, nombre=NOMBRES_HIPOTESIS[tipo], recalcula=recalcula and not prohibida,
+        botones.append(Boton(tipo=tipo, nombre=NOMBRES_HIPOTESIS[tipo], recalcula=not prohibida,
                              habilitado=not prohibida, nota=nota))
     linea = f"{nota_calculo or f'Quedan {_n_dias(residual)} de atraso.'} {VER_DETALLE}"
     texto = f"Impacto estimado: {dias(impacto)} días."
@@ -379,12 +378,9 @@ def diagnostico(propuesta: Proposal, proyecto, recalcula: bool,
         texto += " Tus condiciones excluyen: " + ", ".join(NOMBRES_HIPOTESIS[k] for k in condiciones.forbid_kinds) + "."
     if activa:
         texto += f" Restricción activa: {activa}"
-    nota_botones = None if recalcula else (
-        "Esta propuesta de material todavía no se puede recalcular con una hipótesis elegida (pedido 9 del "
-        "contrato): el botón responde con lo que el agente ya evaluó.")
     return Diagnostico(impacto_dias=dias(impacto), recupera_dias=dias(recupera), atraso_residual_dias=dias(residual),
                        sin_mejora=recupera <= 0, restriccion_activa=activa, motivo=motivo, hipotesis=evaluadas,
-                       botones=botones, nota_botones=nota_botones, linea=linea, texto=texto)
+                       botones=botones, linea=linea, texto=texto)
 
 
 # ---------------------------------------------------------------------- logística
@@ -531,7 +527,7 @@ def _verificaciones(propuesta: Proposal) -> list[Verificacion]:
 
 # ---------------------------------------------------------------------- objeto completo
 def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos: dict[str, str],
-              condiciones: Optional[FeedbackConstraints], recalcula: bool,
+              condiciones: Optional[FeedbackConstraints],
               costo_diario_clp: Optional[int]) -> Analisis:
     """``ofrecidas`` y ``motivos`` los decide el canal (veto, ficha, condiciones): aquí solo se muestran."""
     svc = integracion.abastecimiento
@@ -628,7 +624,7 @@ def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos
         hipotesis=hipotesis_evaluadas(propuesta), costos=costos, costo_diario_clp=diario,
         costo_diario_fuente=fuente, dependencias=dependencias, supuestos=supuestos, evidencia_pendiente=pendiente,
         condiciones=describir(condiciones),
-        diagnostico=diagnostico(propuesta, proyecto, recalcula, condiciones, ofrecidas, motivos),
+        diagnostico=diagnostico(propuesta, proyecto, condiciones, ofrecidas, motivos),
         tiempos=Tiempos(estado_corrida=metricas.get("state"), solver_s=metricas.get("solver_time_s"),
                         total_s=metricas.get("wall_time_s"), herramientas=metricas.get("tool_calls"),
                         fallidas=metricas.get("failed_tool_calls")),
