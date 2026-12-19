@@ -46,23 +46,43 @@ def test_holgura_coincide_con_curva_diaria(puente):
         assert primero["desde"] == r["fecha_limite_sin_impacto"] + timedelta(days=1) and primero["impacto_h"] > 0
 
 
+def _lotes_por_holgura(puente):
+    """Un lote de acero sin holgura y otro con 3 días o más, leídos de la sesión.
+
+    La línea base sale de CP-SAT con tiempo límite y cambia con el CPU cargado, así que la prueba
+    no supone qué pisos son críticos (antes eran AC-P3 y AC-P12)."""
+    critico = holgado = None
+    acero = sorted((l for l in puente.abastecimiento.lotes.values() if l.id.startswith("AC-")),
+                   key=lambda l: int(l.id.split("P")[-1]))
+    for lote in acero[1:]:
+        holgura = puente.sensibilidad.lote(lote.id)["holgura_dias"]
+        if critico is None and holgura == 0:
+            critico = lote.id
+        elif holgado is None and holgura is not None and holgura >= 3:
+            holgado = lote.id
+        if critico and holgado:
+            return critico, holgado
+    pytest.fail(f"La línea base no tiene un lote crítico y otro holgado: {critico}, {holgado}")
+
+
 def test_orden_por_impacto_y_no_por_severidad():
-    """Caso de 12 pisos: un día de AC-P3 mueve la obra; tres días de AC-P12 no."""
+    """Caso de 12 pisos: un día del lote crítico mueve la obra; tres días del holgado no."""
     puente = _puente(pisos=12)
     svc = puente.abastecimiento
-    svc.registrar(AtrasoDespacho(lote_id="AC-P3", fecha=svc.hoy, dias=2))   # 1 día de atraso: baja
-    svc.registrar(AtrasoDespacho(lote_id="AC-P12", fecha=svc.hoy, dias=4))  # 3 días de atraso: media
+    critico, holgado = _lotes_por_holgura(puente)
+    svc.registrar(AtrasoDespacho(lote_id=critico, fecha=svc.hoy, dias=2))   # 1 día de atraso: baja
+    svc.registrar(AtrasoDespacho(lote_id=holgado, fecha=svc.hoy, dias=4))   # 3 días de atraso: media
     tareas = [t for t in informe(svc)["tareas"] if t["prioridad"] != "preventiva"]
     filas = {t["lote"]: t for t in tareas}
-    assert (filas["AC-P3"]["prioridad"], filas["AC-P3"]["atraso"]) == ("baja", 1)
-    assert (filas["AC-P12"]["prioridad"], filas["AC-P12"]["atraso"]) == ("media", 3)
-    assert filas["AC-P3"]["impacto_termino_h"] > 0 == filas["AC-P12"]["impacto_termino_h"]
-    assert filas["AC-P12"]["sensibilidad"]["holgura_dias"] >= 3
-    assert [t["lote"] for t in tareas] == ["AC-P3", "AC-P12"]
-    assert "a más tardar" in filas["AC-P3"]["borrador"]
+    assert (filas[critico]["prioridad"], filas[critico]["atraso"]) == ("baja", 1)
+    assert (filas[holgado]["prioridad"], filas[holgado]["atraso"]) == ("media", 3)
+    assert filas[critico]["impacto_termino_h"] > 0 == filas[holgado]["impacto_termino_h"]
+    assert filas[holgado]["sensibilidad"]["holgura_dias"] >= 3
+    assert [t["lote"] for t in tareas] == [critico, holgado]
+    assert "a más tardar" in filas[critico]["borrador"]
     # La ficha y el contexto siguen el mismo orden.
     ctx = puente.motor.ws.logi().supply_context()
-    assert [l["lote"] for l in ctx["lotes"]] == ["AC-P3", "AC-P12"]
+    assert [l["lote"] for l in ctx["lotes"]] == [critico, holgado]
     assert ctx["lotes"][1]["sensibilidad"]["fecha_limite_sin_impacto"] > ctx["lotes"][1]["disponible_certificado"]
 
 

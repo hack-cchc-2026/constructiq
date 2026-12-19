@@ -182,10 +182,15 @@ def test_aprobacion_directa_respeta_el_veto_de_abastecimiento():
                              magnitude={"resource_id": "grua", "start_h": 24, "end_h": 120},
                              evidence=["prueba"], confidence=0.9, base_version=1)
     propuesta = sesion.motor.submit_events([evento], cut_h=0, time_budget_s=10)
+    # El evento va directo al motor, sin las restricciones de abastecimiento: una hipótesis puede
+    # adelantar una losa antes de su lote HL y quedar vetada desde ya. Esos vetos previos se aceptan.
+    previos = {(a, f["lote"], f["partida"]) for a, filas in sesion._vetos(propuesta).items() for f in filas}
     # Después de calcular, el hormigón del piso 2 se atrasa 20 días: las alternativas lo usan antes.
     sesion.svc.registrar(AtrasoDespacho(lote_id="HO-P2", fecha=sesion.svc.hoy, dias=20))
     vetos = sesion._vetos(propuesta)
-    assert vetos and all(f["lote"] == "HO-P2" for filas in vetos.values() for f in filas)
+    assert vetos and all(f["lote"] == "HO-P2" or (a, f["lote"], f["partida"]) in previos
+                         for a, filas in vetos.items() for f in filas)
+    assert all(any(f["lote"] == "HO-P2" for f in filas) for filas in vetos.values())
     assert not opciones(propuesta, vetos)
     alternativa = next(a for a in propuesta.alternatives if a.approvable)
     with pytest.raises(Conflicto, match="Veto de abastecimiento"):
