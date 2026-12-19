@@ -25,4 +25,5 @@ include = ["constructiq*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: pruebas de escala (12-22 pisos)"]
+markers = ["slow: pruebas de escala (12-22 pisos); correr con: pytest -m slow"]
+addopts = "-m 'not slow'"

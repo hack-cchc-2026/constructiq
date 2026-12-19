@@ -51,6 +51,8 @@ class SolveConfig:
     log: bool = False
     extra_constraints: object = None  # callable(_Model): restricciones adicionales (LNS)
     stop_after_first_solution: bool = False
+    probing_level: int | None = None  # None: automatico segun tamano
+    large_model_acts: int = 200
 
 
 @dataclass
@@ -385,6 +387,37 @@ def _status(code) -> SolverStatus:
             }.get(code, SolverStatus.UNKNOWN)
 
 
+def _all_vars(m: cp_model.CpModel):
+    return [m.get_int_var_from_proto_index(i) for i in range(len(m.proto.variables))]
+
+
+def _hint_full_solution(m: cp_model.CpModel, solver: cp_model.CpSolver) -> None:
+    """Pista completa (todas las variables, auxiliares incluidas) desde la solucion actual."""
+    m.clear_hints()
+    for v in _all_vars(m):
+        m.add_hint(v, solver.value(v))
+
+
+def _complete_hint(m: cp_model.CpModel, workers: int, time_s: float = 10.0) -> bool:
+    """Completa una pista parcial: resuelve una copia con las variables sugeridas fijas
+    (solo propagacion) y usa la asignacion completa como pista. Devuelve True si lo logra."""
+    if not m.proto.solution_hint.vars:
+        return False
+    m2 = m.clone()
+    m2.clear_objective()
+    sv = cp_model.CpSolver()
+    sv.parameters.fix_variables_to_their_hinted_value = True
+    sv.parameters.num_workers = max(1, min(workers, 8))
+    sv.parameters.max_time_in_seconds = time_s
+    if sv.solve(m2) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return False
+    m.clear_hints()
+    vars2 = _all_vars(m2)
+    for v, v2 in zip(_all_vars(m), vars2):
+        m.add_hint(v, sv.value(v2))
+    return True
+
+
 def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
     """Optimizacion lexicografica secuencial. Cada fase fija el valor alcanzado en la anterior."""
     cfg = cfg or SolveConfig()
@@ -403,10 +436,16 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
     solver.parameters.num_workers = cfg.workers
     solver.parameters.random_seed = cfg.seed
     solver.parameters.log_search_progress = cfg.log
+    if cfg.probing_level is not None:
+        solver.parameters.cp_model_probing_level = cfg.probing_level
+    elif len(cp.acts) >= cfg.large_model_acts:
+        # en modelos grandes el probing del presolve consume casi todo el tiempo
+        solver.parameters.cp_model_probing_level = 0
     last_values = None
     overall_status = SolverStatus.UNKNOWN
     lb = makespan_lower_bound(cp)
     proven_cmax_lb = lb
+    hint_completed = _complete_hint(m, cfg.workers) if cfg.hint is not None else False
     for ph, obj in enumerate(objs):
         var = {"makespan": model.makespan, "cost": model.cost, "disruption": model.disruption}[obj]
         m.minimize(var)
@@ -414,6 +453,8 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
         code = solver.solve(m)
         st = _status(code)
         info = {"objective": obj, "status": st.value, "time_s": round(solver.wall_time, 3)}
+        if ph == 0 and cfg.hint is not None:
+            info["hint_completed"] = hint_completed
         if st in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE):
             val = int(solver.value(var))
             info.update(value=val, bound=int(solver.best_objective_bound))
@@ -426,8 +467,7 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
                 overall_status = SolverStatus.FEASIBLE
             # fijar fase y sembrar la siguiente con la solucion actual
             m.add(var <= val)
-            m.clear_hints()
-            _hint_from_values(model, last_values)
+            _hint_full_solution(m, solver)
         else:
             phases.append(info)
             if ph == 0:
