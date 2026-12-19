@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.abastecimiento.integracion import Integracion, mensaje_veto
 from constructiq.domain.exceptions import StaleProposalError
+from constructiq.domain.integrity import schedule_hash
 from constructiq.domain.models import ApprovalStatus, Proposal
 
 from .config import ConfigTerreno
@@ -58,6 +59,9 @@ class Opcion(_Base):
     costo_clp: int = Field(description="Costo incremental")
     cambios: Optional[int] = None
     recomendada: bool = False
+    perturbacion_h: Optional[int] = Field(None, description="Perturbación respecto del programa vigente")
+    huella: Optional[str] = Field(None, description="Inicio de la huella SHA-256 del programa")
+    optimo_demostrado: bool = Field(False, description="Plazo igual a una cota inferior válida (brecha 0)")
 
 
 class Veto(_Base):
@@ -91,6 +95,8 @@ class RespuestaChat(_Base):
     interpretado: Optional[str] = Field(
         None, description="Si el mensaje respondía una pregunta: el texto combinado que se analizó")
     repetido: bool = False
+    nota_calculo: Optional[str] = Field(
+        None, description="Qué tan buena es la reprogramación: sin mejora en el tiempo dado, o sin óptimo demostrado")
 
 
 class SolicitudAprobacion(_Base):
@@ -123,25 +129,65 @@ def _clp(monto: int) -> str:
 
 
 def opciones(propuesta: Proposal, vetos: Optional[dict[str, list[dict]]] = None) -> list[Opcion]:
-    """Hasta 3 alternativas aprobables, distintas y sin veto de abastecimiento: la recomendada primero."""
+    """Hasta 3 alternativas aprobables, distintas y sin veto de abastecimiento: la recomendada primero.
+
+    Distintas = programa distinto (huella SHA-256). Dos programas con el mismo plazo, costo y número
+    de cambios pero otra secuencia se ofrecen los dos (se distinguen por perturbación y huella); el
+    mismo programa repetido con otro nombre se ofrece una sola vez.
+    """
     vetos = vetos or {}
 
     def orden(a):
         return (a.id != propuesta.recommended_id, a.dominated, a.makespan_h, a.cost_clp, a.n_changes or 0)
 
     vistas, salida = set(), []
-    for a in sorted((a for a in propuesta.alternatives if a.approvable and a.id not in vetos), key=orden):
-        firma = (a.makespan_h, a.cost_clp, a.n_changes)
-        if firma in vistas:
+    for a in sorted((a for a in propuesta.alternatives if a.approvable and a.id not in vetos
+                     and a.same_schedule_as is None), key=orden):
+        huella = schedule_hash(a.schedule)
+        if huella in vistas:
             continue
-        vistas.add(firma)
+        vistas.add(huella)
+        gap = a.schedule.gap
         salida.append(Opcion(opcion=len(salida) + 1, alternativa_id=a.id, nombre=a.label,
                              dias_atraso=_dias(max(0, a.makespan_h - propuesta.baseline_makespan_h)),
                              costo_clp=a.cost_clp, cambios=a.n_changes,
-                             recomendada=a.id == propuesta.recommended_id))
+                             recomendada=a.id == propuesta.recommended_id, perturbacion_h=a.disruption,
+                             huella=huella[:12], optimo_demostrado=gap is not None and gap <= 0))
         if len(salida) == MAX_OPCIONES:
             break
     return salida
+
+
+def nota_calculo(propuesta: Proposal) -> Optional[str]:
+    """Lo que el chat debe decir sobre la calidad de la reprogramación (A1), desde la traza del motor.
+
+    Distingue: plazo óptimo demostrado (cota = plazo), mejor programa encontrado en el tiempo dado y
+    ninguna mejora sobre mantener el orden vigente. Falta de convergencia no es imposibilidad.
+    """
+    d = next((t.get("detail") or {} for t in propuesta.trace
+              if t.get("type") == "decision" and t.get("action") == "reprogramacion_resultado"), None)
+    if d is None:
+        return None
+    limite = d.get("limite_s")
+    tiempo = "sin tiempo para CP-SAT" if d.get("cp_sat_omitido") or not limite else f"en {limite:.0f} s de cálculo"
+    rr = d.get("recuperacion_rapida") or {}
+    if str(d.get("origen") or "").endswith("recuperacion_rapida"):
+        usado = rr.get("usado_s")
+        en = f" en {usado:.1f} s" if usado else ""
+        return (f"La reprogramación es la primera solución factible y verificada de la búsqueda rápida{en}: "
+                "no atrasa el término respecto del programa vigente y no agrega costo. No está demostrado que "
+                "sea la de menor perturbación ni el plazo mínimo.")
+    if d.get("optimo_demostrado"):
+        return ("Con los recursos y restricciones del modelo no hay un programa que termine antes: "
+                "el plazo de la reprogramación es óptimo demostrado.")
+    if (d.get("mejora_vs_pasivo_h") or 0) <= 0:
+        if propuesta.passive_makespan_h <= propuesta.baseline_makespan_h:
+            return (f"Mantener el orden vigente ya cumple el término; la reprogramación no encontró un programa "
+                    f"que termine antes ({tiempo}).")
+        return (f"La reprogramación no encontró un programa que termine antes que mantener el orden vigente "
+                f"({tiempo}). No está demostrado que el atraso sea inevitable: con más tiempo de cálculo "
+                "podría aparecer una mejora.")
+    return f"La reprogramación es el mejor programa encontrado {tiempo}; no está demostrado que sea el plazo mínimo."
 
 
 class SesionTerreno:
@@ -284,15 +330,23 @@ class SesionTerreno:
             return RespuestaChat(estado="sin_propuesta", resumen=resumen, propuesta_id=propuesta.id,
                                  descartadas=descartadas, texto="\n".join([resumen, *no_ofrecidas]), **base)
         lineas = [resumen]
+        iguales = {}
+        for o in alternativas:
+            iguales.setdefault((o.dias_atraso, o.costo_clp, o.cambios), []).append(o)
         for o in alternativas:
             cambios = f", {o.cambios} cambios" if o.cambios is not None else ""
+            if len(iguales[(o.dias_atraso, o.costo_clp, o.cambios)]) > 1 and o.perturbacion_h is not None:
+                cambios += f", perturbación {o.perturbacion_h} h (otra secuencia)"
             marca = " (recomendada)" if o.recomendada else ""
             lineas.append(f"{o.opcion}) {o.nombre}: {_texto_dias(o.dias_atraso)} de atraso, "
                           f"{_clp(o.costo_clp)}{cambios}{marca}")
         lineas += no_ofrecidas
+        nota = nota_calculo(propuesta)
+        if nota:
+            lineas.append(nota)
         lineas.append("Toca una opción para aprobarla.")
         return RespuestaChat(estado="propuesta", resumen=resumen, propuesta_id=propuesta.id,
-                             alternativas=alternativas, descartadas=descartadas,
+                             alternativas=alternativas, descartadas=descartadas, nota_calculo=nota,
                              texto="\n".join(lineas), **base)
 
     # ------------------------------------------------------------------ aprobación

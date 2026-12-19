@@ -15,6 +15,7 @@ Objetivos lexicograficos (configurables): plazo, costo, perturbacion (D = sum w|
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -46,6 +47,9 @@ class SolveConfig:
     reference: Schedule | None = None  # programa vigente (para D)
     hint: HeuristicResult | None = None
     use_hint_as_upper_bound: bool = True
+    # Pista parcial (p.ej. la linea base aprobada en las actividades no afectadas). Puede ser
+    # infactible en el escenario: solo orienta la busqueda, nunca acota el plazo ni el horizonte.
+    partial_hint: HeuristicResult | None = None
     allow_extra_units: bool = True
     phase_time_split: tuple[float, ...] | None = None
     log: bool = False
@@ -56,6 +60,14 @@ class SolveConfig:
     # reproducibilidad: limite en tiempo determinista de CP-SAT (independiente de la carga de la
     # maquina) y busqueda intercalada; None = limite por reloj (mas rapido, no reproducible)
     deterministic_time: float | None = None
+    # Plazo absoluto (time.perf_counter()) compartido con quien llama. El solve termina, pista
+    # incluida, antes de min(t0 + time_limit_s, deadline); ninguna fase se alarga por el minimo.
+    deadline: float | None = None
+    # Tope para completar la pista parcial (_complete_hint). None: 10 % del presupuesto, max 1 s.
+    # 0 desactiva el completado (la pista parcial se entrega tal cual a CP-SAT).
+    hint_time_s: float | None = None
+    # Perfil: tiempos por etapa y presolve (leido del log de CP-SAT; agrega costo de registro)
+    profile: bool = False
 
 
 @dataclass
@@ -69,6 +81,12 @@ class SolveResult:
     gap: float | None
     phases: list[dict] = field(default_factory=list)
     elapsed_s: float = 0.0
+    timings: dict = field(default_factory=dict)  # construccion, pista, presolve y fases, en s
+
+
+# Por debajo de esto una fase no alcanza a hacer nada util: se omite en vez de exceder el plazo.
+MIN_PHASE_S = 0.05
+_SEARCH_START = re.compile(r"Starting search at ([0-9.]+)s")
 
 
 class _Model:
@@ -354,10 +372,12 @@ class _Model:
                 m.add(self.disruption <= cfg.max_disruption)
         if cfg.hint is not None and cfg.hint.feasible:
             self._add_hint(cfg.hint)
+        elif cfg.partial_hint is not None:
+            self._add_hint(cfg.partial_hint, upper_bound=False)
         if cfg.extra_constraints is not None:
             cfg.extra_constraints(self)
 
-    def _add_hint(self, h: HeuristicResult):
+    def _add_hint(self, h: HeuristicResult, upper_bound: bool = True):
         m = self.m
         for i, p in h.placements.items():
             a = self.cp.acts[i]
@@ -379,7 +399,7 @@ class _Model:
             m.add_hint(y, h.extra_units.get(r, 0))
         limit = self.cfg.budget_limit if self.cfg.budget_limit is not None else self.cp.budget_limit
         budget_ok = limit is None or h.cost + self.cp.committed <= limit
-        if self.cfg.use_hint_as_upper_bound and budget_ok:
+        if upper_bound and h.feasible and self.cfg.use_hint_as_upper_bound and budget_ok:
             # la solucion heuristica pertenece al mismo dominio: cota superior valida del plazo
             m.add(self.makespan <= h.makespan)
 
@@ -404,7 +424,7 @@ def _hint_full_solution(m: cp_model.CpModel, solver: cp_model.CpSolver) -> None:
 def _complete_hint(m: cp_model.CpModel, workers: int, time_s: float = 10.0) -> bool:
     """Completa una pista parcial: resuelve una copia con las variables sugeridas fijas
     (solo propagacion) y usa la asignacion completa como pista. Devuelve True si lo logra."""
-    if not m.proto.solution_hint.vars:
+    if not m.proto.solution_hint.vars or time_s <= 0:
         return False
     m2 = m.clone()
     m2.clear_objective()
@@ -421,11 +441,33 @@ def _complete_hint(m: cp_model.CpModel, workers: int, time_s: float = 10.0) -> b
     return True
 
 
+def _phase_budgets(total: float, split: tuple[float, ...]) -> list[float]:
+    """Parte un presupuesto segun ``split`` (normalizado). Usado tambien para el tiempo determinista."""
+    tot = sum(split) or 1.0
+    return [total * w / tot for w in split]
+
+
 def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
-    """Optimizacion lexicografica secuencial. Cada fase fija el valor alcanzado en la anterior."""
+    """Optimizacion lexicografica secuencial. Cada fase fija el valor alcanzado en la anterior.
+
+    Presupuesto: un solo plazo monotonico ``fin = min(t0 + time_limit_s, deadline)``. La pista y
+    cada fase usan solo lo que queda; una fase recibe su parte del tiempo restante segun
+    ``phase_time_split`` (lo que una fase no usa pasa a las siguientes) y nunca mas que lo que
+    queda: el minimo de 0,5 s ya no excede el plazo. Sin tiempo, la fase se omite y se conserva la
+    ultima solucion.
+    """
     cfg = cfg or SolveConfig()
     t0 = time.perf_counter()
+    fin = t0 + cfg.time_limit_s
+    if cfg.deadline is not None:
+        fin = min(fin, cfg.deadline)
+
+    def left() -> float:
+        return fin - time.perf_counter()
+
+    timings: dict = {}
     model = _Model(cp, cfg)
+    timings["build_s"] = round(time.perf_counter() - t0, 4)
     m = model.m
     no_cost = all(md.cost == 0 for a in cp.acts for md in a.modes) and \
         all(r.extra_cost == 0 or r.extra_max == 0 or not cfg.allow_extra_units for r in cp.res)
@@ -434,11 +476,19 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
     if not objs:
         objs = ["makespan"]
     split = cfg.phase_time_split or tuple([1.0 / len(objs)] * len(objs))
+    split = tuple(split[:len(objs)]) + tuple([split[-1]] * max(0, len(objs) - len(split)))
+    det_budget = _phase_budgets(cfg.deterministic_time, split) if cfg.deterministic_time is not None else None
     phases = []
     solver = cp_model.CpSolver()
     solver.parameters.num_workers = cfg.workers
     solver.parameters.random_seed = cfg.seed
-    solver.parameters.log_search_progress = cfg.log
+    solver.parameters.log_search_progress = cfg.log or cfg.profile
+    if cfg.stop_after_first_solution:
+        solver.parameters.stop_after_first_solution = True
+    log_lines: list[str] = []
+    if cfg.profile:
+        solver.parameters.log_to_stdout = cfg.log
+        solver.log_callback = log_lines.append
     if cfg.deterministic_time is not None:
         solver.parameters.interleave_search = True
     if cfg.probing_level is not None:
@@ -450,23 +500,44 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
     overall_status = SolverStatus.UNKNOWN
     lb = makespan_lower_bound(cp)
     proven_cmax_lb = lb
-    hint_completed = _complete_hint(m, cfg.workers) if cfg.hint is not None else False
+    hint_completed = False
+    if m.proto.solution_hint.vars:
+        th = time.perf_counter()
+        cap = cfg.hint_time_s if cfg.hint_time_s is not None else min(1.0, 0.1 * cfg.time_limit_s)
+        hint_completed = _complete_hint(m, cfg.workers, min(cap, max(0.0, left() * 0.5)))
+        timings["hint_s"] = round(time.perf_counter() - th, 4)
     for ph, obj in enumerate(objs):
         var = {"makespan": model.makespan, "cost": model.cost, "disruption": model.disruption}[obj]
+        rest = left()
+        share = split[ph] / (sum(split[ph:]) or 1.0)
+        budget = min(rest, max(min(0.5, rest), rest * share))
+        if budget < MIN_PHASE_S:
+            phases.append({"objective": obj, "status": "SKIPPED", "reason": "sin_tiempo", "time_s": 0.0})
+            break
         m.minimize(var)
-        solver.parameters.max_time_in_seconds = max(0.5, cfg.time_limit_s * split[ph])
-        if cfg.deterministic_time is not None:
-            solver.parameters.max_deterministic_time = max(0.5, cfg.deterministic_time * split[ph])
+        solver.parameters.max_time_in_seconds = budget
+        if det_budget is not None:
+            solver.parameters.max_deterministic_time = max(0.5, det_budget[ph])
+        n_log = len(log_lines)
         code = solver.solve(m)
         st = _status(code)
-        info = {"objective": obj, "status": st.value, "time_s": round(solver.wall_time, 3)}
-        if ph == 0 and cfg.hint is not None:
+        info = {"objective": obj, "status": st.value, "time_s": round(solver.wall_time, 3),
+                "budget_s": round(budget, 3), "deterministic_time": round(solver.deterministic_time, 3),
+                "branches": solver.num_branches, "conflicts": solver.num_conflicts}
+        if cfg.profile:
+            for line in log_lines[n_log:]:
+                hit = _SEARCH_START.search(line)
+                if hit:
+                    info["presolve_s"] = float(hit.group(1))
+                    break
+        if ph == 0 and "hint_s" in timings:
             info["hint_completed"] = hint_completed
         if st in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE):
             val = int(solver.value(var))
-            info.update(value=val, bound=int(solver.best_objective_bound))
+            bound = int(solver.best_objective_bound)
+            info.update(value=val, bound=bound, gap=round((val - bound) / val, 4) if val else 0.0)
             if obj == "makespan":
-                proven_cmax_lb = max(lb, int(solver.best_objective_bound))
+                proven_cmax_lb = max(lb, bound)
             last_values = _extract(model, solver)
             if ph == 0:
                 overall_status = st
@@ -475,6 +546,9 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
             # fijar fase y sembrar la siguiente con la solucion actual
             m.add(var <= val)
             _hint_full_solution(m, solver)
+            if cfg.stop_after_first_solution:
+                phases.append(info)
+                break
         else:
             phases.append(info)
             if ph == 0:
@@ -482,11 +556,14 @@ def solve(cp: CompiledProblem, cfg: SolveConfig | None = None) -> SolveResult:
             break
         phases.append(info)
     elapsed = time.perf_counter() - t0
+    timings["phases_s"] = [p["time_s"] for p in phases]
+    timings["total_s"] = round(elapsed, 4)
     if last_values is None:
-        return SolveResult(overall_status, None, None, None, None, proven_cmax_lb, None, phases, elapsed)
+        return SolveResult(overall_status, None, None, None, None, proven_cmax_lb, None, phases, elapsed,
+                           timings)
     sched = _to_schedule(cp, model, last_values, overall_status, proven_cmax_lb, elapsed, cfg)
     return SolveResult(overall_status, sched, sched.makespan_h, sched.cost_clp, sched.disruption,
-                       proven_cmax_lb, sched.gap, phases, elapsed)
+                       proven_cmax_lb, sched.gap, phases, elapsed, timings)
 
 
 def _extract(model: _Model, solver) -> dict:
