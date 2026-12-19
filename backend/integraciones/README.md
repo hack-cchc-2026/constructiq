@@ -16,7 +16,7 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
 | `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
-| `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: indicadores con semáforo, antes y después por piso, caso real |
+| `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: estado del programa, visor de la torre, riesgos, desviaciones, acciones, presupuesto y caso real |
 
 ## Demo
 
@@ -131,18 +131,24 @@ No lleva recursos ni asignaciones. Se escribe con `xml.etree` de la biblioteca e
 
 ## Vista de gerencia
 
-`GET /terreno/gerencia` es un panel para pantalla de computador, con los datos clave para no tener que interpretarlos. Se actualiza solo cada 4 s: cuando el jefe de obra aprueba desde el chat, el panel cambia y marca los indicadores un momento. Los datos están en `GET /terreno/gerencia/resumen` (solo lectura, sin identidad, como los paneles de abastecimiento en modo demo).
+`GET /terreno/gerencia` es un panel para pantalla de computador, con los datos clave para no tener que interpretarlos. Se actualiza solo cada 4 s. Cuando el jefe de obra aprueba desde el chat, el panel cambia sin recargar, y el estado y el visor se marcan un momento. Los datos están en `GET /terreno/gerencia/resumen` (solo lectura, sin identidad, como los paneles de abastecimiento en modo demo). Los bloques, de arriba hacia abajo:
 
-| Indicador | De dónde sale | Semáforo |
+| Bloque | De dónde sale | Semáforo |
 |---|---|---|
-| Desvío del término | Término vigente contra el plan base (versión 1, la `original_schedule` de la primera aprobación). Si hay una propuesta abierta, también muestra cuánto se atrasa si no se decide | Verde sin atraso, ámbar hasta 7 días, rojo sobre 7 |
-| Costo estimado del atraso | Días de desvío por el costo diario de la obra, más las primas aprobadas | Gris si hay atraso y no se conoce el costo diario |
-| Lotes en riesgo | Lotes en riesgo y las próximas entregas, con la holgura de `Integracion.sensibilidad`: «puede atrasarse hasta X días sin mover el término» | Rojo si un lote mueve el término, ámbar si está en riesgo pero la holgura lo absorbe |
-| Decisiones | Aprobadas (`motor.history`) y por decidir (propuestas abiertas) | Ámbar si hay algo por decidir |
+| 1. Estado del programa | Término vigente contra el plan base (versión 1, la `original_schedule` de la primera aprobación): «Atrasado 7 días», «Al día» o «Adelantado». Si hay una propuesta abierta, dice cuánto se atrasa el término si no se decide | Verde sin atraso, ámbar hasta 7 días, rojo sobre 7 |
+| 2. Visor de la obra | Torre isométrica en alambre (SVG), un piso por losa: terminado, en curso, pendiente o atrasado frente al plan base. En naranja, el piso del lote que motivó una propuesta o que tiene un lote en riesgo. Al lado, la barra de avance | — |
+| 3. Principales riesgos de desviación | Lotes en riesgo y las próximas entregas, hasta 5, ordenados por impacto. La holgura sale de `Integracion.sensibilidad`: «HO-P7 puede atrasarse hasta el 12 de agosto sin mover el término» | Rojo si el lote ya mueve el término, ámbar si está en riesgo o tiene 2 días de holgura o menos |
+| 4. Principales desviaciones | Pisos que terminan después que en el plan base, con días y causa. El piso del lote lleva el aviso del chat. Los de arriba dicen «Arrastre de HO-P6 (piso 6)». Los de abajo, si la reprogramación los movió, dicen «Reprogramación por…» | Rojo sobre 7 días |
+| 5. Propuestas de acción de mejora | Propuestas abiertas del motor, «pendiente de decisión», con las mismas opciones que el chat. Gestiones de abastecimiento para los lotes en riesgo (`logistica.informe`), con su responsable. Las últimas decisiones aprobadas. Cada una con impacto en días, costo y quién aprueba | — |
+| 6. Presupuesto | Base contra costo estimado vigente, desviación en $ y %, y la suma de los cambios aprobados | Gris si falta un dato para valorizar, rojo sobre 5 % |
 
-**Costo diario.** El caso base no lo trae, y el agente no inventa datos. Sin `CONSTRUCTIQ_COSTO_DIARIO_CLP` (en pesos, por ejemplo `2.500.000`) o `budget.daily_avoidable_cost_clp` en el proyecto, el panel muestra «Sin dato» y dice cuántos días faltan por valorizar.
+**Avance.** La demo no registra avance real: todas las actividades están `PLANNED`. El visor calcula el avance programado al día de la obra (reloj de abastecimiento), ponderado por duración, y lo rotula «Avance programado a la fecha». Si alguna actividad trae avance real, usa ese y lo rotula «Avance real».
 
-**Antes y después.** Es un Gantt por piso con el plan anterior a la última aprobación y el vigente. Los pisos cuyas fechas cambiaron quedan en cian.
+**Lo que falta queda «Sin dato».** El caso base no trae presupuesto en pesos ni costo diario, y el agente no inventa datos. El equipo puede declarar dos supuestos:
+- `CONSTRUCTIQ_COSTO_DIARIO_CLP`, o `budget.daily_avoidable_cost_clp` en el proyecto, valoriza los días de atraso.
+- `CONSTRUCTIQ_VALOR_UF_CLP` convierte a pesos el presupuesto de materiales del alcance logístico (Anexo AB, en UF de 2012), que se usa como base si el proyecto no trae `budget.limit_clp`.
+
+Ambos son montos en pesos, por ejemplo `2.500.000`. Sin ellos, el panel muestra «Sin dato» y explica qué falta.
 
 **Caso real.** Los datos del Edificio Brisas de Costa Laguna salen de `data/caso_base.json`: 18 meses planificados y 23 reales, 2 pisos/mes proyectados y 1,33 reales. El ritmo del motor sale de `docs/motor/calibracion_pisos.json`. Con 2 cuadrillas de enfierradura y 2 de moldaje (2-2-1-1, 6 pisos medidos), el motor da 1,33 pisos/mes. La calibración advierte que es una coincidencia que falta validar con los mentores, y el panel lo dice. El caso base de la demo usa 1-1-1-1, que da 0,94 pisos/mes.
 

@@ -1,28 +1,35 @@
-"""Vista de gerencia: los datos clave de la obra en una pantalla, sin tener que interpretarlos.
+"""Vista de gerencia: el estado de la obra en una pantalla, sin tener que interpretarlo.
 
     GET /terreno/gerencia           panel para computador (gerencia.html), se actualiza solo
     GET /terreno/gerencia/resumen   lo que muestra el panel, en JSON
 
-Todo sale de la sesión y de abastecimiento, sin modificarlos:
-- Desvío: término del programa vigente contra el del plan base (el programa de la versión 1,
-  que es la ``original_schedule`` de la primera propuesta aprobada).
-- Costo del atraso: días de desvío por el costo diario de la obra, más las primas de las
-  decisiones aprobadas. El caso base no trae costo diario: sin ``CONSTRUCTIQ_COSTO_DIARIO_CLP``
-  (o ``budget.daily_avoidable_cost_clp`` en el proyecto) no se valoriza el atraso y se dice.
-- Lotes: los en riesgo y las próximas entregas, con la holgura de abastecimiento
-  (``Integracion.sensibilidad``): hasta cuándo puede llegar el material sin mover el término.
-- Decisiones: aprobadas (``motor.history``) y pendientes (propuestas en estado PROPOSED).
-- Antes y después: programa por piso del plan anterior y del vigente (``plan_aprobado``).
-- Caso real: plazo y rendimiento de la obra de referencia (``data/caso_base.json``) y el ritmo
-  que da el motor con la calibración de cuadrillas (``docs/motor/calibracion_pisos.json``).
+Bloques, de arriba hacia abajo:
+1. Estado del programa: adelantado, al día o atrasado frente al plan base (la versión 1, que es
+   la ``original_schedule`` de la primera propuesta aprobada).
+2. Visor de la obra: cada piso terminado, en curso, pendiente o atrasado. La demo no registra
+   avance real: se usa el avance programado a la fecha (reloj de abastecimiento) y se rotula así.
+3. Principales riesgos de desviación: los lotes con más impacto y su holgura
+   (``Integracion.sensibilidad``): hasta cuándo pueden llegar sin mover el término.
+4. Principales desviaciones: pisos que terminan después que en el plan base, con la causa (el
+   imprevisto de cada aprobación que los movió).
+5. Propuestas de acción: alternativas del motor por decidir, gestiones de abastecimiento para los
+   lotes en riesgo (``logistica.informe``) y decisiones aprobadas, con impacto, costo y quién aprueba.
+6. Presupuesto: base contra costo estimado vigente. Base de la obra: ``budget.limit_clp`` del
+   proyecto; materiales del alcance logístico: ``presupuesto`` de abastecimiento (UF del Anexo AB).
+   Lo que falta queda "Sin dato": costo diario (``CONSTRUCTIQ_COSTO_DIARIO_CLP``) y valor de la UF
+   (``CONSTRUCTIQ_VALOR_UF_CLP``) son supuestos que el equipo puede declarar.
+Y al final, el caso real de referencia con la salvedad de la calibración.
 
+Todo se lee de la sesión y de abastecimiento sin modificarlos (salvo ``Integracion.conciliar``,
+que alinea abastecimiento con el programa vigente igual que los endpoints de abastecimiento).
 Lectura sin identidad, como los paneles de abastecimiento en modo demo.
 """
 from __future__ import annotations
 
 import json
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Literal, Optional
@@ -31,7 +38,9 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from constructiq.domain.models import ApprovalStatus
+from backend.abastecimiento.logistica import informe
+from backend.abastecimiento.presupuesto import presupuesto
+from constructiq.domain.models import ActivityStatus, ApprovalStatus
 
 from .msproject import plan_aprobado
 
@@ -39,94 +48,113 @@ RAIZ = Path(__file__).resolve().parents[2]
 CASO_BASE = RAIZ / "data" / "caso_base.json"
 CALIBRACION = RAIZ / "docs" / "motor" / "calibracion_pisos.json"
 ENV_COSTO_DIARIO = "CONSTRUCTIQ_COSTO_DIARIO_CLP"
-# Semáforo del desvío: verde sin atraso, ámbar hasta una semana, rojo sobre una semana.
-DESVIO_ROJO_DIAS = 7
-MAX_LOTES = 4
+ENV_VALOR_UF = "CONSTRUCTIQ_VALOR_UF_CLP"
+DESVIO_ROJO_DIAS = 7          # estado: ámbar hasta una semana de atraso, rojo sobre una semana
+HOLGURA_AMBAR_DIAS = 2        # riesgo: con 2 días o menos de holgura el lote queda en ámbar
+PRESUPUESTO_ROJO_PCT = 5      # presupuesto: rojo sobre 5 % de desviación
+MAX_RIESGOS = 5
+CANDIDATOS_PROXIMOS = 6       # próximas entregas que se evalúan (la holgura toma ~1 s por lote)
+MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+         "octubre", "noviembre", "diciembre")
 
 Semaforo = Literal["verde", "ambar", "rojo", "gris"]
-ORDEN = {"gris": 0, "verde": 1, "ambar": 2, "rojo": 3}
+EstadoPiso = Literal["terminado", "en_curso", "pendiente", "atrasado"]
 
 
 class _Base(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class Desvio(_Base):
+# ---------------------------------------------------------------------- modelos de respuesta
+class Estado(_Base):
     semaforo: Semaforo
-    dias: float = Field(description="Término vigente menos término del plan base, en días corridos")
-    termino_base: date
+    titular: str = Field(description="«Atrasado 7 días», «Adelantado 2 días» o «Al día»")
+    dias: float = Field(description="Término vigente menos término del plan base (+ es atraso)")
     termino_vigente: date
+    termino_base: date
     pendiente_dias: Optional[float] = Field(
-        None, description="Atraso del término si no se decide la propuesta pendiente (impacto pasivo)")
+        None, description="Atraso adicional del término si no se decide la propuesta abierta")
 
 
-class Costo(_Base):
-    semaforo: Semaforo
-    clp: Optional[int] = Field(description="Costo estimado: atraso valorizado más primas aprobadas")
-    primas_aprobadas_clp: int
-    costo_diario_clp: Optional[int] = None
-    detalle: str
+class PisoVisor(_Base):
+    piso: int
+    estado: EstadoPiso
+    avance_pct: float
+    inicio: datetime
+    fin: datetime
+    fin_base: datetime
+    atraso_dias: float = Field(description="Fin del piso frente al plan base (+ es atraso)")
+    en_riesgo: bool = Field(description="Tiene un lote en riesgo de abastecimiento")
+    afectado: bool = Field(description="Piso del lote que motivó una propuesta (abierta o aprobada) o "
+                                       "con un lote en riesgo: se resalta en el visor")
 
 
-class LoteGerencia(_Base):
+class Visor(_Base):
+    pisos: list[PisoVisor]
+    total_pisos: int
+    pisos_terminados: int
+    avance_pct: float
+    tipo_avance: Literal["programado", "real"]
+    rotulo: str
+
+
+class Riesgo(_Base):
     lote: str
     material: str
+    piso: Optional[int] = None
     semaforo: Semaforo
     en_riesgo: bool
     fecha_necesaria: date
     disponible: Optional[date] = None
-    holgura_dias: Optional[int] = Field(None, description="Días que puede atrasarse sin mover el término")
-    fecha_limite: Optional[date] = Field(None, description="Última fecha de llegada sin mover el término")
+    holgura_dias: Optional[int] = None
+    fecha_limite: Optional[date] = None
     impacto_dias: Optional[float] = Field(None, description="Cuánto mueve el término con la llegada estimada")
     texto: str
 
 
-class Lotes(_Base):
-    semaforo: Semaforo
-    en_riesgo: int
-    lotes: list[LoteGerencia]
-
-
-class Decision(_Base):
-    propuesta_id: str
-    version: Optional[int] = None
-    alternativa: Optional[str] = None
-    responsable: Optional[str] = None
-    resumen: str = ""
-    impacto_dias: Optional[float] = None
-
-
-class Decisiones(_Base):
-    semaforo: Semaforo
-    aprobadas: int
-    pendientes: int
-    ultimas_aprobadas: list[Decision]
-    por_decidir: list[Decision]
-
-
-class Indicadores(_Base):
-    desvio: Desvio
-    costo: Costo
-    lotes: Lotes
-    decisiones: Decisiones
-
-
-class Piso(_Base):
+class Desviacion(_Base):
     piso: int
-    inicio: datetime
-    fin: datetime
+    dias: float
+    fin_base: datetime
+    fin_vigente: datetime
+    causas: list[str]
 
 
-class Gantt(_Base):
-    inicio: datetime
-    fin: datetime
-    hoy: date
-    vigente: list[Piso]
-    anterior: Optional[list[Piso]] = Field(None, description="Plan anterior a la última aprobación")
-    pisos_cambiados: list[int] = Field(default_factory=list)
-    version: int
-    aprobado_por: Optional[str] = None
-    alternativa: Optional[str] = None
+class Opcion(_Base):
+    nombre: str
+    dias: Optional[float] = Field(None, description="Atraso del término respecto del programa vigente")
+    costo_clp: Optional[int] = None
+    recomendada: bool = False
+
+
+class Accion(_Base):
+    tipo: Literal["replanificacion", "abastecimiento"]
+    estado: Literal["pendiente_de_decision", "sugerida", "aprobada"]
+    titulo: str
+    detalle: str = ""
+    referencia: Optional[str] = Field(None, description="Propuesta o lote al que responde")
+    impacto_dias: Optional[float] = None
+    impacto_texto: str = ""
+    costo_clp: Optional[int] = None
+    costo_texto: str = ""
+    aprueba: str
+    responsable: Optional[str] = None
+    opciones: list[Opcion] = Field(default_factory=list)
+
+
+class Presupuesto(_Base):
+    semaforo: Semaforo
+    base_clp: Optional[int] = Field(None, description="Presupuesto base de la obra en pesos")
+    base_fuente: str
+    materiales_base_uf: Optional[str] = None
+    materiales_en_riesgo_uf: Optional[str] = None
+    materiales_fuente: Optional[str] = None
+    cambios_aprobados_clp: int
+    atraso_clp: Optional[int] = Field(None, description="Atraso valorizado (días × costo diario)")
+    desviacion_clp: Optional[int] = None
+    desviacion_pct: Optional[float] = None
+    vigente_clp: Optional[int] = None
+    notas: list[str] = Field(default_factory=list)
 
 
 class CasoReal(_Base):
@@ -147,8 +175,12 @@ class Resumen(_Base):
     hoy: date
     version: int
     actualizado: datetime
-    indicadores: Indicadores
-    gantt: Gantt
+    estado: Estado
+    visor: Visor
+    riesgos: list[Riesgo]
+    desviaciones: list[Desviacion]
+    acciones: list[Accion]
+    presupuesto: Presupuesto
     caso_real: Optional[CasoReal] = None
 
 
@@ -158,32 +190,64 @@ def _dias(horas: float) -> float:
     return int(d) if d == int(d) else d
 
 
-def _peor(*semaforos: Semaforo) -> Semaforo:
-    return max(semaforos, key=ORDEN.get)
+def _texto_dias(d: float) -> str:
+    d = abs(d)
+    return f"{d:g} {'día' if d == 1 else 'días'}".replace(".", ",")
+
+
+def fecha_larga(d: date) -> str:
+    return f"{d.day} de {MESES[d.month - 1]}"
+
+
+def _entero_env(nombre: str) -> Optional[int]:
+    valor = os.getenv(nombre, "").strip().replace(".", "").replace("_", "")
+    if not valor:
+        return None
+    if not valor.isdigit() or int(valor) <= 0:
+        raise ValueError(f"{nombre} debe ser un monto entero en pesos mayor que cero: {valor!r}")
+    return int(valor)
 
 
 def costo_diario_desde_entorno() -> Optional[int]:
     """``CONSTRUCTIQ_COSTO_DIARIO_CLP``: costo diario evitable de la obra, en pesos (supuesto del equipo)."""
-    valor = os.getenv(ENV_COSTO_DIARIO, "").strip().replace(".", "").replace("_", "")
-    if not valor:
-        return None
-    if not valor.isdigit() or int(valor) <= 0:
-        raise ValueError(f"{ENV_COSTO_DIARIO} debe ser un monto entero en pesos mayor que cero: {valor!r}")
-    return int(valor)
+    return _entero_env(ENV_COSTO_DIARIO)
 
 
-def _pisos(proyecto, programa) -> list[Piso]:
-    pisos: dict[int, list[int]] = {}
-    tramos = programa.by_id()
+def valor_uf_desde_entorno() -> Optional[int]:
+    """``CONSTRUCTIQ_VALOR_UF_CLP``: pesos por UF para convertir el presupuesto de materiales."""
+    return _entero_env(ENV_VALOR_UF)
+
+
+def _rangos(proyecto, programa) -> dict[int, tuple[int, int]]:
+    """Piso -> (inicio_h, fin_h) del programa."""
+    tramos, salida = programa.by_id(), {}
     for a in proyecto.activities:
         s = tramos.get(a.id)
         if a.floor is None or s is None:
             continue
-        rango = pisos.setdefault(a.floor, [s.start_h, s.end_h])
-        rango[0], rango[1] = min(rango[0], s.start_h), max(rango[1], s.end_h)
-    t0 = proyecto.start
-    return [Piso(piso=p, inicio=t0 + timedelta(hours=a), fin=t0 + timedelta(hours=b))
-            for p, (a, b) in sorted(pisos.items())]
+        a0, b0 = salida.get(a.floor, (s.start_h, s.end_h))
+        salida[a.floor] = (min(a0, s.start_h), max(b0, s.end_h))
+    return dict(sorted(salida.items()))
+
+
+def _hora_de(proyecto, dia: date) -> int:
+    """Horas desde el inicio del proyecto hasta las 00:00 de ``dia`` (0 si es antes del inicio)."""
+    inicio = datetime.combine(dia, time.min, tzinfo=proyecto.start.tzinfo)
+    return max(0, int((inicio - proyecto.start).total_seconds() // 3600))
+
+
+def _piso_lote(lote: Optional[str]) -> Optional[int]:
+    """Piso de un lote por su código (``HO-P6`` -> 6)."""
+    cola = (lote or "").rsplit("P", 1)[-1]
+    return int(cola) if cola.isdigit() else None
+
+
+def _causa(propuesta, respuesta) -> str:
+    if respuesta is not None:
+        return respuesta.resumen
+    linea = next((l for l in propuesta.summary.splitlines()
+                  if l.strip() and not l.startswith("Contingencias")), "")
+    return linea or f"Eventos {', '.join(propuesta.event_ids)}"
 
 
 # ---------------------------------------------------------------------- caso real
@@ -194,7 +258,7 @@ def caso_real() -> Optional[CasoReal]:
     except (OSError, ValueError):
         return None
     real, rend = caso["resultado_real"], caso["rendimientos"]
-    motor = None
+    motor, medidos = None, None
     try:
         calibracion = json.loads(CALIBRACION.read_text(encoding="utf-8"))
         # La configuración de cuadrillas cuyo ritmo medido coincide con el real.
@@ -202,7 +266,7 @@ def caso_real() -> Optional[CasoReal]:
                       if abs(r["pisos_por_mes"] - rend["real"]["pisos_por_mes"]) < 0.005), None)
         medidos = calibracion.get("pisos")
     except (OSError, ValueError, KeyError):
-        medidos = None
+        pass
     return CasoReal(
         obra=caso["fuente_general"].split(".")[0],
         plazo_planificado_meses=real["plazo_contractual_meses"], plazo_real_meses=real["plazo_real_meses"],
@@ -212,13 +276,85 @@ def caso_real() -> Optional[CasoReal]:
         motor_cuadrillas=motor["config"] if motor else None,
         motor_pisos_medidos=medidos if motor else None,
         nota=("Con 2 cuadrillas de enfierradura y 2 de moldaje, el motor da el mismo ritmo que la obra "
-              "real. Es una coincidencia que falta validar con los mentores, no un ajuste fino."
+              "real. Es una coincidencia que falta validar con los mentores, no un ajuste fino. La demo "
+              "usa 1 cuadrilla por especialidad."
               if motor else "Sin medición de calibración disponible."),
         fuente=f"{real['fuente']} y {rend['real']['fuente']}; calibración del motor (docs/motor)")
 
 
+# ---------------------------------------------------------------------- bloques
+def _riesgo(fila: dict, curva: Optional[dict]) -> Riesgo:
+    base = dict(lote=fila["id"], material=fila["material"], piso=_piso_lote(fila["id"]),
+                en_riesgo=fila["en_riesgo"], fecha_necesaria=fila["fecha_necesaria"],
+                disponible=fila["fecha_disponible_estimada"])
+    if curva is None:
+        return Riesgo(**base, semaforo="ambar" if fila["en_riesgo"] else "gris",
+                      texto=f"{fila['id']}: sin holgura calculada (sin partidas pendientes)")
+    impacto = curva["impacto_actual_h"]
+    impacto_dias = None if impacto is None else _dias(impacto)
+    limite, holgura = curva["fecha_limite_sin_impacto"], curva["holgura_dias"]
+    lote = fila["id"]
+    if impacto:
+        semaforo = "rojo"
+        texto = f"{lote} ya mueve el término {_texto_dias(impacto_dias)}"
+        if limite:
+            texto += f": tenía que llegar a más tardar el {fecha_larga(limite)}"
+    elif limite is None:
+        semaforo, texto = "ambar", f"{lote} no tiene holgura: cualquier atraso mueve el término"
+    elif holgura == 0:
+        semaforo = "ambar"
+        texto = f"{lote} no tiene margen: tiene que llegar a más tardar el {fecha_larga(limite)}"
+    else:
+        semaforo = "ambar" if fila["en_riesgo"] or holgura <= HOLGURA_AMBAR_DIAS else "verde"
+        texto = f"{lote} puede atrasarse hasta el {fecha_larga(limite)} sin mover el término"
+    return Riesgo(**base, semaforo=semaforo, holgura_dias=holgura, fecha_limite=limite,
+                  impacto_dias=impacto_dias, texto=texto)
+
+
+def _orden_riesgo(r: Riesgo):
+    return (-(r.impacto_dias or 0), not r.en_riesgo, r.holgura_dias if r.holgura_dias is not None else -1,
+            r.fecha_necesaria, r.lote)
+
+
+def _presupuesto(proyecto, svc, primas: int, dias: float, diario: Optional[int],
+                 valor_uf: Optional[int]) -> Presupuesto:
+    materiales = presupuesto(svc, {})
+    notas = []
+    base_uf = materiales["base_uf"]
+    if proyecto.budget.limit_clp is not None:
+        base_clp, base_fuente = proyecto.budget.limit_clp, "Presupuesto de la obra (proyecto del motor)"
+    elif base_uf is not None and valor_uf:
+        base_clp = round(Decimal(base_uf) * valor_uf)
+        base_fuente = f"Materiales del alcance logístico a ${valor_uf:,} por UF (supuesto)".replace(",", ".")
+    else:
+        base_clp, base_fuente = None, "Sin dato: el proyecto no trae presupuesto base en pesos"
+        if base_uf is not None:
+            notas.append("Los materiales del alcance logístico están en UF de 2012 (Anexo AB); sin valor UF "
+                         "no se suman a los pesos de los cambios")
+    if dias > 0:
+        atraso = round(dias * diario) if diario else None
+        if atraso is None:
+            notas.append(f"Falta el costo diario de la obra para valorizar {_texto_dias(dias)} de atraso")
+    else:
+        atraso = 0
+    desviacion = None if atraso is None else primas + atraso
+    pct = None if desviacion is None or not base_clp else round(100 * desviacion / base_clp, 1)
+    if desviacion is None:
+        semaforo = "gris"
+    elif desviacion == 0:
+        semaforo = "verde"
+    else:
+        semaforo = "rojo" if pct is not None and pct > PRESUPUESTO_ROJO_PCT else "ambar"
+    return Presupuesto(
+        semaforo=semaforo, base_clp=base_clp, base_fuente=base_fuente, materiales_base_uf=base_uf,
+        materiales_en_riesgo_uf=materiales["en_riesgo_uf"], materiales_fuente=materiales["fuente"],
+        cambios_aprobados_clp=primas, atraso_clp=atraso, desviacion_clp=desviacion, desviacion_pct=pct,
+        vigente_clp=None if base_clp is None or desviacion is None else base_clp + desviacion,
+        notas=notas + list(materiales["supuestos"]))
+
+
 # ---------------------------------------------------------------------- resumen
-def resumen(sesion, costo_diario_clp: Optional[int] = None) -> Resumen:
+def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Optional[int] = None) -> Resumen:
     plan = plan_aprobado(sesion)  # ValueError si no hay programa vigente
     motor, svc, integracion = sesion.motor, sesion.svc, sesion.integracion
     with motor.lock:
@@ -226,123 +362,180 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None) -> Resumen:
         propuestas = dict(motor.proposals)
     proyecto, programa = plan.proyecto, plan.programa
     t0 = proyecto.start
+    en = lambda h: t0 + timedelta(hours=h)  # noqa: E731
     respuestas = {r.propuesta_id: r for _, r in list(sesion.mensajes.values()) if r.propuesta_id}
+    aprueba = ", ".join(sesion.config.remitentes.values()) + ", desde el chat"
 
-    # Decisiones
-    aprobaciones = [h for h in historia if h.get("action") == "approve"]
-    aprobadas, primas = [], 0
-    for h in aprobaciones:
+    # Aprobaciones en orden: propuesta, alternativa aprobada y su programa
+    aprobaciones = []
+    for h in historia:
+        if h.get("action") != "approve":
+            continue
         p = propuestas.get(h["proposal"])
         alt = next((a for a in p.alternatives if a.id == h["alternative"]), None) if p else None
-        primas += alt.cost_clp if alt else 0
-        r = respuestas.get(h["proposal"])
-        aprobadas.append(Decision(propuesta_id=h["proposal"], version=h["version"],
-                                  alternativa=alt.label if alt else h["alternative"], responsable=h["user"],
-                                  resumen=r.resumen if r else "",
-                                  impacto_dias=_dias(alt.makespan_h - p.baseline_makespan_h) if alt else None))
-    por_decidir = []
-    for p in propuestas.values():
-        if p.status != ApprovalStatus.PROPOSED:
-            continue
-        r = respuestas.get(p.id)
-        texto = r.resumen if r else next((l for l in p.summary.splitlines() if l.strip()), "")
-        por_decidir.append(Decision(propuesta_id=p.id, resumen=texto,
-                                    impacto_dias=_dias(max(0, p.passive_makespan_h - p.baseline_makespan_h))))
-    decisiones = Decisiones(semaforo="ambar" if por_decidir else "verde", aprobadas=len(aprobadas),
-                            pendientes=len(por_decidir), ultimas_aprobadas=aprobadas[::-1][:3],
-                            por_decidir=por_decidir)
+        aprobaciones.append((h, p, alt))
+    primas = sum(alt.cost_clp for _, _, alt in aprobaciones if alt)
+    base = aprobaciones[0][1].original_schedule if aprobaciones and aprobaciones[0][1] else programa
+    abiertas = [p for p in propuestas.values() if p.status == ApprovalStatus.PROPOSED]
 
-    # Desvío frente al plan base (versión 1)
-    primera = propuestas.get(aprobaciones[0]["proposal"]) if aprobaciones else None
-    base = primera.original_schedule if primera else programa
+    # 1. Estado del programa
     dias = _dias(programa.makespan_h - base.makespan_h)
-    pendiente = max((d.impacto_dias for d in por_decidir), default=None)
-    desvio = Desvio(semaforo="verde" if dias <= 0 else ("rojo" if dias > DESVIO_ROJO_DIAS else "ambar"),
-                    dias=dias, termino_base=(t0 + timedelta(hours=base.makespan_h)).date(),
-                    termino_vigente=(t0 + timedelta(hours=programa.makespan_h)).date(),
-                    pendiente_dias=pendiente)
+    pendiente = max((_dias(max(0, p.passive_makespan_h - p.baseline_makespan_h)) for p in abiertas), default=None)
+    titular = (f"Atrasado {_texto_dias(dias)}" if dias > 0 else
+               f"Adelantado {_texto_dias(dias)}" if dias < 0 else "Al día")
+    estado = Estado(semaforo="verde" if dias <= 0 else ("rojo" if dias > DESVIO_ROJO_DIAS else "ambar"),
+                    titular=titular, dias=dias, termino_vigente=en(programa.makespan_h).date(),
+                    termino_base=en(base.makespan_h).date(), pendiente_dias=pendiente or None)
 
-    # Costo del atraso
-    diario = costo_diario_clp if costo_diario_clp is not None else proyecto.budget.daily_avoidable_cost_clp
-    if dias > 0 and diario:
-        costo = Costo(semaforo="rojo" if dias > DESVIO_ROJO_DIAS else "ambar",
-                      clp=round(dias * diario) + primas, primas_aprobadas_clp=primas, costo_diario_clp=diario,
-                      detalle=f"{dias} días × ${diario:,.0f} por día".replace(",", ".")
-                      + (f" + primas aprobadas" if primas else ""))
-    elif dias > 0:
-        costo = Costo(semaforo="gris", clp=primas or None, primas_aprobadas_clp=primas,
-                      detalle=f"Falta el costo diario de la obra para valorizar {dias} días de atraso"
-                      + (" (se muestran solo las primas aprobadas)" if primas else ""))
-    else:
-        costo = Costo(semaforo="ambar" if primas else "verde", clp=primas, primas_aprobadas_clp=primas,
-                      costo_diario_clp=diario,
-                      detalle="El término no se atrasa" + ("; primas de las decisiones aprobadas" if primas
-                                                            else " y no hay primas aprobadas"))
-
-    # Lotes: en riesgo primero y luego las próximas entregas, con su holgura
+    # 3. Riesgos (y datos de abastecimiento para el visor, acciones y presupuesto)
     with svc.lock:
         integracion.conciliar()
-        filas = svc.resumen_lotes()
         hoy = svc.hoy
-        abiertas = [f for f in filas if f["estado"] != "liberado"]
-        en_riesgo = sorted((f for f in abiertas if f["en_riesgo"]), key=lambda f: f["fecha_necesaria"])
-        proximas = sorted((f for f in abiertas if not f["en_riesgo"] and f["fecha_necesaria"] >= hoy),
-                          key=lambda f: f["fecha_necesaria"])
-        elegidas = (en_riesgo + proximas)[:max(MAX_LOTES, len(en_riesgo))]
-        curvas = {f["id"]: integracion.sensibilidad.lote(f["id"]) for f in elegidas}
-    lotes = [_lote(f, curvas[f["id"]]) for f in elegidas]
-    indicador_lotes = Lotes(
-        semaforo=_peor("verde", *(l.semaforo for l in lotes if l.en_riesgo)) if en_riesgo else "verde",
-        en_riesgo=len(en_riesgo), lotes=lotes)
+        filas = [f for f in svc.resumen_lotes() if f["estado"] != "liberado"]
+        en_riesgo = [f for f in filas if f["en_riesgo"]]
+        proximas = sorted((f for f in filas if not f["en_riesgo"] and f["fecha_necesaria"] >= hoy),
+                          key=lambda f: f["fecha_necesaria"])[:CANDIDATOS_PROXIMOS]
+        candidatos = en_riesgo + proximas
+        riesgos = sorted((_riesgo(f, integracion.sensibilidad.lote(f["id"])) for f in candidatos),
+                         key=_orden_riesgo)
+        riesgos = riesgos[:MAX_RIESGOS]
+        gestiones = {t["lote"]: t for t in informe(svc)["tareas"]}
+        presup = _presupuesto(proyecto, svc, primas, dias, costo_diario_clp
+                              if costo_diario_clp is not None else proyecto.budget.daily_avoidable_cost_clp,
+                              valor_uf_clp)
 
-    # Antes y después
-    vigente = _pisos(proyecto, programa)
-    anterior = _pisos(proyecto, plan.anterior) if plan.anterior else None
-    cambiados = sorted(a.piso for a, b in zip(vigente, anterior or [])
-                       if (a.inicio, a.fin) != (b.inicio, b.fin)) if anterior else []
-    todos = vigente + (anterior or [])
-    gantt = Gantt(inicio=min((p.inicio for p in todos), default=t0),
-                  fin=max((p.fin for p in todos), default=t0), hoy=hoy, vigente=vigente,
-                  anterior=anterior, pisos_cambiados=cambiados, version=plan.version,
-                  aprobado_por=plan.aprobado_por, alternativa=plan.alternativa)
+    # 2. Visor
+    rangos, rangos_base = _rangos(proyecto, programa), _rangos(proyecto, base)
+    real = any(a.status != ActivityStatus.PLANNED for a in proyecto.activities)
+    ahora = _hora_de(proyecto, hoy)
+    pisos_riesgo = {r.piso for r in riesgos if r.en_riesgo and r.piso is not None}
+    motivos = [p.id for p in abiertas] + [p.id for _, p, _ in aprobaciones if p is not None]
+    afectados = pisos_riesgo | {_piso_lote(respuestas[pid].lote_id) for pid in motivos if pid in respuestas}
+    por_piso: dict[int, list] = {}
+    tramos = programa.by_id()
+    for a in proyecto.activities:
+        if a.floor is not None and a.id in tramos:
+            por_piso.setdefault(a.floor, []).append((a, tramos[a.id]))
+    pisos, hecho_total, peso_total = [], 0.0, 0.0
+    for piso, (ini, fin) in rangos.items():
+        hecho = peso = 0.0
+        for a, s in por_piso[piso]:
+            largo = max(1, s.end_h - s.start_h)
+            if real:
+                f = 1.0 if a.status == ActivityStatus.COMPLETED else a.progress
+            else:
+                f = min(max(ahora - s.start_h, 0), largo) / largo
+            hecho, peso = hecho + f * largo, peso + largo
+        hecho_total, peso_total = hecho_total + hecho, peso_total + peso
+        avance = round(100 * hecho / peso, 1) if peso else 0.0
+        atraso = _dias(fin - rangos_base.get(piso, (ini, fin))[1])
+        if avance >= 100:
+            tipo = "terminado"
+        elif atraso > 0:
+            tipo = "atrasado"
+        elif avance > 0:
+            tipo = "en_curso"
+        else:
+            tipo = "pendiente"
+        pisos.append(PisoVisor(piso=piso, estado=tipo, avance_pct=avance, inicio=en(ini), fin=en(fin),
+                               fin_base=en(rangos_base.get(piso, (ini, fin))[1]), atraso_dias=atraso,
+                               en_riesgo=piso in pisos_riesgo, afectado=piso in afectados))
+    visor = Visor(
+        pisos=pisos, total_pisos=len(pisos), pisos_terminados=sum(p.avance_pct >= 100 for p in pisos),
+        avance_pct=round(100 * hecho_total / peso_total, 1) if peso_total else 0.0,
+        tipo_avance="real" if real else "programado",
+        rotulo=("Avance real registrado" if real else
+                f"Avance programado al {fecha_larga(hoy)}: la demo no registra avance real"))
+
+    # 4. Desviaciones: pisos que terminan después que en el plan base, con su causa
+    causas: dict[int, list[str]] = {}
+    for h, p, alt in aprobaciones:
+        if p is None or alt is None:
+            continue
+        antes, despues = _rangos(proyecto, p.original_schedule), _rangos(proyecto, alt.schedule)
+        r = respuestas.get(p.id)
+        origen = _piso_lote(r.lote_id) if r is not None else None
+        decision = f"Aprobado: {alt.label} (versión {h['version']})."
+        for piso, (_, fin) in despues.items():
+            if piso in antes and fin > antes[piso][1]:
+                # El piso del lote lleva la causa completa; los de arriba, el arrastre; los de
+                # abajo se mueven porque la reprogramación reordena cuadrillas.
+                if origen and piso > origen:
+                    texto = f"Arrastre de {r.lote_id} (piso {origen}). {decision}"
+                elif origen and piso < origen:
+                    texto = f"Reprogramación por {r.lote_id} (piso {origen}). {decision}"
+                else:
+                    texto = f"{_causa(p, r)} {decision}"
+                causas.setdefault(piso, []).append(texto)
+    desviaciones = sorted(
+        (Desviacion(piso=p.piso, dias=p.atraso_dias, fin_base=p.fin_base, fin_vigente=p.fin,
+                    causas=causas.get(p.piso) or ["Arrastre de pisos anteriores"])
+         for p in pisos if p.atraso_dias > 0),
+        key=lambda d: (d.piso not in afectados, -d.dias, d.piso))  # primero el piso que originó el atraso
+
+    # 5. Propuestas de acción
+    acciones = []
+    for p in abiertas:
+        r = respuestas.get(p.id)
+        if r is not None:
+            opciones = [Opcion(nombre=o.nombre, dias=o.dias_atraso, costo_clp=o.costo_clp, recomendada=o.recomendada)
+                        for o in r.alternativas]
+        else:
+            opciones = [Opcion(nombre=a.label, dias=_dias(a.residual_delay_h or 0), costo_clp=a.cost_clp,
+                               recomendada=a.id == p.recommended_id) for a in p.alternatives if a.approvable]
+        rec = next((o for o in opciones if o.recomendada), opciones[0] if opciones else None)
+        sin = _dias(max(0, p.passive_makespan_h - p.baseline_makespan_h))
+        acciones.append(Accion(
+            tipo="replanificacion", estado="pendiente_de_decision", referencia=p.id,
+            titulo=f"Reprogramar: {rec.nombre}" if rec else "Reprogramar",
+            detalle=_causa(p, r), impacto_dias=rec.dias if rec else None,
+            impacto_texto=("" if rec is None else
+                           f"Término +{_texto_dias(rec.dias)}, lo mismo que sin decidir" if rec.dias and rec.dias >= sin else
+                           f"Término +{_texto_dias(rec.dias)} (sin decidir: +{_texto_dias(sin)})" if rec.dias else
+                           f"Recupera todo el atraso (sin decidir: +{_texto_dias(sin)})"),
+            costo_clp=rec.costo_clp if rec else None,
+            costo_texto="" if rec is None or rec.costo_clp is None else f"${rec.costo_clp:,}".replace(",", "."),
+            aprueba=aprueba, opciones=opciones))
+    for r in riesgos:
+        t = gestiones.get(r.lote)
+        if t is None or (not r.en_riesgo and r.semaforo == "verde"):
+            continue
+        acciones.append(Accion(
+            tipo="abastecimiento", estado="sugerida", referencia=r.lote,
+            titulo=f"{t['accion']}: {r.lote}", detalle=t["dato_pendiente"], responsable=t["responsable"],
+            impacto_dias=-r.impacto_dias if r.impacto_dias else None,
+            impacto_texto=(f"Evita {_texto_dias(r.impacto_dias)} si llega a más tardar el {fecha_larga(r.fecha_limite)}"
+                           if r.impacto_dias and r.fecha_limite else
+                           f"Mantiene el término si llega a más tardar el {fecha_larga(r.fecha_limite)}"
+                           if r.fecha_limite else "Protege el término"),
+            costo_texto="Sin dato", aprueba="Jefe de obra (asigna la gestión en el plan de acción)"))
+    for h, p, alt in reversed(aprobaciones[-3:]):
+        if alt is None:
+            continue
+        acciones.append(Accion(
+            tipo="replanificacion", estado="aprobada", referencia=h["proposal"],
+            titulo=f"{alt.label} (versión {h['version']})", detalle=_causa(p, respuestas.get(p.id)),
+            impacto_dias=_dias(alt.makespan_h - p.baseline_makespan_h),
+            impacto_texto=f"Término {'+' if alt.makespan_h > p.baseline_makespan_h else ''}"
+                          f"{_texto_dias(_dias(alt.makespan_h - p.baseline_makespan_h))} frente al programa de entonces",
+            costo_clp=alt.cost_clp, costo_texto=f"${alt.cost_clp:,}".replace(",", "."),
+            aprueba=f"Aprobada por {h['user']}"))
 
     return Resumen(obra=proyecto.name, hoy=hoy, version=plan.version, actualizado=datetime.now(),
-                   indicadores=Indicadores(desvio=desvio, costo=costo, lotes=indicador_lotes,
-                                           decisiones=decisiones),
-                   gantt=gantt, caso_real=caso_real())
-
-
-def _lote(fila: dict, curva: Optional[dict]) -> LoteGerencia:
-    base = dict(lote=fila["id"], material=fila["material"], en_riesgo=fila["en_riesgo"],
-                fecha_necesaria=fila["fecha_necesaria"], disponible=fila["fecha_disponible_estimada"])
-    if curva is None:
-        return LoteGerencia(**base, semaforo="ambar" if fila["en_riesgo"] else "gris",
-                            texto="Sin holgura calculada (sin partidas pendientes o sin programa)")
-    impacto = curva["impacto_actual_h"]
-    impacto_dias = None if impacto is None else _dias(impacto)
-    limite = curva["fecha_limite_sin_impacto"]
-    if impacto:
-        semaforo, texto = "rojo", f"Mueve el término {impacto_dias} días con la llegada estimada"
-    elif limite is None:
-        semaforo = "ambar" if fila["en_riesgo"] else "verde"
-        texto = "Sin holgura: cualquier atraso mueve el término"
-    else:
-        semaforo = "ambar" if fila["en_riesgo"] else "verde"
-        dias = curva["holgura_dias"]
-        texto = (f"Sin margen: tiene que llegar a más tardar el {limite:%d-%m}" if dias == 0 else
-                 f"Puede atrasarse hasta {dias} {'día' if dias == 1 else 'días'} "
-                 f"(llegar el {limite:%d-%m}) sin mover el término")
-    return LoteGerencia(**base, semaforo=semaforo, holgura_dias=curva["holgura_dias"], fecha_limite=limite,
-                        impacto_dias=impacto_dias, texto=texto)
+                   estado=estado, visor=visor, riesgos=riesgos, desviaciones=desviaciones,
+                   acciones=acciones, presupuesto=presup, caso_real=caso_real())
 
 
 # ---------------------------------------------------------------------- router
-def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = None) -> APIRouter:
+def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = None,
+                          valor_uf_clp: Optional[int] = None) -> APIRouter:
     """``sesion``: función que devuelve la ``SesionTerreno`` vigente.
 
-    ``costo_diario_clp``: costo diario evitable de la obra; sin él se lee ``CONSTRUCTIQ_COSTO_DIARIO_CLP``.
+    ``costo_diario_clp`` y ``valor_uf_clp``: supuestos del equipo; sin ellos se leen
+    ``CONSTRUCTIQ_COSTO_DIARIO_CLP`` y ``CONSTRUCTIQ_VALOR_UF_CLP``, y si faltan se muestra "Sin dato".
     """
     diario = costo_diario_clp if costo_diario_clp is not None else costo_diario_desde_entorno()
+    uf = valor_uf_clp if valor_uf_clp is not None else valor_uf_desde_entorno()
     r = APIRouter(prefix="/terreno", tags=["terreno"])
 
     @r.get("/gerencia", include_in_schema=False)
@@ -352,7 +545,7 @@ def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = No
     @r.get("/gerencia/resumen", response_model=Resumen)
     def datos():
         try:
-            return resumen(sesion(), diario)
+            return resumen(sesion(), diario, uf)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 
