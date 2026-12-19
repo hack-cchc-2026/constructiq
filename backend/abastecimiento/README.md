@@ -24,7 +24,7 @@ Para HO-P6 confirmar hora y capacidad con la planta. La segunda planta es una al
 
 Se lee data/caso_base.json. GET /abastecimiento/caso expone las cantidades y sus fuentes. La torre de demostración tiene 12 pisos tipo. El inicio del 4 de enero de 2027 es ficticio. Se usan días corridos y el desfase de ocho días entre inicios. El primer hormigonado se deriva de las predecesoras del primer ciclo de muros. El motor del equipo conserva la planificación global.
 
-AC agrupa los 29 000 kg estimados por piso y toma como hito la primera enfierradura. HO agrupa los 141,6 m³ de muros por piso y toma como hito el primer vertido. Son cantidades agregadas, no cargas de un camión. Falta el programa de despachos por ciclo, losas, vigas y escaleras. Proveedores, eventos, entrega de acero tres días antes y certificación de dos días son supuestos del prototipo de Alexis (ConstructIQ-Prueba, e9928d2). El hormigón se libera al llegar en la simulación.
+AC agrupa los 29 000 kg estimados por piso y toma como hito la primera enfierradura. HO agrupa los 141,6 m³ de muros por piso y toma como hito el primer vertido. Son cantidades agregadas, no cargas de un camión. En la aplicación integrada, HL agrupa el hormigón de losa y vigas del piso (118,41 m³, como lo programa el motor) y toma como hito el primer vaciado de losa. Faltan el programa de despachos por ciclo y las escaleras. El modo independiente conserva los 24 lotes de acero y muros. Proveedores, eventos, entrega de acero tres días antes y certificación de dos días son supuestos del prototipo de Alexis (ConstructIQ-Prueba, e9928d2). El hormigón se libera al llegar en la simulación.
 
 ## Sesión manual
 
@@ -103,7 +103,7 @@ En la aplicación integrada, GET /abastecimiento/ciclos identifica las actividad
 
 El escenario del motor recibe materiales exclusivos por ciclo, con dos aportes como máximo: stock certificado asignado y saldo pendiente del despacho. CP-SAT comprueba el balance por material y el verificador independiente rechaza consumos sin cobertura. Se conserva el consumo histórico y no se incorpora el inventario simulado a los lotes originales del motor. Los ciclos con cantidades variables entre modos requieren conciliar la demanda. Esta integración usa el caso base sin inventario canónico preexistente; combinarlo con otro inventario requiere verificar que no se duplique.
 
-POST /abastecimiento/replanificacion captura el programa, las novedades y el inventario del día y ejecuta el motor fuera del bloqueo de abastecimiento. Si los datos cambian durante el cálculo, la propuesta queda superada. POST /abastecimiento/aprobar recibe `propuesta_id`, `alternativa_id` y `responsable` y comprueba que el corte de origen sigue vigente antes de aprobar. Al aprobar se concilian los hitos y ciclos con el nuevo programa, conservando el historial de eventos, stock y entregas. Una demora de inicio aprobada sigue las reglas del motor; aún falta el evento de recuperación que permita reducir una restricción si llega antes el material.
+POST /abastecimiento/replanificacion captura el programa, las novedades y el inventario del día y ejecuta el motor fuera del bloqueo de abastecimiento. Si los datos cambian durante el cálculo, la propuesta queda superada. POST /abastecimiento/aprobar recibe `propuesta_id` y `alternativa_id` y comprueba que el corte de origen sigue vigente antes de aprobar. Al aprobar se concilian los hitos y ciclos con el nuevo programa, conservando el historial de eventos, stock y entregas. Una demora de inicio aprobada sigue las reglas del motor; aún falta el evento de recuperación que permita reducir una restricción si llega antes el material.
 
 Validación con el caso base de 12 pisos (384 actividades y 96 consumos de acero): al retrasar 20 días el lote AC-P6, se reservaron 3.159 kg para un ciclo de muros. El programa base fue rechazado por balance de inventario y CP-SAT encontró un programa factible, verificado de forma independiente (9.488 horas de calendario frente a 9.368 del programa base en esa ejecución). Las fechas y cantidades de inventario de esa prueba son simuladas.
 
@@ -132,6 +132,8 @@ En el escenario de alertas de 12 pisos, el ejemplo suma 102,8 UF sobre 18.753,6 
 Configurar una ruta SQLite distinta por obra y simulación con `CONSTRUCTIQ_ACCIONES_DB` para la API independiente o `CONSTRUCTIQ_INTEGRADA_DB` para la aplicación integrada. También se admite `crear_app(svc, archivo=ruta, identidad=dependencia)` o el mismo par de argumentos en `crear_router`. Sin ruta, el registro queda en memoria. SQLite conserva únicamente las gestiones y su historial. Al reanudar, restablecer por separado el reloj, eventos, inventario y programa de la misma obra. Se rechazan movimientos anteriores al último registro.
 
 La dependencia de FastAPI debe obtener la identidad autenticada del servidor y devolver `Actor(nombre=identificador_unico, rol=rol)`. En las rutas de acciones, el jefe de obra (`jefe_obra`) asigna, devuelve y valida. El responsable de terreno (`terreno`) inicia y presenta sus propias acciones. Ambos pueden consultar. El servidor sustituye el autor declarado por el autenticado. Sin dependencia se mantiene el modo demo sin autenticación. Conectar el proveedor de identidad del equipo antes de exponer la API.
+
+**Aprobación de propuestas.** `crear_integrada(identidad=dependencia)` aplica la misma dependencia a `POST /abastecimiento/aprobar`. Solo el rol `jefe_obra` puede aprobar (401 sin identidad, 403 con otro rol). El responsable que queda en el historial y en las decisiones del motor es el nombre autenticado, aunque el cuerpo traiga otro `responsable`. Sin dependencia rige el modo demo: el cuerpo debe traer `responsable` (422 si falta o viene vacío). Las rutas de consulta y `replanificacion` siguen abiertas porque no deciden nada. Supuesto: el proveedor de identidad del equipo aún no existe; `uvicorn --factory` arranca en modo demo.
 
 ### Comparación de alternativas con los tres KPI
 
@@ -162,3 +164,29 @@ Supuesto: el material se puede usar desde las 00:00 del día en que queda dispon
 Pendiente con el responsable del motor: `ReplanningService.approve` llamado directamente no consulta este veto. Hace falta un control previo a la aprobación que abastecimiento pueda registrar, igual que `state_version`.
 
 Con el caso de 12 pisos y AC-P6 atrasado 20 días se agregan 148 restricciones de suministro. La opción del orquestador no cambia (término +168 h) y ninguna alternativa usa material antes de su llegada.
+
+### Holgura de suministro: cuánto puede esperar cada material
+
+Los días de atraso no dicen cuánto se mueve la obra. En el caso de 12 pisos, un día de atraso de AC-P3 (severidad baja) corre el término en 168 h, mientras que tres días de AC-P12 (severidad media) no lo mueven, porque ese piso tiene 10 días de holgura. En la aplicación integrada, cada lote en riesgo o en ventana preventiva informa:
+
+- `holgura_dias` y `fecha_limite_sin_impacto`: hasta qué fecha puede quedar utilizable sin mover el término.
+- `escalones`: desde qué fecha y cuántas horas se suman. AC-P6 y HO-P6 suben 168 h por semana; AC-P12 parte con 24 h.
+- `impacto_actual_h`: el efecto de la fecha disponible hoy. Es null si el lote no tiene fecha, y en ese caso los escalones indican cuánto vale conseguirla.
+
+Las gestiones de `/logistica`, la ficha y el contexto del puerto se ordenan primero por lotes sin fecha, luego por impacto en el término, luego por severidad y luego por fecha. La severidad no cambia. El borrador al proveedor pide una sola fecha: "¿Pueden entregar a más tardar el 3 ago, para certificar y usarlo el 5 ago? Desde el 6 ago se mueve el término de obra en 168 h". `GET /abastecimiento/sensibilidad` lista los lotes de las gestiones y acepta `?lote=` para cualquier otro.
+
+Cálculo: se congela el avance al corte, se aplica la fecha al inicio de las partidas pendientes del lote y se mide el impacto pasivo del motor contra el pasivo sin cambios. Es una cota prudente: sin reorganizar el programa ni usar stock de bodega, porque el motor puede recuperar parte. La holgura se busca por bisección en un horizonte de 45 días; las pruebas comprueban que coincide con el recorrido día a día. Sin motor, en el modo independiente, el orden y los campos no cambian. La primera consulta tarda unos 2 s por lote en 12 pisos; luego se responde desde la caché hasta que cambie el programa, el reloj, una novedad o la bodega.
+
+### Reevaluación automática
+
+Cuando hay una propuesta vigente, el puente vigila los lotes que la condicionan: los lotes en riesgo, la reposición de un lote sin fecha y la llegada de una entrega vencida. Al registrar una novedad de esos lotes, vuelve a calcular con las mismas evidencias, en segundo plano en `crear_integrada`. La ficha nueva empieza con "Recalculado porque llegó: …" e informa si cambió la opción del orquestador. `GET /abastecimiento/reevaluacion` muestra el estado y qué se está vigilando. Si el dato nuevo deja un lote sin respaldo, la respuesta es `requiere_confirmacion` y la vigilancia sigue. Ejemplo: AC-P1 llega, queda retenido hasta su certificado y, al emitirse el certificado, la propuesta se recalcula sola. La aprobación sigue siendo del jefe de obra.
+
+Corrección asociada: los despachos de acero por ciclo que se entregan al motor ahora toman el estado real del lote. Un lote liberado o retenido ya no aparece como "entrega vencida sin recepción".
+
+### Inventario desconocido y hormigón de losas
+
+**Inventario desconocido.** Si hay acero en riesgo y no existe un corte de bodega del día con su referencia, `POST /abastecimiento/replanificacion` responde `requiere_confirmacion` con el motivo "Inventario desconocido: …" en vez de calcular. Antes suponía en silencio que no había stock, o respondía 409 si el corte era de otro día. Si bodega no tiene acero compatible, basta registrar un corte en 0 kg con su referencia de bodega (`PUT /abastecimiento/inventario`), sin respaldo de calidad, y entonces se calcula. El hormigón no tiene inventario y no exige corte.
+
+**Hormigón de losas.** En la aplicación integrada hay un lote `HL-Pn` por piso con las tres partidas de hormigón de losa del programa: 118,41 m³ (94,9 m³ de losa más 23,5 m³ de vigas, que se hormigonan juntas). Tiene las mismas alertas, gestión con la planta, restricciones de suministro, veto, ficha, holgura y reevaluación que los demás lotes. El presupuesto lo valoriza a 3,46 UF/m³ e informa el supuesto: las vigas van al precio de losas porque el Anexo AB no trae su precio. Con 12 pisos, el valor de referencia integrado sube de 18.754,0416 a 23.670,4248 UF (36 lotes).
+
+Ejemplo de 12 pisos: un atraso de 5 días de HL-P6 tiene severidad alta, pero no mueve el término porque ese lote tiene 7 días de holgura (límite 7 de septiembre de 2027).

@@ -22,6 +22,7 @@ def asignar_ciclos(svc, proyecto, programa, corte_h):
         fecha = reglas.fecha_disponible(lote, prov, svc.hoy)
         filas.append(dict(**ciclo, partida=partida, inicio_h_programa=tramo.start_h,
                           fecha_despacho=fecha, riesgo=reglas.en_riesgo(lote, prov, svc.hoy),
+                          estado_lote=reglas.estado(lote, svc.hoy).value,
                           reserva_ciclo_kg=corte.reservas_ciclo_kg.get(partida, 0),
                           reserva_piso_kg=0, libre_asignado_kg=0))
     filas.sort(key=lambda f: (f["inicio_h_programa"], f["partida"]))
@@ -78,7 +79,16 @@ def proyecto_con_reservas(proyecto, asignacion, corte_h, a_hora):
         cantidad = f["pendiente_despacho_kg"]
         fecha = f["fecha_despacho"]
         if cantidad and fecha is not None:
+            # El estado del lote evita avisar como vencida una entrega que ya llegó.
+            disponible = max(corte_h, a_hora(proyecto, fecha))
+            estado = f.get("estado_lote")
+            if estado == "liberado":
+                extra = dict(expected_arrival_h=corte_h, status=LotStatus.RELEASED)
+            elif estado == "retenido":
+                extra = dict(expected_arrival_h=corte_h, status=LotStatus.PENDING_CERTIFICATION,
+                             certificate_expected_h=disponible)
+            else:
+                extra = dict(expected_arrival_h=disponible, status=LotStatus.IN_TRANSIT)
             copia.lots.append(MaterialLot(id=f"despacho:{actividad.id}", material_id=clave,
-                quantity=cantidad, expected_arrival_h=max(corte_h, a_hora(proyecto, fecha)),
-                status=LotStatus.IN_TRANSIT))
+                                          quantity=cantidad, **extra))
     return copia
