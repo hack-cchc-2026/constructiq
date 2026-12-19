@@ -21,6 +21,10 @@ def puente():
     motor.generate_baseline(time_s=2)
     svc = desde_programa(motor.ws, datos)
     p = Integracion(motor, svc, datos)
+    # Inventario conocido (corte del dia, 0 kg con referencia): sin el, abastecimiento pide evidencia.
+    svc.inventario.registrar(svc, Corte(version_base=len(svc.inventario.historial), fecha=svc.hoy,
+                                        fisico_kg=0, certificado_kg=0, reservas_kg={},
+                                        evidencia_bodega="SIM-BOD", evidencia_calidad="SIM-CAL"))
     svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=14))
     r = p.proponer({"AC-P2": ["SIM"]}, 10)
     assert r["estado"] == "PROPOSED"
