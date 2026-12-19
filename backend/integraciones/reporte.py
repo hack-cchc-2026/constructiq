@@ -47,6 +47,7 @@ class Categoria(str, Enum):
     CERTIFICADO_PENDIENTE = "CERTIFICADO_PENDIENTE"
     CERTIFICADO_EMITIDO = "CERTIFICADO_EMITIDO"
     REPOSICION_CONFIRMADA = "REPOSICION_CONFIRMADA"
+    NUEVA_FECHA_ENTREGA = "NUEVA_FECHA_ENTREGA"  # "llega el 19", sin decir que es atraso
     DESCONOCIDA = "DESCONOCIDA"
 
 
@@ -300,6 +301,9 @@ class ExtractorReglas:
                 m = re.search(r"\b(?:a|como a|tipo|a eso de)\s+" + _HORA, ventana)
                 if m and (h := _hora(m, 1, 2, m.group(3))):
                     datos["nueva_hora_entrega"], frag["nueva_hora_entrega"] = h, m.group(0)
+
+        if categoria == Categoria.DESCONOCIDA and "nueva_fecha_entrega" in datos:
+            categoria = Categoria.NUEVA_FECHA_ENTREGA
 
         certificado = {Categoria.ENSAYO_RECHAZADO: EstadoCertificado.RECHAZADO,
                        Categoria.CERTIFICADO_PENDIENTE: EstadoCertificado.PENDIENTE,
