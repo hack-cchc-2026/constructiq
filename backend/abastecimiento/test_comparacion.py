@@ -164,6 +164,11 @@ def test_veto_material_antes_de_su_llegada(caso):
     tramo = min((t for t in tramos if t.activity_id in ho.partidas), key=lambda t: t.start_h)
     tramo.start_h -= 24  # el vaciado queda un día antes del despacho de HO-P1
     alt.schedule = original.model_copy(update={"activities": tramos})
+    # Se simula un programa calculado así (no una alteración posterior): se vuelve a fijar su huella,
+    # para que la aprobación llegue al veto de abastecimiento y no al control de integridad.
+    huella = prop.content_hash
+    from constructiq.domain.integrity import proposal_hash
+    prop.content_hash = proposal_hash(prop)
     try:
         with svc.lock:
             f = ficha(prop, _ctx(puente, guardada), guardada["proyecto"], svc, guardada["asignacion"])
@@ -180,6 +185,7 @@ def test_veto_material_antes_de_su_llegada(caso):
         assert puente.motor.ws.project.version == 1
     finally:
         alt.schedule = original
+        prop.content_hash = huella
 
 
 def _ctx(puente, guardada):

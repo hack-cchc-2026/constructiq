@@ -124,6 +124,19 @@ def test_llm_draft_with_invented_figures_or_approval_is_discarded():
     assert ungrounded_claims("Se recomienda A1: 412 h y 1.500.000 CLP.", verified) == []
     assert "0.99" in ungrounded_claims("Probabilidad de exito 0.99", verified)
     assert ungrounded_claims("La alternativa A1 queda aprobada.", verified)
+    # "1,5" no es "15": la normalizacion respeta decimales y separadores de miles.
+    assert ungrounded_claims("recupera 1,5 dias", "recupera 15 dias") == ["1,5"]
+    assert ungrounded_claims("cuesta 1.500.000 CLP", "costo 1,500,000 CLP") == []
+
+
+def test_redaccion_del_llm_es_solo_cualitativa():
+    """Aunque use cifras que existen, el borrador se descarta: podria intercambiarlas de campo."""
+    from constructiq.agents.orchestrator import qualitative_violations
+
+    verified = "Recomendacion: A1 recupera 48 h, atraso residual 24 h. La decision final corresponde al jefe."
+    assert qualitative_violations("A1 recupera 24 h y deja 48 h de atraso.", verified) == ["24", "48"]
+    assert qualitative_violations("Conviene A1: recupera parte del atraso sin costo.", verified) == []
+    assert qualitative_violations("A1 queda autorizada.", verified) == ["autorizada"]
 
 
 def test_eval_suite_subset_passes():

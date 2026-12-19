@@ -12,6 +12,7 @@ Reglas de seguridad:
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -66,7 +67,8 @@ def tools_for(registry: ToolRegistry, permissions: set[str], exclude: set[str] |
 
 def run_tool_loop(llm: LLMProvider, registry: ToolRegistry, agent: str, permissions: set[str],
                   system: str, user: str, max_steps: int = 6, timeout_s: float = 30.0,
-                  exclude_tools: set[str] | None = None) -> LoopResult:
+                  exclude_tools: set[str] | None = None, deadline: float | None = None) -> LoopResult:
+    """``deadline`` (time.perf_counter): plazo global; cada paso usa a lo mas lo que queda."""
     if isinstance(llm, NullProvider):
         return LoopResult(None, 0, fell_back=True, error="sin proveedor LLM")
     tools = tools_for(registry, permissions, exclude_tools)
@@ -75,8 +77,14 @@ def run_tool_loop(llm: LLMProvider, registry: ToolRegistry, agent: str, permissi
     calls: list[dict] = []
     metered: list[dict] = []
     for step in range(1, max_steps + 1):
+        paso_s = timeout_s
+        if deadline is not None:
+            paso_s = min(timeout_s, deadline - time.perf_counter())
+            if paso_s <= 0:
+                return LoopResult(None, step, calls, fell_back=True, error="plazo global agotado",
+                                  llm_calls=metered)
         try:
-            out = llm.chat(messages, tools=tools or None, timeout_s=timeout_s)
+            out = llm.chat(messages, tools=tools or None, timeout_s=paso_s)
         except LLMError as exc:
             return LoopResult(None, step, calls, fell_back=True, error=str(exc), llm_calls=metered)
         metered.append({k: out[k] for k in ("model", "latency_ms", "usage") if k in out})

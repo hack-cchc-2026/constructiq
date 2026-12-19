@@ -18,6 +18,39 @@ from constructiq.domain.models import ActivityStatus, ApprovalStatus, Disruption
 from constructiq.storage.service import ReplanningService
 
 
+CRITERIOS = {
+    "ficha": "Veto con la asignación de bodega de la ficha de abastecimiento de esta propuesta.",
+    "corte_vigente": "Veto con el corte de bodega del día: los ciclos de acero cubiertos por stock "
+                     "no esperan el despacho.",
+    "sin_ciclos_de_acero": "Veto por la disponibilidad de cada lote (no hay ciclos de acero).",
+    "prudente_sin_corte_vigente": "Sin corte de bodega verificable del día no se supone stock: todo "
+                                  "el acero depende del despacho.",
+    "prudente_asignacion_invalida": "Las reservas de bodega no se pueden asignar a ciclos pendientes "
+                                    "(p. ej. reserva para una partida ya iniciada): todo el acero "
+                                    "depende del despacho.",
+}
+
+
+def razon_veto(fila):
+    """Texto verificable de una fila de ``material_fuera_de_plazo``: fechas, lote y cobertura."""
+    if fila["disponible"] is None:
+        texto = (f"{fila['partida']} parte el {fila['inicio']} y {fila['lote']} no tiene fecha de "
+                 "disponibilidad verificable")
+    else:
+        texto = (f"{fila['partida']} parte el {fila['inicio']} y {fila['lote']} queda disponible el "
+                 f"{fila['disponible']} (faltan {fila['faltan_h']} h)")
+    if fila.get("pendiente_despacho_kg"):
+        texto += (f"; bodega cubre {fila['bodega_kg']} kg y {fila['pendiente_despacho_kg']} kg "
+                  "dependen del despacho")
+    return texto
+
+
+def mensaje_veto(filas, maximo=3):
+    resto = len(filas) - maximo
+    return ("Veto de abastecimiento: " + "; ".join(f["motivo"] for f in filas[:maximo])
+            + (f" (y {resto} partida(s) más)" if resto > 0 else ""))
+
+
 def restricciones_suministro(svc, proyecto, programa, corte, asignacion=None):
     """Inicio mínimo de cada partida pendiente según la disponibilidad de su lote.
 
@@ -126,32 +159,71 @@ class Integracion:
             abastecimiento.al_corte_inventario.append(self._al_corte)
         replanificador.register_approval_guard(lambda: abastecimiento.lock, self._validar_suministro)
 
-    def _fuera_de_plazo(self, propuesta, alternativa):
-        """Partidas de la alternativa que parten antes de su material. Llamar con svc.lock tomado.
+    def _criterio(self, propuesta):
+        """(proyecto, asignación de bodega, criterio) con que se evalúa el veto. Con svc.lock tomado.
 
-        Una propuesta de clima o grúa enviada directo al motor no tiene ficha: la asignación de
-        bodega se calcula con el corte vigente para no vetar ciclos de acero que salen del stock.
-        Sin inventario completo se veta todo lo que dependa del despacho (criterio prudente)."""
+        - ``ficha``: la propuesta salió de ``proponer``; se usa lo mismo que vio la ficha.
+        - ``corte_vigente``: propuesta directa al motor (grúa, clima) sin ficha; la asignación de
+          bodega se calcula con el corte del día para no vetar ciclos de acero que salen del stock.
+        - ``prudente_*``: sin corte verificable o con reservas que no se pueden asignar no se supone
+          stock: se veta todo lo que dependa del despacho.
+        """
         svc = self.abastecimiento
         datos = self.fichas.get(propuesta.id)
         if datos is not None:
-            proyecto, asignacion = datos["proyecto"], datos["asignacion"]
-        else:
-            proyecto, asignacion = self.motor.ws.project, None
-            if getattr(svc, "ciclos_acero", None) and not svc.inventario.informe(svc)["faltantes"]:
-                corte_h = max(proyecto.status_h, _hora(proyecto, svc.hoy))
-                try:
-                    asignacion = asignar_ciclos(svc, proyecto, self.motor.ws.approved, corte_h)
-                except ValueError:
-                    asignacion = None
-        return material_fuera_de_plazo(svc, proyecto, alternativa.schedule, asignacion)
+            return datos["proyecto"], datos["asignacion"], "ficha"
+        proyecto = self.motor.ws.project
+        if not getattr(svc, "ciclos_acero", None):
+            return proyecto, None, "sin_ciclos_de_acero"
+        if svc.inventario.informe(svc)["faltantes"]:
+            return proyecto, None, "prudente_sin_corte_vigente"
+        corte_h = max(proyecto.status_h, _hora(proyecto, svc.hoy))
+        try:
+            return proyecto, asignar_ciclos(svc, proyecto, self.motor.ws.approved, corte_h), "corte_vigente"
+        except ValueError:
+            return proyecto, None, "prudente_asignacion_invalida"
+
+    def _fuera_de_plazo(self, propuesta, alternativa, base=None):
+        """Partidas de la alternativa que parten antes de su material. Llamar con svc.lock tomado.
+
+        Cada fila trae ``motivo`` (texto verificable) y, si es un ciclo de acero con asignación,
+        cuánto cubre bodega y cuánto depende del despacho."""
+        proyecto, asignacion, _ = base or self._criterio(propuesta)
+        ciclos = {f["partida"]: f for f in (asignacion or {}).get("ciclos", [])}
+        filas = material_fuera_de_plazo(self.abastecimiento, proyecto, alternativa.schedule, asignacion)
+        for f in filas:
+            ciclo = ciclos.get(f["partida"])
+            if ciclo is not None:
+                f["bodega_kg"], f["pendiente_despacho_kg"] = ciclo["cubierto_kg"], ciclo["pendiente_despacho_kg"]
+            f["motivo"] = razon_veto(f)
+        return filas
+
+    def veto_logistico(self, propuesta):
+        """Fuente única del veto logístico: la usan el chat, el guardián del motor y ``aprobar``.
+
+        Devuelve ``criterio`` (ver ``_criterio``), ``detalle`` y ``alternativas``: id de alternativa
+        -> filas de ``_fuera_de_plazo`` (solo las vetadas). Toma svc.lock (reentrante); no toma el
+        candado del motor, así que se puede llamar con o sin él según el orden svc -> motor.
+        """
+        with self.abastecimiento.lock:
+            base = self._criterio(propuesta)
+            vetadas = {}
+            for alternativa in propuesta.alternatives:
+                filas = self._fuera_de_plazo(propuesta, alternativa, base)
+                if filas:
+                    vetadas[alternativa.id] = filas
+            return dict(criterio=base[2], detalle=CRITERIOS[base[2]], alternativas=vetadas)
+
+    @property
+    def guardia_activa(self):
+        """El motor revalida el veto al aprobar con este puente (otro guardián lo reemplazaría)."""
+        return self.motor.approval_guard == self._validar_suministro
 
     def _validar_suministro(self, propuesta, alternativa):
-        """También cubre propuestas de clima o grúa enviadas directamente al motor."""
+        """Guardián del motor: también cubre propuestas de clima o grúa enviadas directo al motor."""
         fuera = self._fuera_de_plazo(propuesta, alternativa)
         if fuera:
-            raise StaleProposalError("Veto de abastecimiento: " + ", ".join(
-                f"{f['partida']} sin disponibilidad de {f['lote']}" for f in fuera[:3]))
+            raise StaleProposalError(mensaje_veto(fuera))
 
     def conciliar(self):
         ws, svc = self.motor.ws, self.abastecimiento
@@ -377,21 +449,15 @@ class Integracion:
                 # El adaptador de lectura puede consultar el servicio durante el cálculo.
                 conectar(escenario.ws, svc)
             propuesta = escenario.submit_events(eventos, cut_h=corte, time_budget_s=time_budget_s)
-            with svc.lock, self.motor.lock:
-                if self._revision() != revision:
-                    propuesta.status = ApprovalStatus.SUPERSEDED
-                    self.motor._mark(propuesta, RunState.SUPERSEDED, "revision_cambio_durante_calculo")
-                if propuesta.status == ApprovalStatus.PROPOSED:
-                    for anterior in self.motor.proposals.values():
-                        if anterior.status == ApprovalStatus.PROPOSED:
-                            anterior.status = ApprovalStatus.SUPERSEDED
-                            self.motor._mark(anterior, RunState.SUPERSEDED, f"reemplazada_por_{propuesta.id}")
-                            self.motor._save_proposal(anterior)
-                self.motor.proposals[propuesta.id] = propuesta
-                proyectos = getattr(self.motor, "_proposal_projects", {})
-                proyectos.update(getattr(escenario, "_proposal_projects", {}))
-                self.motor._proposal_projects = proyectos
-                self.motor._save_proposal(propuesta)
+            # Orden de candados: svc -> motor, el mismo de ReplanningService.approve con el guardián.
+            # svc.lock se mantiene hasta registrar, así ninguna aprobación se cuela entre medio.
+            with svc.lock:
+                with self.motor.lock:
+                    if self._revision() != revision:
+                        propuesta.status = ApprovalStatus.SUPERSEDED
+                        self.motor._mark(propuesta, RunState.SUPERSEDED, "revision_cambio_durante_calculo")
+                self.motor.register_external_proposal(propuesta, escenario.proposal_projects(propuesta.id),
+                                                      supersede_previous=True)
                 self.revisiones_propuestas[propuesta.id] = revision
                 comparacion = ficha(propuesta, foto, proyecto, svc, asignacion)
                 if motivo:
@@ -441,11 +507,10 @@ class Integracion:
                                 if a.id == alternativa_id), None)
             if guardada is None or alternativa is None:
                 raise ValueError("Propuesta o alternativa sin revisión de abastecimiento")
-            fuera = material_fuera_de_plazo(self.abastecimiento, guardada["proyecto"],
-                                            alternativa.schedule, guardada["asignacion"])
+            fuera = self._fuera_de_plazo(self.motor.proposals[propuesta_id], alternativa)
             if fuera:
-                raise ValueError("Veto de abastecimiento: " + ", ".join(
-                    f"{f['partida']} parte antes de que llegue {f['lote']}" for f in fuera[:3]))
+                raise ValueError(mensaje_veto(fuera))
+            # El motor vuelve a pasar por _validar_suministro (mismo criterio) antes de aplicar.
             programa = self.motor.approve(propuesta_id, alternativa_id, responsable)
             self.vigilada = None
             self.conciliar()

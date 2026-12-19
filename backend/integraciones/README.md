@@ -16,6 +16,7 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `chat.html` | Chat web para el celular, servido en `GET /terreno/chat` |
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
 | `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
+| `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: indicadores con semáforo, antes y después por piso, caso real |
 
 ## Demo
 
@@ -78,7 +79,7 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 - **Mensajes.** Cada `mensaje_id` se procesa una sola vez. Un reintento devuelve la misma respuesta con `repetido: true`, y el mismo id con otro texto da 409.
 - **Remitentes.** Solo los autorizados reportan y aprueban; el resto recibe 403. La lista se define en `CONSTRUCTIQ_TERRENO_REMITENTES="+569…=Ana Pérez;jefe_obra=Jefe de obra"`, y sin esa variable vale `jefe_obra`.
 - **Propuestas vencidas.** Si llegó otra novedad desde que se calculó la propuesta, `Integracion.aprobar` la rechaza y el chat pide reenviar el reporte (409).
-- **Material antes de su llegada.** Abastecimiento restringe cada partida pendiente a la disponibilidad de su lote antes de llamar al motor, y `Integracion.aprobar` veta la alternativa que use material antes de llegar (commit 7a2bc2e). El chat usa el mismo veto (`material_fuera_de_plazo`): una alternativa vetada no se ofrece como botón y queda en `descartadas`, porque tocarla terminaría en 409. Con la prevención activa no debería ocurrir, así que es solo un resguardo.
+- **Material antes de su llegada.** Abastecimiento restringe cada partida pendiente a la disponibilidad de su lote antes de llamar al motor, y `Integracion.aprobar` veta la alternativa que use material antes de llegar (commit 7a2bc2e). El chat usa el mismo veto (`Integracion.veto_logistico`, la regla única que también revalida el motor al aprobar): una alternativa vetada no se ofrece como botón y queda en `descartadas` con la razón verificable (fechas, lote y kg cubiertos por bodega), y el detalle va en `vetos` con el `criterio_veto` aplicado, porque tocarla terminaría en 409. Con la prevención activa no debería ocurrir, así que es solo un resguardo.
 
 ## Tiempos de cálculo
 
@@ -128,9 +129,28 @@ No lleva recursos ni asignaciones. Se escribe con `xml.etree` de la biblioteca e
 
 `test_mspdi_lee_el_xml_exportado` vuelve a leer el XML con la librería [`mspdi`](https://pypi.org/project/mspdi/), cuyo autor la verificó abriendo archivos en MS Project. La prueba es opcional: `mspdi` no está en `requirements.txt` y, si no está instalada, la prueba se salta (`pip install mspdi` para correrla). Además compara el orden de los elementos de cada tarea con el que `mspdi` midió en exportes reales. Esa comparación encontró un error: `ConstraintDate` iba justo después de `ConstraintType`. Según `mspdi`, en ese lugar MS Project descarta la fecha sin avisar y el programa vuelve a «lo antes posible». Ahora va después de `CalendarUID`.
 
+## Vista de gerencia
+
+`GET /terreno/gerencia` es un panel para pantalla de computador, con los datos clave para no tener que interpretarlos. Se actualiza solo cada 4 s: cuando el jefe de obra aprueba desde el chat, el panel cambia y marca los indicadores un momento. Los datos están en `GET /terreno/gerencia/resumen` (solo lectura, sin identidad, como los paneles de abastecimiento en modo demo).
+
+| Indicador | De dónde sale | Semáforo |
+|---|---|---|
+| Desvío del término | Término vigente contra el plan base (versión 1, la `original_schedule` de la primera aprobación). Si hay una propuesta abierta, también muestra cuánto se atrasa si no se decide | Verde sin atraso, ámbar hasta 7 días, rojo sobre 7 |
+| Costo estimado del atraso | Días de desvío por el costo diario de la obra, más las primas aprobadas | Gris si hay atraso y no se conoce el costo diario |
+| Lotes en riesgo | Lotes en riesgo y las próximas entregas, con la holgura de `Integracion.sensibilidad`: «puede atrasarse hasta X días sin mover el término» | Rojo si un lote mueve el término, ámbar si está en riesgo pero la holgura lo absorbe |
+| Decisiones | Aprobadas (`motor.history`) y por decidir (propuestas abiertas) | Ámbar si hay algo por decidir |
+
+**Costo diario.** El caso base no lo trae, y el agente no inventa datos. Sin `CONSTRUCTIQ_COSTO_DIARIO_CLP` (en pesos, por ejemplo `2.500.000`) o `budget.daily_avoidable_cost_clp` en el proyecto, el panel muestra «Sin dato» y dice cuántos días faltan por valorizar.
+
+**Antes y después.** Es un Gantt por piso con el plan anterior a la última aprobación y el vigente. Los pisos cuyas fechas cambiaron quedan en cian.
+
+**Caso real.** Los datos del Edificio Brisas de Costa Laguna salen de `data/caso_base.json`: 18 meses planificados y 23 reales, 2 pisos/mes proyectados y 1,33 reales. El ritmo del motor sale de `docs/motor/calibracion_pisos.json`. Con 2 cuadrillas de enfierradura y 2 de moldaje (2-2-1-1, 6 pisos medidos), el motor da 1,33 pisos/mes. La calibración advierte que es una coincidencia que falta validar con los mentores, y el panel lo dice. El caso base de la demo usa 1-1-1-1, que da 0,94 pisos/mes.
+
 ## Aprobación de eventos que no son de material
 
-Las propuestas de material salen de `Integracion.proponer` y se aprueban con `Integracion.aprobar`, que comprueba que el corte de abastecimiento siga vigente. Los eventos de grúa o clima (`RESOURCE_UNAVAILABLE`, `WEATHER`) irán directo al motor con `ReplanningService.submit_events`, así que `Integracion` no conoce esas propuestas. `ReplanningService.approve` no consulta el veto de abastecimiento (pendiente con el motor en el README de abastecimiento), así que `SesionTerreno.aprobar` revisa `material_fuera_de_plazo` antes de aprobar, aprueba con `motor.approve` y luego llama a `Integracion.conciliar()` con el candado de abastecimiento, para que los lotes y los ciclos sigan el programa nuevo. Lo cubren `test_aprobar_evento_directo_al_motor_y_conciliar` y `test_aprobacion_directa_respeta_el_veto_de_abastecimiento`. Si abastecimiento expone un método para esto, se reemplaza esa rama.
+Las propuestas de material salen de `Integracion.proponer` y se aprueban con `Integracion.aprobar`, que comprueba que el corte de abastecimiento siga vigente. Los eventos de grúa o clima (`RESOURCE_UNAVAILABLE`, `WEATHER`) van directo al motor con `ReplanningService.submit_events` y no tienen ficha de abastecimiento. `SesionTerreno.aprobar` revisa primero el estado de la propuesta y el veto con la regla única (para responder con la razón verificable) y aprueba con `motor.approve`: el guardián que `Integracion` registra en el motor (`register_approval_guard`) revalida el veto con el estado vigente y con los candados tomados, y luego se llama a `Integracion.conciliar()` para que los lotes y los ciclos sigan el programa nuevo. Si el motor no tiene ese guardián, el chat no aprueba.
+
+**Veto único (P0 de Alexis).** Antes, el chat evaluaba las propuestas directas con `material_fuera_de_plazo(..., asignacion=None)`: trataba todo el acero como pendiente de despacho y vetaba ciclos cubiertos por reservas de bodega, mientras el guardián del motor (PR #15) calculaba la asignación con el corte vigente y aprobaba la misma alternativa. Ahora hay una sola regla, `Integracion.veto_logistico(propuesta)`, que usan el chat, `Integracion.aprobar` y el guardián del motor. Declara el criterio aplicado: `ficha`, `corte_vigente`, o `prudente_*` cuando no hay corte verificable o las reservas no se pueden asignar (entonces se veta todo el acero que depende del despacho). Lo cubren `test_veto_unico.py` (incluido el caso de los 29.001 kg de AC-P2 reservados, por grúa y por clima, y una prueba de propiedades) y `test_veto_llm.py` (misma factibilidad sin LLM, con LLM activo y con respaldo determinista).
 
 ## Pendientes
 
