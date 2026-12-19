@@ -166,7 +166,7 @@ Lo que integraciones va a usar tal como está:
 
 - **`parse_feedback(texto)`** produce `FeedbackConstraints`: `forbid_kinds`, `max_incremental_cost_clp`, `max_makespan_h` y `unparsed`. El monto lo lee `ajuste.interpretar` (pedido 8). El chat dice lo que no se entendió («No entendí: …») en vez de adivinarlo.
 - **`ReplanningService.replan(constraints=...)`** recalcula con los eventos abiertos del motor principal. Sirve para los eventos directos (grúa, clima).
-- **Hipótesis a pedido:** el chat no tiene cómo pedir «evalúa la cuadrilla adicional». Mientras tanto, usa `replan` con `forbid_kinds` = todos los tipos menos el elegido, para que el investigador se concentre en ese tipo. Funciona solo si esa hipótesis está entre las candidatas que el orquestador deriva de la cadena crítica y si el atraso residual supera la tolerancia (pedido 6).
+- **Hipótesis a pedido:** el chat no tiene cómo pedir «evalúa la cuadrilla adicional». Mientras tanto, usa `replan` con `forbid_kinds` = todos los tipos menos el elegido, para que el investigador se concentre en ese tipo. Funciona solo si esa hipótesis está entre las candidatas que el orquestador deriva de la cadena crítica y si el atraso residual supera la tolerancia (pedido 6). Por eso el chat solo habilita esos tipos (`Orchestrator.propose_hypotheses` sobre `restricciones_activas`), da más `time_budget_s` a la corrida del botón para que el investigador alcance a evaluar, y responde el motivo real si no lo hizo. Cuando se fusione el #25, `/analisis_ampliado` puede reemplazar ese recálculo.
 
 ## Pedidos
 

@@ -14,6 +14,8 @@ from backend.abastecimiento import reglas
 from constructiq.agents.feedback import HYPOTHESIS_KINDS, FeedbackConstraints
 from constructiq.domain.models import ApprovalStatus
 
+from .ajuste import NOMBRES_HIPOTESIS, tipo_hipotesis
+from .analisis import NO_APLICA
 from .api import crear_app_demo
 from .test_api import FRASE_PROPUESTA, RAPIDO, enviar
 
@@ -38,6 +40,23 @@ def sesion_de(cliente):
 def ajustar(cliente, propuesta_id, texto, mid="AJ-1", remitente="jefe_obra"):
     return cliente.post("/terreno/ajustar", json=dict(mensaje_id=mid, propuesta_id=propuesta_id,
                                                       remitente=remitente, texto=texto))
+
+
+def hipotesis(cliente, propuesta_id, tipo, mid):
+    return cliente.post("/terreno/hipotesis", json=dict(mensaje_id=mid, propuesta_id=propuesta_id,
+                                                        remitente="jefe_obra", tipo=tipo)).json()
+
+
+def revisar_respuesta_de_hipotesis(h, nueva, tipo):
+    """«Evalué» solo si la traza registra la evaluación; si no, el motivo real (nunca el genérico)."""
+    nombre = NOMBRES_HIPOTESIS[tipo]
+    evaluada = any(tipo_hipotesis((t.get("detail") or {}).get("id")) == tipo
+                   for t in nueva.trace if t.get("action") == "hipotesis_evaluada")
+    assert h["resumen"].startswith(f"Evalué {nombre}" if evaluada else f"No evalué {nombre}:"), h["resumen"]
+    assert "pedido 6" not in h["resumen"]
+    detencion = [t["detail"] for t in nueva.trace if t.get("action") == "detencion"]
+    if not evaluada and detencion and detencion[-1].get("reason") == "tiempo de calculo agotado":
+        assert "se acabó el tiempo de cálculo antes de evaluarla" in h["resumen"]
 
 
 def analisis(cliente, propuesta_id, remitente="jefe_obra"):
@@ -126,12 +145,20 @@ def test_ajustar_evento_directo_recalcula_y_reemplaza(cliente):
                                                        remitente="jefe_obra"))
     assert viejo.status_code == 409
 
-    # Hipótesis a pedido: recalcula con solo ese tipo y dice qué pasó con ella según la traza.
-    h = cliente.post("/terreno/hipotesis", json=dict(mensaje_id="G-3", propuesta_id=a["propuesta_id"],
-                                                     remitente="jefe_obra", tipo="add_crew")).json()
-    assert h["resumen"].startswith("Evalué cuadrilla adicional.")
-    assert "cuadrilla adicional" in h["resumen"].split(".", 1)[1]
+    # Un tipo que el investigador no deriva de la cadena crítica no recalcula: lo dice y ya.
+    aplicables = sesion._aplicables(nueva)
+    no_aplica = next(k for k in HYPOTHESIS_KINDS if k not in aplicables)
+    n = hipotesis(cliente, a["propuesta_id"], no_aplica, "G-N")
+    assert n["estado"] == "sin_cambios" and n["propuesta_id"] == a["propuesta_id"] and not n.get("reemplaza")
+    assert n["resumen"].startswith(f"No evalué {NOMBRES_HIPOTESIS[no_aplica]}: {NO_APLICA.lower()}")
+    tipo = next(iter(sorted(aplicables - {"extended_shift"})), None)  # el turno extendido lo excluyó el jefe
+    if tipo is None:
+        return
+
+    # Hipótesis a pedido: recalcula con solo ese tipo, con tiempo para evaluarla, y dice qué pasó.
+    h = hipotesis(cliente, a["propuesta_id"], tipo, "G-3")
     assert h["reemplaza"] == a["propuesta_id"] and h["condiciones"] == a["condiciones"]
+    revisar_respuesta_de_hipotesis(h, sesion.motor.proposals[h["propuesta_id"]], tipo)
     ultima = sesion.motor.proposals[h["propuesta_id"]]
     assert sesion.condiciones[ultima.id].forbid_kinds == ["extended_shift"]  # la exploración no queda como condición
 
@@ -251,17 +278,20 @@ def test_diagnostico_cuando_queda_atraso(cliente):
         assert d["restriccion_activa"].startswith(f"Cadena crítica de {acciones['restricciones_activas']['length']}")
     assert [b["tipo"] for b in d["botones"]] == list(HYPOTHESIS_KINDS)
     assert analisis(cliente, pid).json()["diagnostico"]["texto"] == d["texto"]
-    # Propuesta de material: la hipótesis recalcula con Integracion.proponer(constraints=...) (PR #21).
-    assert all(b["recalcula"] for b in d["botones"])
+    # Solo tienen botón las hipótesis que el investigador deriva de la cadena crítica; las demás, atenuadas.
+    aplicables = sesion_de(cliente)._aplicables(propuesta)
+    for b in d["botones"]:
+        assert b["habilitado"] == b["recalcula"] == (b["tipo"] in aplicables)
+        if b["tipo"] not in aplicables:
+            assert b["nota"] == NO_APLICA
+    tipo = next((k for k in HYPOTHESIS_KINDS if k in aplicables), None)
+    if tipo is None:
+        return
 
-    h = cliente.post("/terreno/hipotesis", json=dict(mensaje_id="H-1", propuesta_id=pid, remitente="jefe_obra",
-                                                     tipo="add_crew")).json()
+    # Propuesta de material: la hipótesis recalcula con Integracion.proponer(constraints=...) (PR #21).
+    h = hipotesis(cliente, pid, tipo, "H-1")
     assert h["recalculado"] is True and h["reemplaza"] == pid and h["propuesta_id"] != pid
-    assert h["resumen"].startswith("Evalué cuadrilla adicional.")
-    nueva = sesion_de(cliente).motor.proposals[h["propuesta_id"]]
-    evaluada = any((t.get("detail") or {}).get("id", "").startswith("H-crew")
-                   for t in nueva.trace if t.get("action") == "hipotesis_evaluada")
-    assert ("El agente evaluó cuadrilla adicional" in h["resumen"]) == evaluada
+    revisar_respuesta_de_hipotesis(h, sesion_de(cliente).motor.proposals[h["propuesta_id"]], tipo)
     assert propuesta.status == ApprovalStatus.SUPERSEDED
 
 

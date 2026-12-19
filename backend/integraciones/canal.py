@@ -44,7 +44,8 @@ from constructiq.domain.integrity import schedule_hash
 from constructiq.domain.models import ApprovalStatus, Proposal
 
 from .ajuste import EJEMPLO, NOMBRES_HIPOTESIS, combinar, describir, frase, fuera_de_condiciones, interpretar
-from .analisis import Analisis, Diagnostico, construir, corte_h, diagnostico, hipotesis_evaluadas, motivo_traza
+from .analisis import (NO_APLICA, Analisis, Diagnostico, construir, corte_h, diagnostico, hipotesis_aplicables,
+                       hipotesis_evaluadas, motivo_traza)
 
 from .config import ConfigTerreno
 from .normalizador import EstadoNormalizacion, Resultado, procesar
@@ -52,6 +53,9 @@ from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, ex
 
 log = logging.getLogger(__name__)
 MAX_OPCIONES = 3
+ID_PASIVO = "A0"  # el orquestador siempre llama A0 a «Mantener orden vigente (pasivo)»
+NOMBRE_MANTENER = "Mantener el programa actual"
+MARGEN_HIPOTESIS_S = 1.5  # generate_baseline y verificación de cada hipótesis, sobre los solves
 # Rótulo con que se suma la respuesta del jefe de obra al mensaje que quedó con una pregunta.
 ROTULOS = {"piso": "Piso:", "material": "Material:", "fecha": "Nueva entrega:", "inicio": "Desde:",
            "fin": "Hasta:"}
@@ -372,6 +376,7 @@ class SesionTerreno:
             motivos[aid] = "no es ejecutable según la ficha de abastecimiento"
         for aid, razones in fuera.items():
             motivos.setdefault(aid, "no cumple tus condiciones: " + "; ".join(razones))
+        alternativas = self._sin_repetir_el_pasivo(alternativas, motivos)
         ofrecidas = {o.alternativa_id for o in alternativas}
         # Misma regla que opciones(): duplicada = mismo programa (huella), no mismo plazo, costo y cambios.
         huellas = {schedule_hash(a.schedule): a.id for a in propuesta.alternatives if a.id in ofrecidas}
@@ -388,6 +393,40 @@ class SesionTerreno:
             else:
                 motivos[a.id] = f"fuera de las {MAX_OPCIONES} mejores"
         return alternativas, motivos, veto, vetos
+
+    @staticmethod
+    def _sin_repetir_el_pasivo(alternativas: list[Opcion], motivos: dict[str, str]) -> list[Opcion]:
+        """Si la recomendada no termina antes que mantener el orden vigente, una sola opción: el pasivo.
+
+        Dos opciones con los mismos días no son una decisión. El pasivo se ofrece como «Mantener el
+        programa actual», sin marca de recomendada, y las que no ganan días no se ofrecen (el motivo
+        queda en el panel). Una opción que sí termina antes que el pasivo se sigue ofreciendo.
+        """
+        pasivo = next((o for o in alternativas if o.alternativa_id == ID_PASIVO), None)
+        recomendada = next((o for o in alternativas if o.recomendada), None)
+        if pasivo is None or recomendada is None or recomendada is pasivo \
+                or recomendada.dias_atraso < pasivo.dias_atraso:
+            return alternativas
+        mejores = [o for o in alternativas if o is not pasivo and o.dias_atraso < pasivo.dias_atraso]
+        for o in alternativas:
+            if o is not pasivo and o not in mejores:
+                motivos[o.alternativa_id] = "mismo atraso que mantener el programa actual"
+        mantener = pasivo.model_copy(update={"nombre": NOMBRE_MANTENER, "recomendada": False})
+        return [o.model_copy(update={"opcion": i}) for i, o in enumerate([*mejores, mantener], start=1)]
+
+    def _aplicables(self, propuesta: Proposal) -> set[str]:
+        return hipotesis_aplicables(propuesta, self.motor.ws.project, self.motor.cfg)
+
+    def _tiempo_hipotesis(self) -> float:
+        """Plazo de la corrida de un botón: el normal más lo que necesitan las variantes y las hipótesis.
+
+        Con el plazo normal, A1 (acotado por cp_time_s) se lleva casi todo y el investigador se detiene
+        sin evaluar nada («tiempo de cálculo agotado»). Cada hipótesis resuelve dos veces con
+        hypothesis_cp_time_s (con y sin el imprevisto) y antes corren las variantes de estabilidad.
+        """
+        cfg = self.motor.cfg
+        extra = (len(cfg.epsilon_steps_h) + 2 * cfg.max_hypotheses) * cfg.hypothesis_cp_time_s
+        return self.time_budget_s + extra + MARGEN_HIPOTESIS_S
 
     def _con_calculo(self, resumen_base: str, calculo: dict, base: dict) -> RespuestaChat:
         estado = calculo["estado"]
@@ -422,7 +461,8 @@ class SesionTerreno:
         condiciones = self.condiciones.get(propuesta.id)
         nota = nota_calculo(propuesta)
         diag = diagnostico(propuesta, self.motor.ws.project, condiciones,
-                           [o.alternativa_id for o in alternativas], motivos, nota_calculo=nota)
+                           [o.alternativa_id for o in alternativas], motivos, nota_calculo=nota,
+                           aplicables=self._aplicables(propuesta))
         base = dict(base, vetos=detalle, criterio_veto=veto["criterio"], diagnostico=diag)
         base["condiciones"] = describir(condiciones)
         impacto = _dias(max(0, propuesta.passive_makespan_h - propuesta.baseline_makespan_h))
@@ -521,37 +561,90 @@ class SesionTerreno:
         if condiciones is not None and solicitud.tipo in condiciones.forbid_kinds:
             resumen = f"No evalué {nombre}: lo descartaste en tus condiciones ({frase(describir(condiciones))})."
             return RespuestaChat(estado="sin_cambios", resumen=resumen, texto=resumen, **base)
-        # Solo para este cálculo: los demás tipos quedan fuera. Las condiciones del jefe se mantienen.
+        aplicables = self._aplicables(propuesta)
+        if solicitud.tipo not in aplicables:
+            resumen = (f"No evalué {nombre}: {NO_APLICA.lower()}. El agente no la derivó de la cadena "
+                       f"crítica de esta propuesta.")
+            return RespuestaChat(estado="sin_cambios", resumen=resumen, texto=resumen, **base)
+        # Solo para este cálculo: los demás tipos quedan fuera y hay tiempo para evaluar este. Las
+        # condiciones del jefe se mantienen. El encabezado se completa con lo que dice la traza.
         otros = [k for k in HYPOTHESIS_KINDS if k != solicitud.tipo]
         corrida = combinar(condiciones, FeedbackConstraints(forbid_kinds=otros, source_text=f"evaluar {nombre}"))
-        respuesta = self._recalcular(propuesta, corrida, condiciones, solicitud.mensaje_id,
-                                     encabezado=f"Evalué {nombre}.")
+        marca = f"«{nombre}»"
+        respuesta = self._recalcular(propuesta, corrida, condiciones, solicitud.mensaje_id, encabezado=marca,
+                                     time_budget_s=self._tiempo_hipotesis())
         nueva = self.motor.proposals.get(respuesta.propuesta_id) if respuesta.propuesta_id else None
-        if nueva is not None and nueva.id != propuesta.id:
-            antes = f"Evalué {nombre}."
-            despues = f"{antes} {self._lo_que_dice_la_traza(nueva, solicitud.tipo)}"
-            respuesta = respuesta.model_copy(update={"resumen": respuesta.resumen.replace(antes, despues, 1),
-                                                     "texto": respuesta.texto.replace(antes, despues, 1)})
-        return respuesta
+        despues = (self._lo_que_dice_la_traza(nueva, solicitud.tipo) if nueva is not None and nueva.id != propuesta.id
+                   else f"No pude evaluar {nombre}.")
+        return respuesta.model_copy(update={"resumen": respuesta.resumen.replace(marca, despues, 1),
+                                            "texto": respuesta.texto.replace(marca, despues, 1)})
 
-    @staticmethod
-    def _lo_que_dice_la_traza(propuesta: Proposal, tipo: str) -> str:
+    def _variante(self, hipotesis_id: str) -> str:
+        """Nombre legible de una variante: H-crew-hor → «Cuadrilla hormigonado»; las demás, su id."""
+        if hipotesis_id.startswith("H-crew-"):
+            rid = hipotesis_id[len("H-crew-"):]
+            recurso = next((r for r in self.motor.ws.project.resources if r.id == rid), None)
+            if recurso is not None and recurso.name:
+                return recurso.name
+        return hipotesis_id
+
+    def _hay_tarifas(self) -> bool:
+        """¿El proyecto trae costo horario de alguna cuadrilla? Sin él, un costo de horas extra 0 no es dato."""
+        return any(r.type.value == "CREW" and r.cost_per_hour_clp for r in self.motor.ws.project.resources)
+
+    def _lo_que_dice_la_traza(self, propuesta: Proposal, tipo: str) -> str:
+        """Lo que pasó con la hipótesis en la corrida del botón, según la traza. «Evalué» solo si se evaluó."""
         nombre = NOMBRES_HIPOTESIS[tipo]
         evaluadas = [h for h in hipotesis_evaluadas(propuesta) if h.tipo == tipo]
         if evaluadas:
-            h = evaluadas[-1]
-            falta = f"; falta {', '.join(h.falta)}" if h.falta else ""
-            if (h.mejora_dias or 0) > 0:
-                return f"El agente evaluó {nombre} ({h.id}): mejora el plazo {_texto_dias(h.mejora_dias)}{falta}."
-            return f"El agente evaluó {nombre} ({h.id}): no mejora el plazo{falta}."
-        if any(t.get("action") == "omitido" for t in propuesta.trace if t.get("type") == "decision"):
-            return f"El investigador no evaluó hipótesis: {motivo_traza(propuesta)}."
-        return (f"El agente no evaluó {nombre}: no está entre las hipótesis que salen de los datos de esta "
-                "propuesta (pedido 6 del contrato).")
+            legibles = [self._variante(h.id) for h in evaluadas]
+            # Las variantes van entre paréntesis solo si tienen nombre (cuadrillas): «H-shift» no dice nada.
+            variantes = (f" ({', '.join(legibles)})" if any(v != h.id for v, h in zip(legibles, evaluadas)) else "")
+            mejores = [h for h in evaluadas if (h.mejora_dias or 0) > 0]
+            if not mejores:
+                ninguna = "ninguna acorta" if len(evaluadas) > 1 else "no acorta"
+                return f"Evalué {nombre}{variantes}: {ninguna} el término respecto de la reprogramación."
+            h = max(mejores, key=lambda x: x.mejora_dias)
+            alt = next((a for a in propuesta.alternatives if a.id == h.alternativa), None)
+            con = f" con {self._variante(h.id)}" if len(evaluadas) > 1 else ""
+            if alt is None:
+                return (f"Evalué {nombre}{variantes}:{con} el término mejora {_texto_dias(h.mejora_dias)} "
+                        "respecto de la reprogramación.")
+            # Respecto del programa vigente, no de la reprogramación: el turno extendido cambia el
+            # calendario de toda la obra restante y puede terminar semanas antes, no solo recuperar.
+            d = _dias(alt.makespan_h - propuesta.baseline_makespan_h)
+            queda = (f"el término quedaría {_texto_dias(-d)} antes del programa vigente" if d < 0
+                     else "el término quedaría sin atraso" if d == 0
+                     else f"el término quedaría con {_texto_dias(d)} de atraso")
+            if alt.cost_clp > 0:
+                costo = f", con un costo adicional de {_clp(alt.cost_clp)}"
+            elif not self._hay_tarifas():
+                costo = "; costo sin dato: el caso no trae el costo horario de las cuadrillas"
+            else:
+                costo = ", sin costo adicional"
+            faltan = [e.replace("_", " ") for e in (alt.missing_evidence or h.falta)] if not alt.approvable else []
+            vetada = alt.id in self._vetos(propuesta)
+            if vetada:  # el detalle (partida, lote, fechas) va en la línea «No se ofrece …» del chat
+                aprobar = (" No se ofrece como opción: usaría material antes de su llegada (detalle abajo)"
+                           + (f" y falta confirmar {', '.join(faltan)}" if faltan else "") + ".")
+            elif faltan:
+                aprobar = f" No se ofrece como opción hasta confirmar: {', '.join(faltan)}."
+            else:
+                aprobar = ""
+            return f"Evalué {nombre}{variantes}:{con} {queda}{costo}.{aprobar}"
+        decisiones = {t.get("action"): t.get("detail") or {} for t in propuesta.trace if t.get("type") == "decision"}
+        razon = decisiones.get("detencion", {}).get("reason")
+        if razon == "tiempo de calculo agotado":
+            return f"No evalué {nombre}: se acabó el tiempo de cálculo antes de evaluarla."
+        if razon == "recuperacion suficiente":
+            return f"No evalué {nombre}: la reprogramación ya recupera el atraso."
+        if "omitido" in decisiones:
+            return f"No evalué {nombre}: el investigador no se activó ({motivo_traza(propuesta)})."
+        return f"No evalué {nombre}: {NO_APLICA.lower()}."
 
     def _recalcular(self, propuesta: Proposal, corrida: FeedbackConstraints,
                     condiciones: Optional[FeedbackConstraints], mensaje_id: str, *, encabezado: str,
-                    no_entendido: Optional[list[str]] = None) -> RespuestaChat:
+                    no_entendido: Optional[list[str]] = None, time_budget_s: Optional[float] = None) -> RespuestaChat:
         """Recalcula con ``corrida``; la propuesta resultante hereda ``condiciones`` (las del jefe de obra).
 
         Evento directo: ``motor.replan``. Material: ``Integracion.proponer(constraints=...)`` (PR #21),
@@ -560,14 +653,13 @@ class SesionTerreno:
         """
         base = dict(mensaje_id=mensaje_id, no_entendido=no_entendido or [])
         material = propuesta.id in self.integracion.revisiones_propuestas
+        plazo = self.time_budget_s if time_budget_s is None else time_budget_s
         try:
             if not material:
-                nueva = self.motor.replan(cut_h=corte_h(propuesta), constraints=corrida,
-                                          time_budget_s=self.time_budget_s)
+                nueva = self.motor.replan(cut_h=corte_h(propuesta), constraints=corrida, time_budget_s=plazo)
                 calculo = dict(estado=nueva.status.value, propuesta=nueva, comparacion=None)
             else:
-                calculo = self.integracion.proponer(dict(self.evidencias), time_budget_s=self.time_budget_s,
-                                                    constraints=corrida)
+                calculo = self.integracion.proponer(dict(self.evidencias), time_budget_s=plazo, constraints=corrida)
         except Exception as error:
             log.exception("No se pudo recalcular %s", propuesta.id)
             resumen = f"No se pudo recalcular: {error}. La propuesta anterior sigue vigente."
@@ -589,7 +681,7 @@ class SesionTerreno:
         alternativas, motivos, _, _ = self._clasificar(propuesta)
         return construir(propuesta, self.integracion, ofrecidas=[o.alternativa_id for o in alternativas],
                          motivos=motivos, condiciones=self.condiciones.get(propuesta.id),
-                         costo_diario_clp=costo_diario_clp)
+                         aplicables=self._aplicables(propuesta), costo_diario_clp=costo_diario_clp)
 
     # ------------------------------------------------------------------ aprobación
     def aprobar(self, solicitud: SolicitudAprobacion) -> RespuestaAprobacion:

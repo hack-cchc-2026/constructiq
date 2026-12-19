@@ -20,6 +20,7 @@ falta queda en ``None`` y el chat dice «Sin dato». Nada se estima aquí.
 from __future__ import annotations
 
 import json
+import logging
 from collections import defaultdict
 from typing import Literal, Optional
 
@@ -29,6 +30,8 @@ from backend.abastecimiento import reglas
 from backend.abastecimiento.comparacion import _fecha, _hora
 from constructiq.agents.feedback import HYPOTHESIS_KINDS, FeedbackConstraints
 from constructiq.domain.models import ApprovalStatus, Proposal
+
+log = logging.getLogger(__name__)
 
 from .ajuste import NOMBRES_HIPOTESIS, clp, describir, tipo_hipotesis
 
@@ -271,6 +274,32 @@ def corte_h(propuesta: Proposal) -> Optional[int]:
     return None if d is None else d.get("cut_h")
 
 
+NO_APLICA = "No aplica a este imprevisto"
+
+
+def hipotesis_aplicables(propuesta: Proposal, proyecto=None, cfg=None) -> set[str]:
+    """Tipos de hipótesis que el investigador deriva de la cadena crítica de esta propuesta.
+
+    Es la regla del propio orquestador (``Orchestrator.propose_hypotheses``, sin límite) sobre la
+    cadena que dejó en la traza (``restricciones_activas``): un botón de otro tipo nunca puede servir,
+    porque al tocarlo el investigador no tendría ninguna hipótesis de ese tipo que evaluar. No basta
+    con ``hipotesis_seleccionadas``: el investigador elige solo las ``max_hypotheses`` primeras, y en la
+    grúa de 5 días el turno extendido (siempre candidato) a veces queda cuarto. Sin la cadena o sin
+    ``proyecto``/``cfg``, se usan las seleccionadas. Sin investigador activado, ninguna aplica.
+    """
+    cadena = _ultima(propuesta, "restricciones_activas")
+    if cadena is not None and proyecto is not None and cfg is not None:
+        from types import SimpleNamespace
+        from constructiq.agents.orchestrator import Orchestrator
+        try:
+            candidatas = Orchestrator.propose_hypotheses(SimpleNamespace(cfg=cfg), cadena, proyecto, limit=None)
+            return {h.kind for h in candidatas}
+        except (KeyError, TypeError, AttributeError):
+            log.warning("No se pudieron derivar las hipótesis de %s; se usan las seleccionadas", propuesta.id)
+    seleccion = _ultima(propuesta, "hipotesis_seleccionadas") or {}
+    return {t for t in (tipo_hipotesis(i) for i in seleccion.get("ids") or []) if t}
+
+
 def motivo_traza(propuesta: Proposal) -> Optional[str]:
     """Por qué el investigador se detuvo o no se activó, tal como lo registra la traza."""
     for accion, clave in (("detencion", "reason"), ("sin_mejoras", "detail"), ("omitido", "reason")):
@@ -323,10 +352,13 @@ def _mejor(propuesta: Proposal):
 
 def diagnostico(propuesta: Proposal, proyecto,
                 condiciones: Optional[FeedbackConstraints] = None, ofrecidas: Optional[list[str]] = None,
-                motivos: Optional[dict[str, str]] = None, nota_calculo: Optional[str] = None) -> Optional[Diagnostico]:
+                motivos: Optional[dict[str, str]] = None, nota_calculo: Optional[str] = None,
+                aplicables: Optional[set[str]] = None) -> Optional[Diagnostico]:
     """Solo si la mejor alternativa ofrecida deja atraso: impacto, por qué no hay más y qué probar.
 
     ``nota_calculo`` es la nota del canal (``canal.nota_calculo``): si viene, encabeza la línea del chat.
+    ``aplicables``: tipos de hipótesis con botón habilitado (por defecto, los que seleccionó el
+    investigador para esta propuesta); los demás van atenuados con «No aplica a este imprevisto».
 
     ``ofrecidas`` y ``motivos`` vienen de la clasificación del canal (veto, ficha, condiciones). Si el
     agente encontró algo mejor que no se ofrece, se dice cuál y por qué.
@@ -347,6 +379,7 @@ def diagnostico(propuesta: Proposal, proyecto,
     evaluadas = hipotesis_evaluadas(propuesta)
     motivo = motivo_traza(propuesta)
     activa = restriccion_activa(propuesta, proyecto)
+    aplicables = hipotesis_aplicables(propuesta) if aplicables is None else aplicables
     botones = []
     for tipo in HYPOTHESIS_KINDS:
         previas = [h for h in evaluadas if h.tipo == tipo]
@@ -358,8 +391,11 @@ def diagnostico(propuesta: Proposal, proyecto,
         prohibida = condiciones is not None and tipo in condiciones.forbid_kinds
         if prohibida:
             nota = "la descartaste en tus condiciones"
-        botones.append(Boton(tipo=tipo, nombre=NOMBRES_HIPOTESIS[tipo], recalcula=not prohibida,
-                             habilitado=not prohibida, nota=nota))
+        elif tipo not in aplicables:
+            nota = NO_APLICA
+        habilitado = not prohibida and tipo in aplicables
+        botones.append(Boton(tipo=tipo, nombre=NOMBRES_HIPOTESIS[tipo], recalcula=habilitado,
+                             habilitado=habilitado, nota=nota))
     linea = f"{nota_calculo or f'Quedan {_n_dias(residual)} de atraso.'} {VER_DETALLE}"
     texto = f"Impacto estimado: {dias(impacto)} días."
     if recupera <= 0:
@@ -527,7 +563,7 @@ def _verificaciones(propuesta: Proposal) -> list[Verificacion]:
 
 # ---------------------------------------------------------------------- objeto completo
 def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos: dict[str, str],
-              condiciones: Optional[FeedbackConstraints],
+              condiciones: Optional[FeedbackConstraints], aplicables: Optional[set[str]] = None,
               costo_diario_clp: Optional[int]) -> Analisis:
     """``ofrecidas`` y ``motivos`` los decide el canal (veto, ficha, condiciones): aquí solo se muestran."""
     svc = integracion.abastecimiento
@@ -624,7 +660,7 @@ def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos
         hipotesis=hipotesis_evaluadas(propuesta), costos=costos, costo_diario_clp=diario,
         costo_diario_fuente=fuente, dependencias=dependencias, supuestos=supuestos, evidencia_pendiente=pendiente,
         condiciones=describir(condiciones),
-        diagnostico=diagnostico(propuesta, proyecto, condiciones, ofrecidas, motivos),
+        diagnostico=diagnostico(propuesta, proyecto, condiciones, ofrecidas, motivos, aplicables=aplicables),
         tiempos=Tiempos(estado_corrida=metricas.get("state"), solver_s=metricas.get("solver_time_s"),
                         total_s=metricas.get("wall_time_s"), herramientas=metricas.get("tool_calls"),
                         fallidas=metricas.get("failed_tool_calls")),

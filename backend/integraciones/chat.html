@@ -359,10 +359,10 @@ function bienvenida() {
   b.insertBefore(caja, b.querySelector(".hora"));
 }
 
-function escribiendo() {
+function escribiendo(texto = "El agente está evaluando alternativas y verificando que se puedan ejecutar…") {
   const b = burbuja("agente",
     '<div class="escribiendo"><span class="puntos"><i></i><i></i><i></i></span>' +
-    '<span>El agente está evaluando alternativas y verificando que se puedan ejecutar… ' +
+    `<span>${escapar(texto)} ` +
     '<span class="seg">0 s</span></span></div>');
   const inicio = Date.now();
   const seg = b.querySelector(".seg");
@@ -562,7 +562,8 @@ async function hipotesis(propuestaId, h, id = nuevoId(), reintento = false) {
   if (ocupado) return;
   if (!reintento) burbuja("usuario", `<p>Probar: ${escapar(h.nombre)}</p>`);
   ocupar(true);
-  const listo = escribiendo();
+  // La corrida de un botón tiene más plazo que una propuesta, para que el investigador alcance a evaluarla.
+  const listo = escribiendo(`El agente está evaluando ${h.nombre}: recalcula y verifica cada variante…`);
   try {
     const r = await post("/terreno/hipotesis", {mensaje_id: id, propuesta_id: propuestaId, remitente: REMITENTE, tipo: h.tipo});
     listo();
