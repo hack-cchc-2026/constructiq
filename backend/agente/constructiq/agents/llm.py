@@ -37,17 +37,36 @@ class NullProvider:
 class _OpenAICompatible:
     name = "openai-compatible"
 
+    # Circuito: tras FALLOS_MAX fallos seguidos no se llama al proveedor durante ENFRIAMIENTO_S;
+    # cada llamada en ese lapso falla al instante y rige el respaldo determinista.
+    FALLOS_MAX = 3
+    ENFRIAMIENTO_S = 60.0
+
     def __init__(self, base_url: str, model: str, api_key: str | None):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key
+        # Tope de tokens de salida por llamada (CONSTRUCTIQ_LLM_MAX_TOKENS, defecto 512).
+        self.max_tokens = int(os.environ.get("CONSTRUCTIQ_LLM_MAX_TOKENS", "512"))
+        self._client = None  # httpx.Client reutilizado: evita abrir una conexion TLS por llamada
+        self._fallos = 0
+        self._abierto_hasta = 0.0
+
+    def _cliente(self):
+        if self._client is None:
+            import httpx
+            self._client = httpx.Client()
+        return self._client
 
     def chat(self, messages, tools=None, timeout_s=30.0):
         try:
-            import httpx
+            import httpx  # noqa: F401
         except ImportError as exc:  # pragma: no cover
             raise LLMError("httpx no instalado") from exc
-        body: dict[str, Any] = {"model": self.model, "messages": messages, "temperature": 0}
+        if time.monotonic() < self._abierto_hasta:
+            raise LLMError(f"proveedor LLM ({self.name}) en pausa tras {self.FALLOS_MAX} fallos seguidos")
+        body: dict[str, Any] = {"model": self.model, "messages": messages, "temperature": 0,
+                                "max_tokens": self.max_tokens}
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
@@ -56,13 +75,18 @@ class _OpenAICompatible:
             headers["Authorization"] = f"Bearer {self.api_key}"
         t0 = time.perf_counter()
         try:
-            r = httpx.post(f"{self.base_url}/chat/completions", json=body, headers=headers, timeout=timeout_s)
+            r = self._cliente().post(f"{self.base_url}/chat/completions", json=body, headers=headers,
+                                     timeout=timeout_s)
             r.raise_for_status()
             data = r.json()
             msg = data["choices"][0]["message"]
         except Exception as exc:  # red, cuota, formato
-            # El texto de httpx no incluye cabeceras: la credencial no llega a la traza.
+            self._fallos += 1
+            if self._fallos >= self.FALLOS_MAX:
+                self._abierto_hasta = time.monotonic() + self.ENFRIAMIENTO_S
+            # Solo el tipo de excepcion: el texto podria arrastrar cabeceras con la credencial.
             raise LLMError(f"fallo del proveedor LLM ({self.name}): {type(exc).__name__}") from exc
+        self._fallos = 0
         latency_ms = round((time.perf_counter() - t0) * 1000, 1)
         calls = []
         for tc in msg.get("tool_calls") or []:

@@ -30,6 +30,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from constructiq.agents.llm import provider_from_env
 from constructiq.agents.logistics_port import SimulatedLogisticsAdapter
 from constructiq.agents.orchestrator import Orchestrator
 from constructiq.agents.tools import Workspace
@@ -80,7 +81,9 @@ class ReplanningService:
         self.lock = threading.Lock()
         self.approval_context = nullcontext
         self.approval_guard = None
-        self.llm = llm
+        # Sin proveedor explicito, el del entorno (CONSTRUCTIQ_LLM); si falta configuracion o la
+        # clave, NullProvider: respaldo determinista, y la propuesta lo declara en llm_status.
+        self.llm = llm if llm is not None else provider_from_env("chat")
         self.state_sources: dict[str, Callable[[], Any]] = {}
         self.approval_listeners: list[Callable[[dict], None]] = []
         self.runs: dict[str, RunTracker] = {}  # propuesta -> corrida del harness que la produjo

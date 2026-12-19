@@ -153,6 +153,7 @@ class Orchestrator:
         self.ws = ws
         self.cfg = cfg or EngineConfig()
         self._deadline = None
+        self._llm_deadline = None
         self.llm = llm or NullProvider()
         self.reg: ToolRegistry = build_registry(ws)
         self.log: list[Decision] = []
@@ -215,15 +216,41 @@ class Orchestrator:
     def _solve(self, *args, **kwargs):
         return optimize_scenario(*args, **kwargs, deadline=self._deadline)
 
-    def _llm_timeout(self, default_s: float = 20.0) -> float:
-        """Tiempo para una llamada al LLM dentro del plazo global de la corrida.
+    def _llm_timeout(self, default_s: float = 20.0, final: bool = False) -> float:
+        """Tiempo para una llamada al LLM dentro del plazo de la corrida.
 
-        Sin plazo: ``default_s``. Con plazo: lo que queda, con tope ``default_s``; 0 si ya se acabo
-        (la llamada se omite y rige el respaldo determinista).
+        ``final``: el comunicador usa el plazo total (incluye la reserva); el investigador, el de
+        calculo. Sin plazo: ``default_s``. Con plazo: lo que queda, tope ``default_s``; 0 si ya se
+        acabo (la llamada se omite y rige el respaldo determinista).
         """
-        if self._deadline is None:
+        limite = self._llm_deadline if final else self._deadline
+        if limite is None:
             return default_s
-        return max(0.0, min(default_s, self._deadline - time.perf_counter()))
+        return max(0.0, min(default_s, limite - time.perf_counter()))
+
+    def llm_status(self) -> dict:
+        """Que intervino en la corrida, para mostrarlo sin presentar reglas como IA generativa.
+
+        - ``sin_llm``: calculo matematico y reglas, sin modelo de lenguaje configurado.
+        - ``llm_activo``: el proveedor respondio y su aporte se uso (seleccion o redaccion).
+        - ``respaldo_determinista``: hay proveedor, pero fallo, se agoto el tiempo o su respuesta se
+          descarto; la propuesta salio de las reglas y del motor.
+        """
+        if isinstance(self.llm, NullProvider):
+            return {"estado": "sin_llm", "proveedor": None, "modelo": None}
+        acts = {d.action for d in self.log}
+        usado = bool(acts & {"redaccion_llm", "llm_seleccion"})
+        fallo = bool(acts & {"llm_no_disponible", "redaccion_llm_descartada", "llm_seleccion_descartada",
+                             "llm_omitido_sin_tiempo"})
+        med = [d.detail for d in self.log if d.action == "llm_medicion"]
+        tokens = [m["tokens"] for m in med if m.get("tokens") is not None]
+        return {"estado": "llm_activo" if usado else "respaldo_determinista", "proveedor": self.llm.name,
+                "modelo": getattr(self.llm, "model", None),
+                # lo que el proveedor informo en sus respuestas; nada estimado
+                "modelos_que_respondieron": sorted({x for m in med for x in m.get("modelos") or []}),
+                "llamadas": sum(m.get("llamadas") or 0 for m in med),
+                "latencia_ms": round(sum(m.get("latencia_ms") or 0 for m in med), 1) if med else None,
+                "tokens": sum(tokens) if tokens else None, "con_fallas": fallo}
 
     def handle(self, events: list[DisruptionEvent], cut_h: int | None = None,
                time_budget_s: float | None = None, constraints: FeedbackConstraints | None = None) -> Proposal:
@@ -246,6 +273,13 @@ class Orchestrator:
     def _handle(self, events: list[DisruptionEvent], cut_h: int | None,
                 time_budget_s: float | None, constraints: FeedbackConstraints | None) -> Proposal:
         t_start = time.perf_counter()
+        # Plazo total (lo usa el comunicador) y plazo de calculo: con LLM activo se reserva el final
+        # del presupuesto para redactar, asi CP-SAT no consume todo el tiempo.
+        self._llm_deadline = None if time_budget_s is None else t_start + time_budget_s
+        if time_budget_s is not None and not isinstance(self.llm, NullProvider):
+            time_budget_s = max(time_budget_s / 2, time_budget_s - self.cfg.llm_reserve_s)
+            self._d("orquestador", "reserva_tiempo_llm", calculo_s=round(time_budget_s, 2),
+                    total_s=round(self._llm_deadline - t_start, 2))
         self._deadline = None if time_budget_s is None else t_start + time_budget_s
         ws, cfg, ctx = self.ws, self.cfg, self.ctx
         ctx.constraints = constraints
@@ -470,6 +504,7 @@ class Orchestrator:
                         original_schedule=ws.approved, alternatives=alts, recommended_id=rec_id,
                         status=ApprovalStatus.PROPOSED, expires_at_version=base_version)
         prop.summary = self.communicate(prop, rec, aff, [e.id for e, _ in pending])
+        prop.llm_status = self.llm_status()
         self.run.proposal_id = prop.id
         self._go(RunState.PROPOSED, "proponer", "agent:comunicador",
                  result=f"recomendada {rec_id}" if rec_id else "sin alternativa aprobable",
@@ -569,7 +604,8 @@ class Orchestrator:
             self._d("investigador", "llm_herramienta", **c)
         if res.llm_calls:  # latencia y tokens medidos del proveedor real; nunca estimados
             self._d("investigador", "llm_medicion", provider=self.llm.name, llamadas=len(res.llm_calls),
-                    latencia_ms=res.llm_latency_ms, tokens=res.llm_tokens)
+                    latencia_ms=res.llm_latency_ms, tokens=res.llm_tokens,
+                    modelos=sorted({c["model"] for c in res.llm_calls if c.get("model")}))
         ans = parse_json_answer(res.content) if not res.fell_back else None
         ids = ans.get("seleccion") if isinstance(ans, dict) else None
         valid = [i for i in ids if isinstance(i, str) and i in by_id] if isinstance(ids, list) else []
@@ -704,7 +740,7 @@ class Orchestrator:
                          f"{', '.join(overdue)}. Confirmar con bodega.")
         lines.append("La decision final corresponde al jefe de obra.")
         text = "\n".join(lines)
-        if not isinstance(self.llm, NullProvider) and self._llm_timeout() <= 0:
+        if not isinstance(self.llm, NullProvider) and self._llm_timeout(final=True) <= 0:
             self._d("comunicador", "llm_omitido_sin_tiempo", provider=self.llm.name)
         elif not isinstance(self.llm, NullProvider):
             try:
@@ -713,10 +749,11 @@ class Orchestrator:
                                                   "resultado y que decision le toca. NO escribas numeros, fechas ni "
                                                   "montos: las cifras verificadas se muestran aparte. No apruebes ni "
                                                   "autorices nada. Maximo 5 lineas."},
-                    {"role": "user", "content": text}], timeout_s=self._llm_timeout())
+                    {"role": "user", "content": text}], timeout_s=self._llm_timeout(final=True))
                 if out.get("latency_ms") is not None or out.get("usage"):
                     self._d("comunicador", "llm_medicion", provider=self.llm.name, llamadas=1,
-                            latencia_ms=out.get("latency_ms"), tokens=(out.get("usage") or {}).get("total_tokens"))
+                            latencia_ms=out.get("latency_ms"), tokens=(out.get("usage") or {}).get("total_tokens"),
+                            modelos=[out["model"]] if out.get("model") else [])
                 if out.get("content"):
                     bad = qualitative_violations(out["content"], text)
                     if bad:  # cifras o decisiones en la redaccion: se descarta y queda solo lo verificado
@@ -747,7 +784,7 @@ class Orchestrator:
                 "path": run.path() if run else [], "tool_calls": len(calls),
                 "failed_tool_calls": sum(not c.ok for c in calls),
                 "redundant_tool_calls": sum(c.redundant for c in calls), "llm_steps": len(llm),
-                "solver_time_s": round(solver, 3),
+                "solver_time_s": round(solver, 3), "llm": self.llm_status(),
                 "wall_time_s": round(time.perf_counter() - run.t0, 3) if run else None}
 
     def _empty_proposal(self, status, version, ev_ids, summary) -> Proposal:
