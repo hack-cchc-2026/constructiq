@@ -102,3 +102,11 @@ def test_invalid_llm_answer_falls_back_to_deterministic_selection():
     prop = s.submit_events(EVENT, cut_h=0)
     assert prop.status == ApprovalStatus.PROPOSED
     assert any(t.get("action") == "llm_seleccion_descartada" for t in prop.trace)
+
+
+def test_loop_acumula_latencia_y_tokens_medidos():
+    from constructiq.agents.tool_loop import LoopResult
+
+    r = LoopResult("ok", 2, llm_calls=[{"latency_ms": 120.5, "usage": {"total_tokens": 30}},
+                                       {"latency_ms": 80.0, "usage": {}}])
+    assert r.llm_latency_ms == 200.5 and r.llm_tokens == 30

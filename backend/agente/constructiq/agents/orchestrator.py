@@ -521,6 +521,9 @@ class Orchestrator:
                             max_steps=self.cfg.llm_max_steps, timeout_s=20)
         for c in res.tool_calls:
             self._d("investigador", "llm_herramienta", **c)
+        if res.llm_calls:  # latencia y tokens medidos del proveedor real; nunca estimados
+            self._d("investigador", "llm_medicion", provider=self.llm.name, llamadas=len(res.llm_calls),
+                    latencia_ms=res.llm_latency_ms, tokens=res.llm_tokens)
         ans = parse_json_answer(res.content) if not res.fell_back else None
         ids = ans.get("seleccion") if isinstance(ans, dict) else None
         valid = [i for i in ids if isinstance(i, str) and i in by_id] if isinstance(ids, list) else []

@@ -1,7 +1,7 @@
 """Proveedores LLM intercambiables (opcionales).
 
 El motor funciona sin LLM. Las credenciales se leen de variables de entorno
-(GROQ_API_KEY, OLLAMA_HOST); nunca se incluyen en el codigo. Si el proveedor falla, el
+(NVIDIA_API_KEY, GROQ_API_KEY, OLLAMA_HOST); nunca se incluyen en el codigo. Si el proveedor falla, el
 orquestador continua con el comportamiento determinista y lo registra en la traza.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import Any, Protocol
 
 
@@ -34,6 +35,8 @@ class NullProvider:
 
 
 class _OpenAICompatible:
+    name = "openai-compatible"
+
     def __init__(self, base_url: str, model: str, api_key: str | None):
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -51,12 +54,16 @@ class _OpenAICompatible:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        t0 = time.perf_counter()
         try:
             r = httpx.post(f"{self.base_url}/chat/completions", json=body, headers=headers, timeout=timeout_s)
             r.raise_for_status()
-            msg = r.json()["choices"][0]["message"]
+            data = r.json()
+            msg = data["choices"][0]["message"]
         except Exception as exc:  # red, cuota, formato
-            raise LLMError(f"fallo del proveedor LLM: {exc}") from exc
+            # El texto de httpx no incluye cabeceras: la credencial no llega a la traza.
+            raise LLMError(f"fallo del proveedor LLM ({self.name}): {type(exc).__name__}") from exc
+        latency_ms = round((time.perf_counter() - t0) * 1000, 1)
         calls = []
         for tc in msg.get("tool_calls") or []:
             try:
@@ -64,7 +71,11 @@ class _OpenAICompatible:
             except json.JSONDecodeError:
                 args = {"__invalid_json__": tc["function"].get("arguments")}
             calls.append({"id": tc.get("id"), "name": tc["function"]["name"], "arguments": args})
-        return {"content": msg.get("content"), "tool_calls": calls}
+        usage = data.get("usage") or {}
+        # Latencia y tokens medidos en cada llamada real; no se estiman.
+        return {"content": msg.get("content"), "tool_calls": calls, "model": self.model,
+                "latency_ms": latency_ms,
+                "usage": {k: usage[k] for k in ("prompt_tokens", "completion_tokens", "total_tokens") if k in usage}}
 
 
 class GroqProvider(_OpenAICompatible):
@@ -77,6 +88,37 @@ class GroqProvider(_OpenAICompatible):
         super().__init__("https://api.groq.com/openai/v1", model or os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"), key)
 
 
+# Roles del "sistema de modelos": cada rol puede usar un modelo distinto de la misma familia.
+NVIDIA_ROLES = {
+    "chat": "NVIDIA_CHAT_MODEL",            # interpretacion, consultas, explicacion
+    "decision": "NVIDIA_DECISION_MODEL",    # clasificacion y enrutamiento (fase 2)
+    "reasoning": "NVIDIA_REASONING_MODEL",  # investigacion compleja / multimodal (fase 3)
+}
+
+
+class NvidiaProvider(_OpenAICompatible):
+    """Modelos Nemotron servidos por NVIDIA NIM (API compatible con OpenAI).
+
+    No hay modelo por defecto: el identificador se toma de la variable del rol, para no
+    depender de un nombre que no hayamos verificado en el catalogo de NVIDIA.
+    """
+
+    name = "nvidia"
+
+    def __init__(self, role: str = "chat", model: str | None = None):
+        if role not in NVIDIA_ROLES:
+            raise LLMError(f"rol NVIDIA desconocido: {role}")
+        key = os.environ.get("NVIDIA_API_KEY")
+        if not key:
+            raise LLMError("NVIDIA_API_KEY no definida")
+        model = model or os.environ.get(NVIDIA_ROLES[role])
+        if not model:
+            raise LLMError(f"{NVIDIA_ROLES[role]} no definida")
+        self.role = role
+        base = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
+        super().__init__(base, model, key)
+
+
 class OllamaProvider(_OpenAICompatible):
     name = "ollama"
 
@@ -85,9 +127,12 @@ class OllamaProvider(_OpenAICompatible):
         super().__init__(f"{host}/v1", model or os.environ.get("OLLAMA_MODEL", "llama3.1"), None)
 
 
-def provider_from_env() -> LLMProvider:
+def provider_from_env(role: str = "chat") -> LLMProvider:
+    """Proveedor segun CONSTRUCTIQ_LLM. Si falta configuracion, NullProvider (respaldo determinista)."""
     choice = os.environ.get("CONSTRUCTIQ_LLM", "none").lower()
     try:
+        if choice == "nvidia":
+            return NvidiaProvider(role)
         if choice == "groq":
             return GroqProvider()
         if choice == "ollama":
