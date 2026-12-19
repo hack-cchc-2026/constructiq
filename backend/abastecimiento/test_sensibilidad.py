@@ -120,6 +120,8 @@ def test_reevaluacion_al_llegar_el_dato_pendiente():
                                         evidencia_bodega="B", evidencia_calidad="C"))
     r = puente.proponer({"AC-P2": ["SIM-despacho"]}, time_budget_s=10)
     assert r["estado"] == "PROPOSED"
+    # La reevaluación usa el mismo presupuesto de tiempo que la propuesta vigilada.
+    assert puente.vigilada["time_budget_s"] == 10
     # Con el corte de bodega, AC-P1 tenía entrega comprometida vencida sin llegada: la recomendación era provisional.
     assert puente.vigilada["esperados"]["AC-P1"] == "llegada"
     assert not r["comparacion"]["decision"]["definitiva"]
@@ -144,3 +146,47 @@ def test_reevaluacion_al_llegar_el_dato_pendiente():
     anterior = puente.reevaluacion
     svc.registrar(AtrasoDespacho(lote_id="HO-P1", fecha=svc.hoy, dias=1))
     assert puente.reevaluacion is anterior
+
+
+def test_restricciones_del_jefe_de_obra_llegan_al_motor_y_a_la_reevaluacion():
+    """«Ajustar» del chat: el tope va al orquestador, explica en la ficha qué alternativas no lo cumplen
+    y se conserva cuando una novedad recalcula la propuesta."""
+    from constructiq.agents.feedback import FeedbackConstraints
+    puente = _puente(pisos=2, reevaluar=True, sincrono=True)
+    svc = puente.abastecimiento
+    svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=14))
+    svc.inventario.registrar(svc, Corte(version_base=0, fecha=svc.hoy, fisico_kg=0, certificado_kg=0,
+                                        reservas_kg={}, evidencia_bodega="B"))
+    libre = puente.proponer({"AC-P2": ["SIM-despacho"]}, time_budget_s=10)
+    assert "restricciones_jefe" not in libre
+    terminos = sorted({a.makespan_h for a in libre["propuesta"].alternatives})
+    # Tope en el menor término; si todas empatan, uno menos para que alguna quede fuera.
+    tope = terminos[0] if len(terminos) > 1 else terminos[0] - 1
+    terminos = [tope]
+    fc = FeedbackConstraints(max_makespan_h=tope, source_text="no podemos terminar más tarde")
+    r = puente.proponer({"AC-P2": ["SIM-despacho"]}, time_budget_s=10, constraints=fc)
+    assert r["restricciones_jefe"] == fc.describe() and r["no_interpretado"] == []
+
+    def fuera(resultado, exigir=True):
+        ids = {a.id for a in resultado["propuesta"].alternatives if a.makespan_h > terminos[0]}
+        assert (ids or not exigir) and all(not a.approvable for a in resultado["propuesta"].alternatives if a.id in ids)
+        return ids
+
+    ids = fuera(r)
+    for a in r["comparacion"]["alternativas"]:
+        if a["id"] in ids:
+            assert a["ejecucion"] == "condicionada"
+            assert any(m.startswith("Fuera de las restricciones del jefe de obra") for m in a["motivos"])
+    assert puente.vigilada["constraints"] == fc
+    # La llegada deja un pendiente (certificado): la solicitud queda vigilada con el mismo tope.
+    assert puente.vigilada["esperados"]["AC-P1"] == "llegada"
+    svc.registrar(Llegada(lote_id="AC-P1", fecha=svc.hoy))
+    assert puente.reevaluacion["estado"] == "requiere_confirmacion"
+    assert puente.vigilada["constraints"] == fc
+    # El certificado recalcula solo, con el tope del jefe de obra.
+    svc.registrar(CertificadoEmitido(lote_id="AC-P1", fecha=svc.hoy))
+    info = puente.reevaluacion
+    assert info["estado"] == "PROPOSED"
+    # El motor puede encontrar otros términos (CP-SAT): se exige solo que respete el tope.
+    fuera(dict(propuesta=puente.motor.proposals[info["resultado"]["propuesta_nueva"]]), exigir=False)
+    assert puente.vigilada["constraints"] == fc
