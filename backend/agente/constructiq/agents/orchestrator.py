@@ -26,6 +26,7 @@ from constructiq.agents.feedback import FeedbackConstraints
 from constructiq.agents.harness import RunState, RunTracker
 from constructiq.agents.llm import LLMError, LLMProvider, NullProvider
 from constructiq.agents.tools import NoArgs, ToolRegistry, ToolSpec, Workspace, build_registry
+from constructiq.domain.integrity import schedule_hash
 from constructiq.domain.models import (
     Alternative,
     ApprovalStatus,
@@ -153,6 +154,10 @@ class Orchestrator:
         self.ws = ws
         self.cfg = cfg or EngineConfig()
         self._deadline = None
+        self._llm_deadline = None
+        self._etapas: dict[str, float] = {}
+        self._t_etapa = time.perf_counter()
+        self._cache: dict = {}
         self.llm = llm or NullProvider()
         self.reg: ToolRegistry = build_registry(ws)
         self.log: list[Decision] = []
@@ -181,7 +186,8 @@ class Orchestrator:
 
         def optimize(_ws, _a):
             r = self._solve(ctx.disrupted, ws.approved, cfg, label="reprogramacion",
-                                  seeds=[ws.schedules.get("passive")])
+                                  seeds=[ws.schedules.get("passive")],
+                                  target_makespan=ws.approved.makespan_h if cfg.fast_recovery else None)
             if r.schedule is not None:
                 ws.schedules["optimized"] = r.schedule
                 ws.scenario_projects["optimized"] = ctx.disrupted
@@ -213,17 +219,49 @@ class Orchestrator:
 
     # ------------------------------------------------------------------ flujo principal
     def _solve(self, *args, **kwargs):
-        return optimize_scenario(*args, **kwargs, deadline=self._deadline)
+        return optimize_scenario(*args, **kwargs, deadline=self._deadline, cache=self._cache)
 
-    def _llm_timeout(self, default_s: float = 20.0) -> float:
-        """Tiempo para una llamada al LLM dentro del plazo global de la corrida.
+    def _etapa(self, nombre: str) -> None:
+        """Acumula el tiempo (perf_counter) desde la marca anterior en la etapa ``nombre``."""
+        ahora = time.perf_counter()
+        self._etapas[nombre] = round(self._etapas.get(nombre, 0.0) + ahora - self._t_etapa, 4)
+        self._t_etapa = ahora
 
-        Sin plazo: ``default_s``. Con plazo: lo que queda, con tope ``default_s``; 0 si ya se acabo
-        (la llamada se omite y rige el respaldo determinista).
+    def _llm_timeout(self, default_s: float = 20.0, final: bool = False) -> float:
+        """Tiempo para una llamada al LLM dentro del plazo de la corrida.
+
+        ``final``: el comunicador usa el plazo total (incluye la reserva); el investigador, el de
+        calculo. Sin plazo: ``default_s``. Con plazo: lo que queda, tope ``default_s``; 0 si ya se
+        acabo (la llamada se omite y rige el respaldo determinista).
         """
-        if self._deadline is None:
+        limite = self._llm_deadline if final else self._deadline
+        if limite is None:
             return default_s
-        return max(0.0, min(default_s, self._deadline - time.perf_counter()))
+        return max(0.0, min(default_s, limite - time.perf_counter()))
+
+    def llm_status(self) -> dict:
+        """Que intervino en la corrida, para mostrarlo sin presentar reglas como IA generativa.
+
+        - ``sin_llm``: calculo matematico y reglas, sin modelo de lenguaje configurado.
+        - ``llm_activo``: el proveedor respondio y su aporte se uso (seleccion o redaccion).
+        - ``respaldo_determinista``: hay proveedor, pero fallo, se agoto el tiempo o su respuesta se
+          descarto; la propuesta salio de las reglas y del motor.
+        """
+        if isinstance(self.llm, NullProvider):
+            return {"estado": "sin_llm", "proveedor": None, "modelo": None}
+        acts = {d.action for d in self.log}
+        usado = bool(acts & {"redaccion_llm", "llm_seleccion"})
+        fallo = bool(acts & {"llm_no_disponible", "redaccion_llm_descartada", "llm_seleccion_descartada",
+                             "llm_omitido_sin_tiempo"})
+        med = [d.detail for d in self.log if d.action == "llm_medicion"]
+        tokens = [m["tokens"] for m in med if m.get("tokens") is not None]
+        return {"estado": "llm_activo" if usado else "respaldo_determinista", "proveedor": self.llm.name,
+                "modelo": getattr(self.llm, "model", None),
+                # lo que el proveedor informo en sus respuestas; nada estimado
+                "modelos_que_respondieron": sorted({x for m in med for x in m.get("modelos") or []}),
+                "llamadas": sum(m.get("llamadas") or 0 for m in med),
+                "latencia_ms": round(sum(m.get("latencia_ms") or 0 for m in med), 1) if med else None,
+                "tokens": sum(tokens) if tokens else None, "con_fallas": fallo}
 
     def handle(self, events: list[DisruptionEvent], cut_h: int | None = None,
                time_budget_s: float | None = None, constraints: FeedbackConstraints | None = None) -> Proposal:
@@ -246,7 +284,16 @@ class Orchestrator:
     def _handle(self, events: list[DisruptionEvent], cut_h: int | None,
                 time_budget_s: float | None, constraints: FeedbackConstraints | None) -> Proposal:
         t_start = time.perf_counter()
+        # Plazo total (lo usa el comunicador) y plazo de calculo: con LLM activo se reserva el final
+        # del presupuesto para redactar, asi CP-SAT no consume todo el tiempo.
+        self._llm_deadline = None if time_budget_s is None else t_start + time_budget_s
+        if time_budget_s is not None and not isinstance(self.llm, NullProvider):
+            time_budget_s = max(time_budget_s / 2, time_budget_s - self.cfg.llm_reserve_s)
+            self._d("orquestador", "reserva_tiempo_llm", calculo_s=round(time_budget_s, 2),
+                    total_s=round(self._llm_deadline - t_start, 2))
         self._deadline = None if time_budget_s is None else t_start + time_budget_s
+        self._etapas, self._t_etapa = {}, t_start
+        self._cache = {}  # compilacion y portafolio por escenario, solo dentro de esta corrida
         ws, cfg, ctx = self.ws, self.cfg, self.ctx
         ctx.constraints = constraints
         if constraints is not None:
@@ -293,6 +340,7 @@ class Orchestrator:
         self._go(RunState.READY, "eventos_validados", "agent:monitoreo",
                  result=f"{len(ready)} listo(s), {len(pending)} pendiente(s)", evidence_ids=[e.id for e in ctx.events])
         ctx.cut_h = cut_h if cut_h is not None else max(ws.project.status_h, min(e.effective_h for e in ctx.events))
+        self._etapa("interpretar_s")
 
         # logistico: antecedentes de los eventos (una consulta por lote/recurso)
         asked: set[tuple] = set()
@@ -312,6 +360,7 @@ class Orchestrator:
             if rid:
                 self._tool("logistico", "get_resource_availability", {"resource_id": rid, "from_h": ctx.cut_h})
 
+        self._etapa("logistica_s")
         # matematico: corte, eventos, impacto pasivo, optimizacion
         ctx.frozen = freeze_progress(ws.project, ws.approved, ctx.cut_h)
         delayed = {e.magnitude.get("lot_id") for e in ctx.events if e.type == EventType.SUPPLY_DELAY}
@@ -325,9 +374,11 @@ class Orchestrator:
             self.processed.add(ev.id)
         ctx.disrupted = dis
         self._d("matematico", "corte_y_eventos", cut_h=ctx.cut_h, events=[e.id for e in ctx.events])
+        self._etapa("preparar_s")
         ws.schedules["approved"] = ws.approved
         self._go(RunState.SIMULATING, "impacto_pasivo", "agent:matematico", condition=f"corte t={ctx.cut_h} h")
         pas = self._tool("matematico", "calculate_passive_impact")
+        self._etapa("pasivo_s")
         passive = ws.schedules.get("passive")
         if pas["verified"] and passive is not None and passive.n_changes == 0 \
                 and passive.makespan_h <= ws.approved.makespan_h:
@@ -339,6 +390,7 @@ class Orchestrator:
                                         "sin cambios. No requiere intervencion.")
         self._go(RunState.OPTIMIZING, "optimizar", "agent:matematico")
         opt = self._tool("matematico", "run_cp_sat")
+        self._etapa("optimizar_s")
         r = ctx.last_opt
         if r.schedule is None:
             self._go(RunState.INFEASIBLE, "sin_programa_factible", "agent:matematico", result=str(r.cpsat_status))
@@ -353,12 +405,14 @@ class Orchestrator:
                         violations=[v.code for v in rep.violations[:5]])
         aff = self._tool("matematico", "identify_affected_activities",
                          {"reference_key": "approved", "other_key": "passive"}) if "passive" in ws.schedules else None
+        self._etapa("verificar_s")
 
         C_ref = ws.approved.makespan_h
         C_pas = pas["makespan_h"] if pas["makespan_h"] is not None else r.schedule.makespan_h
         C0 = r.schedule.makespan_h
         rec = recovery_metrics(C_ref, C_pas, C0)
         self._d("matematico", "recuperacion", **rec)
+        self._d("matematico", "reprogramacion_resultado", **self._resultado_reprogramacion(r, C_pas))
         alts: list[Alternative] = []
         daily = ctx.disrupted.budget.daily_avoidable_cost_clp
 
@@ -403,6 +457,7 @@ class Orchestrator:
                                    ctx.disrupted, rr.schedule.cost_clp,
                                    "Minimiza cambios al programa vigente aceptando un plazo mayor."))
         self._d("pareto", "variantes_estabilidad", n=len(cfg.epsilon_steps_h))
+        self._etapa("variantes_s")
 
         # investigador: ciclo de hipotesis si persiste atraso relevante
         residual = C0 - C_ref
@@ -441,6 +496,7 @@ class Orchestrator:
         else:
             self._d("investigador", "omitido", reason="sin atraso residual relevante")
 
+        self._etapa("hipotesis_s")
         # restricciones del jefe de obra: las alternativas que las violan no son aprobables
         fc = ctx.constraints
         if fc is not None:
@@ -454,6 +510,12 @@ class Orchestrator:
                     a.approvable = False
                     a.risks.append("Fuera de las restricciones del jefe de obra: " + "; ".join(why))
 
+        # programas identicos (misma huella) no son decisiones distintas: se conserva el primero
+        # (A0, el pasivo, queda como referencia) y los repetidos no compiten ni se aprueban
+        repetidas = self.mark_same_schedule(alts)
+        if repetidas:
+            self._d("pareto", "programas_repetidos", repetidas=repetidas)
+
         # pareto (las alternativas de hipotesis se verificaron al evaluarlas)
         self._go(RunState.VERIFYING, "verificar_alternativas", "agent:verificador", result=f"{len(alts)} alternativa(s)")
         for a in alts:
@@ -465,11 +527,16 @@ class Orchestrator:
                 exploratorio=exploratorio)
 
         rec_id = self.recommend(alts, daily)
+        self._etapa("pareto_s")
         prop = Proposal(id=f"PR-{uuid.uuid4().hex[:8]}", project_id=ws.project.id, source_version=base_version,
                         event_ids=[e.id for e in ctx.events], baseline_makespan_h=C_ref, passive_makespan_h=C_pas,
                         original_schedule=ws.approved, alternatives=alts, recommended_id=rec_id,
                         status=ApprovalStatus.PROPOSED, expires_at_version=base_version)
         prop.summary = self.communicate(prop, rec, aff, [e.id for e, _ in pending])
+        prop.llm_status = self.llm_status()
+        self._etapa("comunicar_s")
+        self._d("sistema", "perfil_etapas", **self._etapas,
+                total_s=round(time.perf_counter() - t_start, 4))
         self.run.proposal_id = prop.id
         self._go(RunState.PROPOSED, "proponer", "agent:comunicador",
                  result=f"recomendada {rec_id}" if rec_id else "sin alternativa aprobable",
@@ -569,7 +636,8 @@ class Orchestrator:
             self._d("investigador", "llm_herramienta", **c)
         if res.llm_calls:  # latencia y tokens medidos del proveedor real; nunca estimados
             self._d("investigador", "llm_medicion", provider=self.llm.name, llamadas=len(res.llm_calls),
-                    latencia_ms=res.llm_latency_ms, tokens=res.llm_tokens)
+                    latencia_ms=res.llm_latency_ms, tokens=res.llm_tokens,
+                    modelos=sorted({c["model"] for c in res.llm_calls if c.get("model")}))
         ans = parse_json_answer(res.content) if not res.fell_back else None
         ids = ans.get("seleccion") if isinstance(ans, dict) else None
         valid = [i for i in ids if isinstance(i, str) and i in by_id] if isinstance(ids, list) else []
@@ -655,7 +723,8 @@ class Orchestrator:
           de las restricciones del jefe de obra); dominancia en (plazo, perturbacion), porque su
           costo puede no ser real. Un "0 CLP" no cotizado ya no domina a una alternativa ejecutable.
         """
-        verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED]
+        verified = [a for a in alts if a.schedule.verification_status == VerificationStatus.PASSED
+                    and getattr(a, "same_schedule_as", None) is None]
         ejec = [a for a in verified if a.approvable and a.economics.get("cost_known", True) is not False]
         expl = [a for a in verified if a not in ejec]
         for a in alts:
@@ -667,6 +736,47 @@ class Orchestrator:
         for k, a in enumerate(expl):
             a.dominated = k not in nd_x
         return [ejec[k].id for k in sorted(nd_e)], [expl[k].id for k in sorted(nd_x)]
+
+    @staticmethod
+    def mark_same_schedule(alts: list[Alternative]) -> dict[str, str]:
+        """Marca las alternativas cuyo programa es identico (misma huella) a uno anterior.
+
+        Dos alternativas con el mismo programa son la misma decision: la repetida queda no aprobable,
+        fuera de Pareto y con ``same_schedule_as`` apuntando a la original. Devuelve {repetida: original}.
+        """
+        primeras: dict[str, str] = {}
+        repetidas: dict[str, str] = {}
+        for a in alts:
+            h = schedule_hash(a.schedule)
+            if h not in primeras:
+                primeras[h] = a.id
+                continue
+            a.same_schedule_as = primeras[h]
+            a.approvable = False
+            a.risks.append(f"Mismo programa que {primeras[h]}: no es una decision distinta")
+            repetidas[a.id] = primeras[h]
+        return repetidas
+
+    @staticmethod
+    def _resultado_reprogramacion(r, passive_makespan_h: int) -> dict:
+        """Como se obtuvo A1: origen del programa, CP-SAT, tiempo disponible y si el plazo esta demostrado.
+
+        ``optimo_demostrado`` solo si la cota inferior valida iguala el plazo (brecha 0). Un estado
+        FEASIBLE es una solucion encontrada al agotar el tiempo: no prueba que no exista algo mejor.
+        """
+        cp = next((t for t in r.trace if t.get("tool") in ("run_cp_sat", "skip_cp_sat")), None)
+        rr = next((t for t in r.trace if t.get("tool") == "recuperacion_rapida"), None)
+        s = r.schedule
+        return {"origen": s.method, "estado_cp_sat": r.cpsat_status,
+                "cp_sat_omitido": bool(cp and cp["tool"] == "skip_cp_sat"),
+                "motivo_omision": cp.get("reason") if cp and cp["tool"] == "skip_cp_sat" else None,
+                "recuperacion_rapida": None if rr is None else {
+                    "estado": rr.get("status"), "limite_s": rr.get("limit_s"), "usado_s": rr.get("time_s"),
+                    "objetivo_h": rr.get("objetivo_h"), "conclusion": rr.get("conclusion")},
+                "limite_s": cp.get("limit_s") if cp else None, "usado_s": cp.get("time_s") if cp else None,
+                "cota_h": s.lower_bound_h, "brecha": s.gap,
+                "optimo_demostrado": s.gap is not None and s.gap <= 0,
+                "mejora_vs_pasivo_h": passive_makespan_h - s.makespan_h}
 
     @staticmethod
     def recommend(alts: list[Alternative], daily_cost: int | None) -> str | None:
@@ -704,19 +814,21 @@ class Orchestrator:
                          f"{', '.join(overdue)}. Confirmar con bodega.")
         lines.append("La decision final corresponde al jefe de obra.")
         text = "\n".join(lines)
-        if not isinstance(self.llm, NullProvider) and self._llm_timeout() <= 0:
+        if not isinstance(self.llm, NullProvider) and self._llm_timeout(final=True) <= 0:
             self._d("comunicador", "llm_omitido_sin_tiempo", provider=self.llm.name)
         elif not isinstance(self.llm, NullProvider):
             try:
                 out = self.llm.chat([
                     {"role": "system", "content": "Explica en espanol claro, para un jefe de obra, que significa este "
-                                                  "resultado y que decision le toca. NO escribas numeros, fechas ni "
-                                                  "montos: las cifras verificadas se muestran aparte. No apruebes ni "
-                                                  "autorices nada. Maximo 5 lineas."},
-                    {"role": "user", "content": text}], timeout_s=self._llm_timeout())
+                                                  "resultado y que decision le toca. Las cantidades vienen ocultas "
+                                                  "como [cifra]: NO escribas numeros, fechas ni montos, las cifras "
+                                                  "verificadas se muestran aparte. No apruebes ni autorices nada. "
+                                                  "Maximo 5 lineas."},
+                    {"role": "user", "content": _QTY.sub("[cifra]", text)}], timeout_s=self._llm_timeout(final=True))
                 if out.get("latency_ms") is not None or out.get("usage"):
                     self._d("comunicador", "llm_medicion", provider=self.llm.name, llamadas=1,
-                            latencia_ms=out.get("latency_ms"), tokens=(out.get("usage") or {}).get("total_tokens"))
+                            latencia_ms=out.get("latency_ms"), tokens=(out.get("usage") or {}).get("total_tokens"),
+                            modelos=[out["model"]] if out.get("model") else [])
                 if out.get("content"):
                     bad = qualitative_violations(out["content"], text)
                     if bad:  # cifras o decisiones en la redaccion: se descarta y queda solo lo verificado
@@ -747,7 +859,7 @@ class Orchestrator:
                 "path": run.path() if run else [], "tool_calls": len(calls),
                 "failed_tool_calls": sum(not c.ok for c in calls),
                 "redundant_tool_calls": sum(c.redundant for c in calls), "llm_steps": len(llm),
-                "solver_time_s": round(solver, 3),
+                "solver_time_s": round(solver, 3), "llm": self.llm_status(),
                 "wall_time_s": round(time.perf_counter() - run.t0, 3) if run else None}
 
     def _empty_proposal(self, status, version, ev_ids, summary) -> Proposal:

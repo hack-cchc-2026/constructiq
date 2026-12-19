@@ -47,5 +47,6 @@ Hoy lo usa el agente investigador para priorizar hipótesis:
 - si no hay proveedor, falla la red, se agotan los pasos o la respuesta no es JSON válido,
   se usa el orden determinista y se registra `llm_seleccion_descartada`.
 
-Proveedor por variables de entorno (`CONSTRUCTIQ_LLM=groq|ollama`, `GROQ_API_KEY`,
-`OLLAMA_HOST`); sin ellas el sistema funciona igual, sin LLM.
+Proveedor por variables de entorno (`CONSTRUCTIQ_LLM=nvidia|groq|ollama`; detalle en
+`backend/agente/README.md`). Sin ellas el sistema funciona igual, sin LLM, y cada propuesta
+lo declara en `llm_status`.

@@ -129,3 +129,31 @@ def test_plazo_global_limita_cada_paso_y_corta_sin_llamar():
     run_tool_loop(Medido([{"content": "{}", "tool_calls": []}]), reg, "x", {"read"}, "s", "u",
                   timeout_s=20, deadline=time.perf_counter() + 3)
     assert pasos and 0 < pasos[0] <= 3
+
+
+def test_ultimo_paso_sin_herramientas_pide_la_respuesta_final():
+    """Un modelo que solo consulta igual termina con una respuesta validable en el último paso."""
+    from constructiq.agents.tool_loop import FINAL_PROMPT
+    llm = Scripted([call("get_project_state"), call("get_project_state"), {"content": '{"seleccion": []}'}])
+    r = run_tool_loop(llm, _reg(), "investigador", {"read"}, "s", "u", max_steps=3)
+    assert not r.fell_back and r.content == '{"seleccion": []}' and r.steps == 3
+    assert llm.seen[-1]["tools"] == [] and llm.seen[-1]["messages"][-1]["content"] == FINAL_PROMPT
+    assert llm.seen[0]["tools"]  # los pasos anteriores sí ofrecen herramientas
+
+
+def test_comunicador_no_recibe_cantidades():
+    seen = []
+
+    class Espia:
+        name = "espia"
+
+        def chat(self, messages, tools=None, timeout_s=30.0):
+            seen.append(messages)
+            return {"content": "sin seleccion", "tool_calls": []}
+
+    prop = _svc(Espia()).submit_events(EVENT, cut_h=0)
+    assert prop.status == ApprovalStatus.PROPOSED
+    texto = next(m for m in seen if "NO escribas numeros" in m[0]["content"])[1]["content"]
+    from constructiq.agents.orchestrator import _QTY
+    assert "[cifra]" in texto and not _QTY.findall(texto.replace("[cifra]", ""))
+    assert "[Cifras verificadas]" in prop.summary and any(ch.isdigit() for ch in prop.summary)
