@@ -45,7 +45,7 @@ MSP_A_TIPO = {v: k for k, v in TIPO_A_MSP.items()}
 # Formatos de duración y desfase: 5 horas, 6 horas transcurridas, 7 días, 8 días transcurridos.
 LAG_FORMATO = {LagBasis.WORKING: "5", LagBasis.CALENDAR: "6"}
 DECIMAS_DE_MINUTO = 600  # LinkLag va en décimas de minuto
-CONSTRAINT_SNET = "4"    # No comenzar antes del
+CONSTRAINT_ASAP, CONSTRAINT_SNET = "0", "4"  # Lo antes posible, No comenzar antes del
 
 
 # ---------------------------------------------------------------------- lectura (verificación)
@@ -315,8 +315,13 @@ def exportar(proyecto: Project, programa: Schedule, anterior: Optional[Schedule]
                 q(t, "ActualStart", _fecha(en(a.actual_start_h)))
             if a.status == ActivityStatus.COMPLETED and a.actual_end_h is not None:
                 q(t, "ActualFinish", _fecha(en(a.actual_end_h)))
-            if a.status == ActivityStatus.PLANNED:
-                q(t, "ConstraintType", CONSTRAINT_SNET)
+            # ConstraintDate va después de CalendarUID: en otro lugar MS Project conserva el
+            # tipo, descarta la fecha sin avisar y el programa vuelve a "lo antes posible"
+            # (medido en MS Project por los autores de mspdi).
+            pendiente = a.status == ActivityStatus.PLANNED
+            q(t, "ConstraintType", CONSTRAINT_SNET if pendiente else CONSTRAINT_ASAP)
+            q(t, "CalendarUID", -1)  # calendario del proyecto
+            if pendiente:
                 q(t, "ConstraintDate", _fecha(en(s.start_h)))
             cambio = movidas.get(a.id)
             if cambio and motivo:

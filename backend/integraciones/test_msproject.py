@@ -141,6 +141,65 @@ def test_tareas_cambiadas_llevan_cambio_motivo_y_linea_base():
     assert "versión 2" in plan.nombre
 
 
+def test_mspdi_lee_el_xml_exportado():
+    """Lectura independiente con mspdi (opcional, no está en requirements.txt: pip install mspdi)."""
+    mspdi = pytest.importorskip("mspdi")
+    proyecto, anterior = _proyecto(), _programa()
+    nuevo = _programa(version=2, desfase_h=48, modo="CONV")
+    xml = exportar(proyecto, nuevo, anterior, motivo="HO-P1 llega 2 días tarde")
+    assert mspdi.is_mspdi(xml)
+    plan = mspdi.parse(xml)
+
+    # El lector de mspdi ignora el orden, pero MS Project descarta sin avisar un elemento fuera de
+    # lugar. Los elementos de cada tarea siguen el orden que mspdi midió en exportes reales.
+    import xml.etree.ElementTree as ET
+    from mspdi.writer import TASK_ORDER
+    for tarea in ET.fromstring(xml).iter(f"{{{NS}}}Task"):
+        etiquetas = [e.tag.split("}")[1] for e in tarea]
+        comunes = [e for e in etiquetas if e in TASK_ORDER]
+        assert comunes == sorted(comunes, key=TASK_ORDER.index), etiquetas
+        if "ConstraintDate" in etiquetas:
+            assert etiquetas.index("CalendarUID") < etiquetas.index("ConstraintDate")
+
+    assert (plan.start, plan.finish, plan.calendar_uid) == (INICIO, h(90 + 48), 1)
+    assert (plan.minutes_per_day, plan.minutes_per_week) == (480, 2400)
+    calendario = plan.calendar()
+    assert calendario.working_weekdays() == frozenset(range(5))
+    assert all(calendario.week[d].times == [("08:00:00", "16:00:00")] for d in range(2, 7))
+    assert not calendario.week[1].working and not calendario.week[7].working  # domingo y sábado
+
+    # ID es la fila (1..N en el orden del archivo) y UID la identidad a la que apuntan los vínculos.
+    assert [t.id for t in plan.tasks] == list(range(1, len(plan.tasks) + 1))
+    resumen = [t for t in plan.tasks if t.summary]
+    assert [(t.name, t.outline_level) for t in resumen] == [("Piso 1", 1)]
+    hojas = {t.uid: t for t in plan.tasks if not t.summary}
+    uid = {a.id: i for i, a in enumerate(proyecto.activities, start=1)}
+    assert set(hojas) == set(uid.values())
+
+    tramos = nuevo.by_id()
+    for a in proyecto.activities:
+        t, s = hojas[uid[a.id]], tramos[a.id]
+        assert (t.start, t.finish) == (h(s.start_h), h(s.end_h)), a.id
+        if a.status == ActivityStatus.PLANNED:
+            # La fecha de la restricción sobrevive (va después de CalendarUID).
+            assert (t.constraint_type, t.constraint_date) == (mspdi.SNET, h(s.start_h)), a.id
+        else:
+            assert t.constraint_type == mspdi.ASAP and t.percent_complete == 100
+    assert hojas[uid["P01-HOR"]].duration_minutes == 8 * 60
+    assert hojas[uid["P01-FRA"]].duration_format in mspdi.ELAPSED_DURATION_FORMATS
+    assert hojas[uid["HITO"]].milestone
+    assert "Motivo: HO-P1 llega 2 días tarde" in hojas[uid["P01-HOR"]].notes
+
+    # Vínculos: guardados en la sucesora, desfase en minutos (el del modo elegido: CONV, 24 h).
+    vinculos = {(l.pred_uid, t.uid): (l.type, l.lag_minutes) for t in hojas.values() for l in t.links}
+    assert vinculos == {
+        (uid["P01-ENF"], uid["P01-HOR"]): ("FS", 0),
+        (uid["P01-HOR"], uid["P01-FRA"]): ("FS", 24 * 60),
+        (uid["P01-HOR"], uid["P01-MOL"]): ("SS", 8 * 60),
+        (uid["P01-FRA"], uid["HITO"]): ("FF", 0),
+    }
+
+
 def test_programa_incompleto_no_se_exporta():
     programa = _programa()
     programa.activities.pop()
