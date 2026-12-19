@@ -91,6 +91,72 @@ def test_corte_reanuda_solicitud_sin_propuesta():
     assert puente.reevaluacion is anterior
 
 
+@pytest.mark.parametrize("pausa", ["antes", "durante"])
+def test_reevaluacion_antigua_no_reemplaza_solicitud_reciente(monkeypatch, pausa):
+    """Fuerza los dos órdenes de ejecución sin depender de la velocidad del optimizador."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from constructiq.storage.service import ReplanningService
+
+    puente = _puente(pisos=2, reevaluar=True)
+    svc = puente.abastecimiento
+    svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=14))
+    assert puente.proponer({"AC-P2": ["SIM-1"]}, time_budget_s=10)["estado"] == "requiere_confirmacion"
+    detenida, continuar, termino, esperando = (Event() for _ in range(4))
+    reevaluar = puente._reevaluar
+    calcular = ReplanningService.submit_events
+    candado = puente.calculo
+
+    def detener():
+        detenida.set()
+        assert continuar.wait(90)
+
+    def reevaluacion(*args):
+        try:
+            if pausa == "antes":
+                detener()
+            reevaluar(*args)
+        finally:
+            termino.set()
+
+    def calculo(motor, *args, **kwargs):
+        if pausa == "durante" and not detenida.is_set():
+            detener()
+        return calcular(motor, *args, **kwargs)
+
+    class CandadoObservado:
+        def __enter__(self):
+            if detenida.is_set():
+                esperando.set()
+            return candado.__enter__()
+
+        def __exit__(self, *args):
+            return candado.__exit__(*args)
+
+    monkeypatch.setattr(puente, "_reevaluar", reevaluacion)
+    monkeypatch.setattr(puente, "calculo", CandadoObservado())
+    monkeypatch.setattr(ReplanningService, "submit_events", calculo)
+    _corte(svc)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            assert detenida.wait(90)
+            nueva = pool.submit(puente.proponer, {"AC-P2": ["SIM-2"]}, time_budget_s=10)
+            if pausa == "antes":
+                nueva.result(timeout=90)
+            else:
+                assert esperando.wait(90)
+        finally:
+            continuar.set()
+        propuesta = nueva.result(timeout=90)["propuesta"]
+        assert termino.wait(90)
+    assert propuesta.status.value == "PROPOSED"
+    assert set(puente.motor.proposals) == set(puente.fichas) == {propuesta.id}
+    assert puente.vigilada["evidencias"] == {"AC-P2": ["SIM-2"]}
+    assert puente.reevaluacion["estado"] == "SUPERSEDED"
+    assert puente.reevaluacion["resultado"] is None
+    assert puente.motor.ws.project.version == 1
+
+
 def test_acero_liberado_hoy_se_usa_desde_manana():
     """P1-1: AC-P1 llega y se certifica el día en que se necesita. Queda liberado, pero se usa
     desde mañana: sigue en riesgo, el motor recibe la restricción y el veto lo revisa."""
@@ -145,6 +211,7 @@ def test_certificado_vencido_sin_emitir_no_habilita_hoy():
         assert any(f["lote"] == "AC-P1" for f in material_fuera_de_plazo(svc, ws.project, ws.approved))
     # Liberado pero aún no utilizable: sigue en la lista de gestiones del día.
     tarea = next(t for t in informe(svc)["tareas"] if t["lote"] == "AC-P1")
+    assert ws.logistics.minimum_dispatch(lote.id)["estado_gestion"] == "programar_uso"
     assert tarea["accion"] == "Programar uso" and str(manana) in tarea["dato_pendiente"]
     svc.avanzar_hasta(manana)
     assert all(t["lote"] != "AC-P1" for t in informe(svc)["tareas"])

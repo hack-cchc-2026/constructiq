@@ -38,19 +38,19 @@ def gestionar(lote, proveedor, estado, hoy):
     if estado == EstadoLote.retenido:
         return ("Verificar certificado", "Control de calidad",
                 "Confirmen el estado del ensayo y la fecha de emisión del certificado. Mantener el lote retenido hasta su liberación.")
+    limite = lote.fecha_necesaria - timedelta(days=reglas.dias_previos_al_uso(lote, proveedor))
     if lote.requiere_certificado and lote.fecha_certificado and not lote.fecha_llegada:
         if lote.fecha_entrega <= hoy:
             return ("Confirmar recepción", "Bodega de obra",
                     "El certificado está registrado. Confirmen la llegada física y su fecha.")
         return ("Confirmar entrega", proveedor.nombre,
-                f"El certificado está registrado. ¿Pueden entregar a más tardar el {lote.fecha_necesaria}?")
+                f"El certificado está registrado. ¿Pueden entregar a más tardar el {limite}?")
     if lote.demora_certificado:
         return ("Coordinar ensayo", "Control de calidad",
                 "Confirmen el turno de laboratorio y cuándo se podrá liberar el lote.")
     if lote.material.value == "hormigon":
         return ("Coordinar despacho", proveedor.nombre,
                 "Confirmen la hora de despacho y la disponibilidad de la planta para el hormigonado.")
-    limite = lote.fecha_necesaria - timedelta(days=proveedor.dias_certificado)
     if limite < hoy:
         return ("Revisar stock alternativo", "Bodega de obra",
                 "Confirmen el stock compatible ya liberado y el faltante para informar a planificación.")
@@ -58,15 +58,30 @@ def gestionar(lote, proveedor, estado, hoy):
             f"¿Pueden entregar a más tardar el {limite} para dejar {proveedor.dias_certificado} días de certificación? Confirmen la fecha comprometida.")
 
 
-def _borrador_parcial(svc, tarea, d):
-    """Pide solo el acero que evita mover el término; el resto mantiene su nueva fecha."""
-    lote = svc.lote(tarea["lote"])
-    primera = d["filas"][0]
-    kg = d["kg_anticipados"] if d["deficit_kg"] is None else d["deficit_kg"]
-    return (f"Hola, por el atraso del lote {lote.id} necesitamos un despacho parcial de {kg} kg "
-            f"({d['ciclos_anticipados']} de {d['ciclos_totales']} ciclos de enfierradura). ¿Pueden entregar a más "
-            f"tardar el {primera['entrega_limite']} para certificar y usarlo el {primera['uso']}? El resto puede "
-            f"llegar el {d['disponible']}. Confirmen fecha y costo del despacho extraordinario.")
+def gestion_parcial(lote, proveedor, d, hoy):
+    """Una sola instrucción para el borrador, el plan de acción y la ficha."""
+    estado = reglas.estado_gestion_despacho(d, lote, hoy)
+    if estado in {"programar_uso", "verificar_certificado", "solicitar_reposicion", "confirmar_recepcion"}:
+        return gestionar(lote, proveedor, reglas.estado(lote, hoy), hoy)
+    if estado == "sin_verificar":
+        return ("Revisar cálculo", "Planificación",
+                f"{lote.id} requiere revisar el impacto y verificar la alternativa antes de pedir acero.")
+    kg = d["deficit_kg"]
+    if estado == "requiere_inventario":
+        return ("Confirmar inventario", "Bodega de obra",
+                f"Para {lote.id}, confirmen a más tardar hoy el corte de bodega, las reservas y el acero "
+                "certificado con sus respaldos. " + " ".join(d["pendientes"]))
+    if estado == "cubierto_bodega":
+        return ("Mantener programa", "Bodega de obra",
+                f"Bodega cubre los ciclos críticos de {lote.id}. Mantener las reservas sin solicitar anticipo.")
+    primera = next(f for f in d["filas"] if f["cubierto_bodega_kg"] < f["demanda_kg"])
+    if estado == "plazo_vencido":
+        return ("Revisar stock alternativo", "Bodega de obra",
+                f"Venció el plazo de entrega de {lote.id}. Confirmar acero ya certificado "
+                f"para el {primera['uso']} o revisar el programa.")
+    return ("Cotizar despacho parcial", proveedor.nombre,
+            f"Para {lote.id}, ¿pueden confirmar fecha y costo de un despacho parcial de {kg} kg "
+            f"a más tardar el {primera['entrega_limite']} para uso el {primera['uso']}?")
 
 
 def _borrador_con_limite(svc, tarea, curva):
@@ -79,9 +94,9 @@ def _borrador_con_limite(svc, tarea, curva):
               f"(lote {lote.id}). ")
     consecuencia = f"Desde el {paso['desde']} se mueve el término de obra en {paso['impacto_h']} h. "
     if tarea["accion"] in ("Confirmar entrega", "Solicitar reposición", "Coordinar despacho"):
-        if lote.requiere_certificado and not lote.fecha_certificado and proveedor.dias_certificado:
-            entrega = limite - timedelta(days=proveedor.dias_certificado)
-            pedido = (f"¿Pueden entregar a más tardar el {entrega}, para certificar y usarlo el {limite}? ")
+        if lote.requiere_certificado:
+            entrega = limite - timedelta(days=reglas.dias_previos_al_uso(lote, proveedor))
+            pedido = (f"¿Pueden entregar a más tardar el {entrega}, para usarlo el {limite}? ")
         else:
             pedido = f"¿Pueden entregar a más tardar el {limite}? "
         return inicio + pedido + consecuencia + "Confirmen la fecha comprometida."
@@ -134,8 +149,11 @@ def informe(svc: ServicioAbastecimiento):
                 t["borrador"] = _borrador_con_limite(svc, t, curva)
             despacho = getattr(svc, "despacho_minimo", None)
             t["despacho_minimo"] = despacho(t["lote"]) if despacho and t["prioridad"] != "preventiva" else None
-            if t["despacho_minimo"] and t["despacho_minimo"]["requiere_anticipo"]:
-                t["borrador"] = _borrador_parcial(svc, t, t["despacho_minimo"])
+            d = t["despacho_minimo"]
+            if d and d["requiere_anticipo"] is not False:
+                lote = svc.lote(t["lote"])
+                accion, responsable, pedido = gestion_parcial(lote, svc.proveedores[lote.proveedor_id], d, svc.hoy)
+                t.update(accion=accion, responsable=responsable, dato_pendiente=pedido, borrador=pedido)
 
         def clave(t):
             # Impacto en el término primero; sin fecha cuenta como el peor caso.

@@ -91,6 +91,7 @@ class RespuestaChat(_Base):
     lote_id: Optional[str] = None
     novedad_registrada: bool = False
     propuesta_id: Optional[str] = None
+    estimacion_gg: Optional[dict] = None
     alternativas: list[Opcion] = Field(default_factory=list)
     descartadas: list[str] = Field(default_factory=list,
                                    description="Alternativas no ofrecidas por el veto de abastecimiento")

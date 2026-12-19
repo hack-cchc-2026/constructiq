@@ -39,7 +39,14 @@ def crear_router(sesion: Callable[[], SesionTerreno]) -> APIRouter:
     @r.post("/mensaje", response_model=RespuestaChat)
     def mensaje(m: MensajeTerreno):
         try:
-            return sesion().recibir(m)
+            actual = sesion()
+            respuesta = actual.recibir(m)
+            if respuesta.estado != "propuesta":
+                return respuesta
+            # La respuesta base se conserva sin montos. Un reintento vuelve a comprobar la vigencia.
+            visible = next((o.alternativa_id for o in respuesta.alternativas if o.recomendada), None)
+            gg = actual.integracion.estimacion_vigente(respuesta.propuesta_id, visible)
+            return respuesta.model_copy(update={"estimacion_gg": gg})
         except NoAutorizado as error:
             raise HTTPException(403, str(error)) from error
         except Conflicto as error:
@@ -99,6 +106,7 @@ def nueva_sesion(pisos: Optional[int] = None, fecha: Optional[date] = None,
     ``fecha`` avanza el reloj de abastecimiento (las entregas anteriores llegan según lo programado).
     """
     from constructiq.storage.service import ReplanningService
+    from backend.abastecimiento.ahorro import EscenarioAhorro
     from backend.abastecimiento.integracion import Integracion, desde_programa
 
     clave = tuple(sorted((motor_cfg or {}).items()))
@@ -112,6 +120,7 @@ def nueva_sesion(pisos: Optional[int] = None, fecha: Optional[date] = None,
             raise ValueError(f"La sesión parte el {svc.hoy}: la fecha no puede ser anterior")
         svc.avanzar_hasta(fecha)
     _corte_demo(svc)
+    svc.escenario_ahorro = EscenarioAhorro.desde_entorno()
     return SesionTerreno(Integracion(motor, svc, caso), config, time_budget_s=time_budget_s)
 
 
@@ -141,6 +150,13 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
             raise HTTPException(400, str(error)) from error
         svc = estado["sesion"].svc
         return dict(hoy=svc.hoy, lotes=svc.resumen_lotes())
+
+    @app.get("/abastecimiento/propuestas/{propuesta_id}/comparacion")
+    def comparar(propuesta_id: str):
+        try:
+            return estado["sesion"].integracion.comparar(propuesta_id)
+        except KeyError as error:
+            raise HTTPException(404, "Propuesta desconocida") from error
 
     @app.get("/terreno/chat", include_in_schema=False)
     def chat():

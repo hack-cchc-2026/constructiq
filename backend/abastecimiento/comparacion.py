@@ -8,6 +8,7 @@ from datetime import datetime, time, timedelta
 from math import ceil
 
 from . import reglas
+from .ahorro import resumen_ahorro
 from .logistica import informe
 from .modelos import EstadoLote, TipoMaterial
 from .presupuesto import presupuesto
@@ -186,6 +187,7 @@ def ficha(propuesta, ctx, proyecto, svc=None, asignacion=None):
     ref = programa.by_id()
     ciclos = ctx["ciclos"]
     vencidas = _vencidas(svc, propuesta) if svc is not None else {}
+    escenario = getattr(svc, "escenario_ahorro", None)
     alternativas = []
     for alt in propuesta.alternatives:
         tramos = alt.schedule.by_id()
@@ -211,6 +213,10 @@ def ficha(propuesta, ctx, proyecto, svc=None, asignacion=None):
         gestiones = [dict(evidencia=e, responsable=GESTION_EVIDENCIA.get(e, ("Por definir", ""))[0],
                           accion=GESTION_EVIDENCIA.get(e, ("", f"Conseguir {e}"))[1])
                      for e in alt.missing_evidence]
+        costos = _costo(alt)
+        if escenario and estado == "ejecutable" and propuesta.status.value == "PROPOSED":
+            costos["estimacion_gg"] = escenario.estimar(
+                propuesta.baseline_makespan_h, propuesta.passive_makespan_h, alt.makespan_h)
         alternativas.append(dict(
             id=alt.id, nombre=alt.label, ejecucion=estado, motivos=motivos,
             dominada=alt.dominated, recomendada=alt.id == propuesta.recommended_id,
@@ -220,7 +226,7 @@ def ficha(propuesta, ctx, proyecto, svc=None, asignacion=None):
                           verificacion=alt.schedule.verification_status.value,
                           partidas_abastecimiento=afectados,
                           partidas_desplazadas=sum(a["desplazamiento_h"] != 0 for a in afectados)),
-            material_fuera_de_plazo=fuera, presupuesto=_costo(alt), gestiones=gestiones))
+            material_fuera_de_plazo=fuera, presupuesto=costos, gestiones=gestiones))
 
     criterio = ("beneficio económico con costo diario evitable" if proyecto.budget.daily_avoidable_cost_clp
                 is not None else "plazo, luego costo y luego perturbación")
@@ -270,6 +276,7 @@ def ficha(propuesta, ctx, proyecto, svc=None, asignacion=None):
                     motivos_provisional=provisional,
                     aprueba="Jefe de obra")
     return dict(propuesta_id=propuesta.id, estado_propuesta=propuesta.status.value,
+                vigente=propuesta.status.value == "PROPOSED",
                 programa_version=propuesta.source_version, fecha=ctx["fecha"],
                 decision=decision, alternativas=alternativas, diferencias_vs_recomendada=diferencias,
                 presupuesto_materiales=ctx["presupuesto"], inventario=ctx["inventario"],
@@ -295,15 +302,8 @@ def mensaje(decision, alternativas, ctx, acciones):
                           + ("" if s["impacto_actual_h"] is None else f" (con la fecha actual: {s['impacto_actual_h']} h)")
                           + ".")
         d = l.get("despacho_minimo")
-        if d and d["requiere_anticipo"]:
-            evita = ("evita las" if d["impacto_resultante_h"] == 0
-                     else f"deja {d['impacto_resultante_h']} h de")
-            bodega = ("; falta el corte de bodega para saber cuánto pedir" if d["deficit_kg"] is None
-                      else f"; tras bodega faltan {d['deficit_kg']} kg")
-            lineas.append(f"  Despacho mínimo {l['lote']}: anticipar {d['kg_anticipados']} kg ({d['ciclos_anticipados']} de "
-                          f"{d['ciclos_totales']} ciclos, {d['porcentaje']} %) entregados antes del "
-                          f"{d['filas'][0]['entrega_limite']} {evita} {d['impacto_sin_intervencion_h']} h; el resto puede "
-                          f"llegar el {d['disponible']}{bodega}.")
+        if d and d["requiere_anticipo"] is not False:
+            lineas.append(f"  Despacho mínimo {l['lote']}: {l['gestion']['dato_pendiente']}")
     for a in alternativas:
         if a["material_fuera_de_plazo"]:
             f = a["material_fuera_de_plazo"][0]
@@ -314,6 +314,8 @@ def mensaje(decision, alternativas, ctx, acciones):
     rec = next((a for a in alternativas if a["recomendada"]), None)
     if rec:
         p = rec["programa"]
+        if estimacion := rec["presupuesto"].get("estimacion_gg"):
+            lineas.append(resumen_ahorro(estimacion))
         lineas.append(f"Opción del orquestador: {rec['id']} {rec['nombre']}, término {p['termino']} "
                       f"({p['atraso_vs_aprobado_h']:+} h vs aprobado), {p['partidas_desplazadas']} partidas de "
                       f"abastecimiento desplazadas, {rec['ejecucion']}.")

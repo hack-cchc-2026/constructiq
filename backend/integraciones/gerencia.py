@@ -140,6 +140,7 @@ class Accion(_Base):
     aprueba: str
     responsable: Optional[str] = None
     opciones: list[Opcion] = Field(default_factory=list)
+    estimacion_gg: Optional[dict] = None
 
 
 class Presupuesto(_Base):
@@ -483,12 +484,15 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
         else:
             opciones = [Opcion(nombre=a.label, dias=_dias(a.residual_delay_h or 0), costo_clp=a.cost_clp,
                                recomendada=a.id == p.recommended_id) for a in p.alternatives if a.approvable]
+        visible = (next((o.alternativa_id for o in r.alternativas if o.recomendada), None)
+                   if r is not None else p.recommended_id)
+        gg = integracion.estimacion_vigente(p.id, visible)
         rec = next((o for o in opciones if o.recomendada), opciones[0] if opciones else None)
         sin = _dias(max(0, p.passive_makespan_h - p.baseline_makespan_h))
         acciones.append(Accion(
             tipo="replanificacion", estado="pendiente_de_decision", referencia=p.id,
             titulo=f"Reprogramar: {rec.nombre}" if rec else "Reprogramar",
-            detalle=_causa(p, r), impacto_dias=rec.dias if rec else None,
+            detalle=_causa(p, r), estimacion_gg=gg, impacto_dias=rec.dias if rec else None,
             impacto_texto=("" if rec is None else
                            f"Término +{_texto_dias(rec.dias)}, lo mismo que sin decidir" if rec.dias and rec.dias >= sin else
                            f"Término +{_texto_dias(rec.dias)} (sin decidir: +{_texto_dias(sin)})" if rec.dias else
