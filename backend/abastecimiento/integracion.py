@@ -47,7 +47,7 @@ def desde_programa(workspace, caso):
     proyecto, programa = workspace.project, workspace.approved
     if programa is None or programa.project_version != proyecto.version:
         raise ValueError("Se requiere el programa aprobado vigente")
-    base = servicio_base(inicio=proyecto.start.date(), caso=caso)
+    base = servicio_base(inicio=proyecto.start.date(), caso=caso, losas=True)
     tramos = programa.by_id()
     lotes = []
     ciclos = {}
@@ -63,8 +63,10 @@ def desde_programa(workspace, caso):
             if lote.material == TipoMaterial.acero:
                 uso = sum(m.quantity for m in modo.materials if m.material_id == 'acero' or m.material_id.startswith('acero:'))
             else:
+                # HO: muros; HL: losas (el motor suma las vigas al hormigón de losa).
+                sector = 'losas' if lote.hormigon_losas_m3 is not None else 'muros'
                 uso = (actividad.quantity or 0) if (actividad.unit == 'm3' and
-                    (actividad.sector or '').startswith('muros')) else 0
+                    (actividad.sector or '').startswith(sector)) else 0
             if uso:
                 partidas.append(actividad.id)
                 cantidad += uso
@@ -82,6 +84,8 @@ def desde_programa(workspace, caso):
         lote.cantidad = (f'{ceil(cantidad)} kg' if lote.requiere_certificado else f'{cantidad:.2f} m³')
         if lote.material == TipoMaterial.acero:
             lote.cantidad_kg = ceil(cantidad)
+        elif lote.hormigon_losas_m3 is not None:
+            lote.hormigon_losas_m3 = round(cantidad, 6)
         else:
             lote.hormigon_muros_m3 = round(cantidad, 6)
         lotes.append(lote)
@@ -132,6 +136,7 @@ class Integracion:
                 anterior.partidas = lote.partidas
                 anterior.cantidad = lote.cantidad
                 anterior.hormigon_muros_m3 = lote.hormigon_muros_m3
+                anterior.hormigon_losas_m3 = lote.hormigon_losas_m3
                 anterior.cantidad_kg = lote.cantidad_kg
             else:
                 svc.lotes[clave] = lote
@@ -150,7 +155,8 @@ class Integracion:
         corte = max(proyecto.status_h, _hora(proyecto, svc.hoy))
         tramos = programa.by_id()
         actividades = {a.id: a for a in proyecto.activities}
-        cobertura = {e['lote_id']: e for e in svc.inventario.informe(svc)['evaluaciones']}
+        inventario = svc.inventario.informe(svc)
+        cobertura = {e['lote_id']: e for e in inventario['evaluaciones']}
         ciclos = {f["partida"]: f for f in asignacion["ciclos"]} if asignacion else {}
         eventos, pendientes = [], []
         solicitud = uuid4().hex
@@ -162,6 +168,11 @@ class Integracion:
             if not refs or not all(r.strip() for r in refs):
                 pendientes.append(dict(lote_id=lote.id, motivo='Falta respaldo del imprevisto'))
                 continue
+            if lote.material == TipoMaterial.acero and inventario['faltantes']:
+                # Sin corte vigente no se sabe cuánto acero hay en bodega: no se supone cero.
+                pendientes.append(dict(lote_id=lote.id, motivo=(
+                    'Inventario desconocido: ' + '; '.join(inventario['faltantes'])
+                    + '. Bodega debe registrar el corte del día (0 kg si no hay stock) con su referencia')))
             por_ciclo = asignacion is not None and lote.material == TipoMaterial.acero
             cobertura_lote = cobertura.get(lote.id)
             if not por_ciclo and cobertura_lote and cobertura_lote['deficit_kg'] == 0:
@@ -279,7 +290,7 @@ class Integracion:
                 programa = ws.approved.model_copy(deep=True)
                 corte_h = max(proyecto.status_h, _hora(proyecto, svc.hoy))
                 asignacion = None
-                if getattr(svc, "ciclos_acero", None) and svc.inventario.historial:
+                if getattr(svc, "ciclos_acero", None) and not svc.inventario.informe(svc)["faltantes"]:
                     asignacion = asignar_ciclos(svc, proyecto, programa, corte_h)
                 corte, eventos, pendientes = self.preparar(evidencias, asignacion)
                 revision = self._revision()

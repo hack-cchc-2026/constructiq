@@ -24,7 +24,7 @@ Para HO-P6 confirmar hora y capacidad con la planta. La segunda planta es una al
 
 Se lee data/caso_base.json. GET /abastecimiento/caso expone las cantidades y sus fuentes. La torre de demostración tiene 12 pisos tipo. El inicio del 4 de enero de 2027 es ficticio. Se usan días corridos y el desfase de ocho días entre inicios. El primer hormigonado se deriva de las predecesoras del primer ciclo de muros. El motor del equipo conserva la planificación global.
 
-AC agrupa los 29 000 kg estimados por piso y toma como hito la primera enfierradura. HO agrupa los 141,6 m³ de muros por piso y toma como hito el primer vertido. Son cantidades agregadas, no cargas de un camión. Falta el programa de despachos por ciclo, losas, vigas y escaleras. Proveedores, eventos, entrega de acero tres días antes y certificación de dos días son supuestos del prototipo de Alexis (ConstructIQ-Prueba, e9928d2). El hormigón se libera al llegar en la simulación.
+AC agrupa los 29 000 kg estimados por piso y toma como hito la primera enfierradura. HO agrupa los 141,6 m³ de muros por piso y toma como hito el primer vertido. Son cantidades agregadas, no cargas de un camión. En la aplicación integrada, HL agrupa el hormigón de losa y vigas del piso (118,41 m³, como lo programa el motor) y toma como hito el primer vaciado de losa. Faltan el programa de despachos por ciclo y las escaleras. El modo independiente conserva los 24 lotes de acero y muros. Proveedores, eventos, entrega de acero tres días antes y certificación de dos días son supuestos del prototipo de Alexis (ConstructIQ-Prueba, e9928d2). El hormigón se libera al llegar en la simulación.
 
 ## Sesión manual
 
@@ -180,3 +180,11 @@ Cálculo: se congela el avance al corte, se aplica la fecha al inicio de las par
 Cuando hay una propuesta vigente, el puente vigila los lotes que la condicionan: los lotes en riesgo, la reposición de un lote sin fecha y la llegada de una entrega vencida. Al registrar una novedad de esos lotes, vuelve a calcular con las mismas evidencias, en segundo plano en `crear_integrada`. La ficha nueva empieza con "Recalculado porque llegó: …" e informa si cambió la opción del orquestador. `GET /abastecimiento/reevaluacion` muestra el estado y qué se está vigilando. Si el dato nuevo deja un lote sin respaldo, la respuesta es `requiere_confirmacion` y la vigilancia sigue. Ejemplo: AC-P1 llega, queda retenido hasta su certificado y, al emitirse el certificado, la propuesta se recalcula sola. La aprobación sigue siendo del jefe de obra.
 
 Corrección asociada: los despachos de acero por ciclo que se entregan al motor ahora toman el estado real del lote. Un lote liberado o retenido ya no aparece como "entrega vencida sin recepción".
+
+### Inventario desconocido y hormigón de losas
+
+**Inventario desconocido.** Si hay acero en riesgo y no existe un corte de bodega del día con su referencia, `POST /abastecimiento/replanificacion` responde `requiere_confirmacion` con el motivo "Inventario desconocido: …" en vez de calcular. Antes suponía en silencio que no había stock, o respondía 409 si el corte era de otro día. Si bodega no tiene acero compatible, basta registrar un corte en 0 kg con su referencia de bodega (`PUT /abastecimiento/inventario`), sin respaldo de calidad, y entonces se calcula. El hormigón no tiene inventario y no exige corte.
+
+**Hormigón de losas.** En la aplicación integrada hay un lote `HL-Pn` por piso con las tres partidas de hormigón de losa del programa: 118,41 m³ (94,9 m³ de losa más 23,5 m³ de vigas, que se hormigonan juntas). Tiene las mismas alertas, gestión con la planta, restricciones de suministro, veto, ficha, holgura y reevaluación que los demás lotes. El presupuesto lo valoriza a 3,46 UF/m³ e informa el supuesto: las vigas van al precio de losas porque el Anexo AB no trae su precio. Con 12 pisos, el valor de referencia integrado sube de 18.754,0416 a 23.670,4248 UF (36 lotes).
+
+Ejemplo de 12 pisos: un atraso de 5 días de HL-P6 tiene severidad alta, pero no mueve el término porque ese lote tiene 7 días de holgura (límite 7 de septiembre de 2027).

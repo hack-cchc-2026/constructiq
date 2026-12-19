@@ -32,6 +32,8 @@ def presupuesto(svc, cotizaciones):
             clave, cantidad, unidad = "acero_kg", lote.cantidad_kg, "kg"
         elif lote.material == TipoMaterial.hormigon and lote.hormigon_muros_m3 is not None:
             clave, cantidad, unidad = "hormigon_muros_m3", lote.hormigon_muros_m3, "m3"
+        elif lote.material == TipoMaterial.hormigon and lote.hormigon_losas_m3 is not None:
+            clave, cantidad, unidad = "hormigon_losas_m3", lote.hormigon_losas_m3, "m3"
         else:
             excluidos.append(lote.id)
             continue
@@ -56,7 +58,11 @@ def presupuesto(svc, cotizaciones):
     invalidos = set(cotizaciones) - {fila["lote"] for fila in detalle}
     if invalidos:
         raise ValueError("Sin base comparable para " + ", ".join(sorted(invalidos)))
+    supuestos = []
+    if any(f["unidad"] == "m3" and svc.lotes[f["lote"]].hormigon_losas_m3 is not None for f in detalle):
+        supuestos.append("Vigas valorizadas al precio de losas: el Anexo AB no trae precio de vigas")
     return dict(fecha=svc.hoy, fuente=precios.get("fuente"), lotes=detalle, excluidos=excluidos,
+                supuestos=supuestos,
                 base_uf=monto(base) if detalle else None,
                 en_riesgo_uf=monto(expuesto) if detalle else None,
                 variacion_uf=monto(variacion) if cotizaciones else None,
