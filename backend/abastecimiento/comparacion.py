@@ -1,0 +1,265 @@
+"""Contexto de abastecimiento y ficha de alternativas con los tres KPI de la mentoría.
+
+No calcula programas ni recomienda por su cuenta: lee la propuesta del orquestador
+(Alternative, Proposal) y la cruza con lotes, inventario, presupuesto y plan de acción.
+Las unidades no se mezclan: la prima del motor está en CLP y los materiales en UF de 2012.
+"""
+from datetime import timedelta
+
+from . import reglas
+from .logistica import informe
+from .modelos import TipoMaterial
+from .presupuesto import presupuesto
+
+# Evidencias que pide el motor y quién suele conseguirlas en obra (supuesto del prototipo).
+GESTION_EVIDENCIA = {
+    "cotizacion_subcontrato": ("Jefe de obra", "Pedir cotización del subcontrato de la cuadrilla adicional"),
+    "cotizacion_flete": ("Proveedor del lote", "Cotizar el flete del despacho urgente"),
+    "confirmacion_proveedor_despacho_urgente": ("Proveedor del lote",
+                                                "Confirmar por escrito el despacho anticipado"),
+    "cotizacion_proveedor_B": ("Abastecimiento", "Cotizar con el proveedor alternativo"),
+    "curva_madurez_calibrada": ("Control de calidad", "Entregar la curva de madurez calibrada"),
+    "aprobacion_ingeniero_calculista": ("Ingeniero calculista", "Aprobar el material alternativo"),
+    "acuerdo_trabajadores": ("Jefe de obra", "Acordar el turno extendido con los trabajadores"),
+    "autorizacion_horario_municipal": ("Administración de obra", "Obtener la autorización de horario"),
+}
+
+
+def _fecha(proyecto, hora):
+    return (proyecto.start + timedelta(hours=hora)).date()
+
+
+def _lote_de_partida(svc, partida):
+    ciclo = getattr(svc, "ciclos_acero", {}).get(partida)
+    if ciclo:
+        return ciclo["lote_id"]
+    return next((l.id for l in svc.lotes.values() if partida in l.partidas), None)
+
+
+def contexto(svc, proyecto, programa, evidencias=None, cotizaciones=None, asignacion=None,
+             acciones=None):
+    """Foto del abastecimiento al momento de proponer. Llamar con svc.lock tomado.
+
+    acciones: lista de gestiones del plan (dicts de Plan.acciones) o None si no hay registro.
+    """
+    evidencias = evidencias or {}
+    cotizaciones = cotizaciones or {}
+    tareas = {t["lote"]: t for t in informe(svc)["tareas"]}
+    costos = presupuesto(svc, cotizaciones)
+    por_lote_uf = {f["lote"]: f for f in costos["lotes"]}
+    inventario = svc.inventario.informe(svc)
+    cobertura = {e["lote_id"]: e for e in inventario["evaluaciones"]}
+    abiertas = {}
+    for a in acciones or []:
+        if a["estado"] != "cerrada" or a["lote"] not in abiertas:
+            abiertas[a["lote"]] = a
+    tramos = programa.by_id() if programa is not None else {}
+    filas_ciclo = {f["partida"]: f for f in (asignacion or {}).get("ciclos", [])}
+
+    lotes, ciclos = [], []
+    for lote in sorted(svc.lotes.values(), key=lambda l: (l.fecha_necesaria, l.id)):
+        prov = svc.proveedores[lote.proveedor_id]
+        if not reglas.en_riesgo(lote, prov, svc.hoy):
+            continue
+        disponible = reglas.fecha_disponible(lote, prov, svc.hoy)
+        atraso = reglas.dias_atraso(lote, disponible)
+        tarea = tareas.get(lote.id, {})
+        uf = por_lote_uf.get(lote.id)
+        accion = abiertas.get(lote.id)
+        lotes.append(dict(
+            lote=lote.id, material=lote.material.value, proveedor=prov.nombre,
+            estado=reglas.estado(lote, svc.hoy).value, motivo=reglas.motivo(lote, svc.hoy).value,
+            fecha_necesaria=lote.fecha_necesaria, entrega_comprometida=lote.fecha_entrega,
+            llegada=lote.fecha_llegada, disponible_certificado=disponible,
+            atraso_dias=None if atraso is None else max(0, atraso),
+            severidad=reglas.severidad(atraso).value,
+            evidencias=list(evidencias.get(lote.id, [])),
+            gestion=dict(accion=tarea.get("accion"), contacto=tarea.get("responsable"),
+                         dato_pendiente=tarea.get("dato_pendiente")),
+            plan_accion=None if accion is None else dict(
+                id=accion["id"], estado=accion["estado"], responsable=accion["responsable"],
+                limite=accion["limite"], vencida=accion["estado"] != "cerrada" and accion["limite"] < svc.hoy),
+            cobertura_bodega=cobertura.get(lote.id),
+            presupuesto=None if uf is None else dict(
+                base_uf=uf["base_uf"], variacion_uf=uf["variacion_uf"],
+                cotizacion=None if uf["cotizacion"] is None else uf["cotizacion"].referencia)))
+        for partida in lote.partidas:
+            tramo = tramos.get(partida)
+            fila = filas_ciclo.get(partida, {})
+            demanda = svc.ciclos_acero.get(partida, {}).get("demanda_kg") \
+                if lote.material == TipoMaterial.acero and getattr(svc, "ciclos_acero", None) else None
+            ciclos.append(dict(
+                partida=partida, lote=lote.id, material=lote.material.value,
+                inicio_aprobado=None if tramo is None else _fecha(proyecto, tramo.start_h),
+                inicio_aprobado_h=None if tramo is None else tramo.start_h,
+                disponible_certificado=disponible, demanda_kg=demanda,
+                cubierto_bodega_kg=fila.get("cubierto_kg"),
+                pendiente_despacho_kg=fila.get("pendiente_despacho_kg")))
+
+    sin_cotizacion = [l["lote"] for l in lotes if l["presupuesto"] and l["presupuesto"]["variacion_uf"] is None]
+    return dict(
+        fecha=svc.hoy, programa_version=None if programa is None else programa.project_version,
+        lotes=lotes, ciclos=ciclos,
+        inventario=dict(version=inventario["version"], libre_kg=inventario["libre_kg"],
+                        faltantes=inventario["faltantes"], usado_en_calculo=asignacion is not None),
+        presupuesto=dict(fuente=costos["fuente"], base_uf=costos["base_uf"], en_riesgo_uf=costos["en_riesgo_uf"],
+                         variacion_cotizada_uf=costos["variacion_uf"], lotes_sin_cotizacion=sin_cotizacion,
+                         variacion_completa=not sin_cotizacion,
+                         nota="UF de 2012, referencia relativa. El valor en riesgo no es pérdida ni costo total."))
+
+
+def _ejecucion(alt):
+    if alt.schedule.verification_status.value != "PASSED":
+        return "vetada", ["El verificador independiente rechazó el programa"]
+    if alt.missing_evidence:
+        return "condicionada", [f"Falta {e}" for e in alt.missing_evidence]
+    if not alt.approvable:
+        return "condicionada", ["El orquestador no la marcó como aprobable"]
+    return "ejecutable", []
+
+
+def _costo(alt):
+    faltan = [e for e in alt.missing_evidence if e.startswith("cotizacion")]
+    if faltan:
+        return dict(prima_clp=None, estado="indeterminada",
+                    detalle=f"La prima informada ({alt.cost_clp:,} CLP) no incluye {', '.join(faltan)}")
+    supuesto = (alt.hypothesis_id or "").startswith("H-expedite")
+    return dict(prima_clp=alt.cost_clp, estado="supuesto" if supuesto else "calculada",
+                detalle="Prima de despacho urgente de configuración del motor, sin cotización"
+                if supuesto else "Costo incremental calculado por el motor")
+
+
+def _vencidas(svc, propuesta):
+    lotes = {}
+    for paso in propuesta.trace:
+        if paso.get("action") == "entregas_vencidas_sin_recepcion":
+            for lot in paso["detail"].get("lots", []):
+                partida = lot.split(":", 1)[-1]
+                lote = _lote_de_partida(svc, partida) or lot
+                lotes.setdefault(lote, []).append(lot)
+    return lotes
+
+
+def ficha(propuesta, ctx, proyecto, svc=None):
+    """Compara las alternativas del orquestador sin cambiar su recomendación."""
+    programa = propuesta.original_schedule
+    ref = programa.by_id()
+    ciclos = ctx["ciclos"]
+    vencidas = _vencidas(svc, propuesta) if svc is not None else {}
+    alternativas = []
+    for alt in propuesta.alternatives:
+        tramos = alt.schedule.by_id()
+        estado, motivos = _ejecucion(alt)
+        afectados = []
+        for c in ciclos:
+            t, r = tramos.get(c["partida"]), ref.get(c["partida"])
+            if t is None or r is None:
+                continue
+            inicio = _fecha(proyecto, t.start_h)
+            disponible = c["disponible_certificado"]
+            afectados.append(dict(
+                partida=c["partida"], lote=c["lote"], inicio_aprobado=_fecha(proyecto, r.start_h),
+                inicio_alternativa=inicio, desplazamiento_h=t.start_h - r.start_h,
+                disponible_certificado=disponible, cubierto_bodega_kg=c["cubierto_bodega_kg"],
+                material_a_tiempo=None if disponible is None else inicio >= disponible
+                or bool(c["cubierto_bodega_kg"]) and c["pendiente_despacho_kg"] == 0))
+        if any(a["material_a_tiempo"] is False for a in afectados) and estado == "ejecutable":
+            estado, motivos = "condicionada", ["Una partida parte antes de la disponibilidad certificada"]
+        gestiones = [dict(evidencia=e, responsable=GESTION_EVIDENCIA.get(e, ("Por definir", ""))[0],
+                          accion=GESTION_EVIDENCIA.get(e, ("", f"Conseguir {e}"))[1])
+                     for e in alt.missing_evidence]
+        alternativas.append(dict(
+            id=alt.id, nombre=alt.label, ejecucion=estado, motivos=motivos,
+            dominada=alt.dominated, recomendada=alt.id == propuesta.recommended_id,
+            programa=dict(termino_h=alt.makespan_h, termino=_fecha(proyecto, alt.makespan_h),
+                          atraso_vs_aprobado_h=alt.residual_delay_h, recupera_h=alt.recovered_h,
+                          cambios=alt.n_changes, perturbacion=alt.disruption,
+                          verificacion=alt.schedule.verification_status.value,
+                          partidas_abastecimiento=afectados,
+                          partidas_desplazadas=sum(a["desplazamiento_h"] != 0 for a in afectados)),
+            presupuesto=_costo(alt), gestiones=gestiones))
+
+    criterio = ("beneficio económico con costo diario evitable" if proyecto.budget.daily_avoidable_cost_clp
+                is not None else "plazo, luego costo y luego perturbación")
+    rec = next((a for a in alternativas if a["recomendada"]), None)
+    provisional = []
+    for l in ctx["lotes"]:
+        if l["disponible_certificado"] is None:
+            provisional.append(f"{l['lote']} no tiene fecha de disponibilidad confirmada")
+    for lote, ids in vencidas.items():
+        provisional.append(f"{lote}: entrega comprometida vencida sin llegada registrada; el motor la supuso "
+                           f"recibida ({len(ids)} consumo(s))")
+    if rec is not None:
+        for a in alternativas:
+            if a["ejecucion"] == "condicionada" and a["programa"]["termino_h"] < rec["programa"]["termino_h"]:
+                falta = ", ".join(g["evidencia"] for g in a["gestiones"]) or "confirmación"
+                provisional.append(f"{a['id']} ({a['nombre']}) terminaría {rec['programa']['termino_h'] - a['programa']['termino_h']} h "
+                                   f"antes, pero falta {falta}")
+        if rec["dominada"]:
+            provisional.append(f"El orquestador marcó {rec['id']} como dominada por una alternativa sin costo confirmado")
+    diferencias = []
+    if rec is not None:
+        for a in alternativas:
+            if a is rec or a["ejecucion"] == "vetada":
+                continue
+            p, q = a["programa"], rec["programa"]
+            prima = a["presupuesto"]["prima_clp"]
+            diferencias.append(dict(
+                id=a["id"], ejecucion=a["ejecucion"],
+                termino_h=p["termino_h"] - q["termino_h"],
+                prima_clp=None if prima is None or rec["presupuesto"]["prima_clp"] is None
+                else prima - rec["presupuesto"]["prima_clp"],
+                perturbacion=None if p["perturbacion"] is None or q["perturbacion"] is None
+                else p["perturbacion"] - q["perturbacion"],
+                cambios=None if p["cambios"] is None or q["cambios"] is None else p["cambios"] - q["cambios"]))
+
+    acciones = [dict(lote=l["lote"], **l["gestion"], plan_accion=l["plan_accion"], evidencias=l["evidencias"])
+                for l in ctx["lotes"]]
+    for lote in vencidas:
+        acciones.append(dict(lote=lote, accion="Confirmar recepción", contacto="Bodega de obra",
+                             dato_pendiente="Registrar la llegada o informar el atraso del despacho",
+                             plan_accion=None, evidencias=[]))
+    decision = dict(recomendada_orquestador=propuesta.recommended_id, criterio_orquestador=criterio,
+                    definitiva=rec is not None and not provisional, motivos_provisional=provisional,
+                    aprueba="Jefe de obra")
+    return dict(propuesta_id=propuesta.id, estado_propuesta=propuesta.status.value,
+                programa_version=propuesta.source_version, fecha=ctx["fecha"],
+                decision=decision, alternativas=alternativas, diferencias_vs_recomendada=diferencias,
+                presupuesto_materiales=ctx["presupuesto"], inventario=ctx["inventario"],
+                lotes=ctx["lotes"], acciones=acciones, mensaje=mensaje(decision, alternativas, ctx, acciones))
+
+
+def mensaje(decision, alternativas, ctx, acciones):
+    """Resumen para leer en menos de un minuto."""
+    lineas = []
+    for l in ctx["lotes"]:
+        disp = l["disponible_certificado"] or "sin fecha"
+        lineas.append(f"{l['lote']} ({l['material']}, {l['estado']}): necesario {l['fecha_necesaria']}, "
+                      f"utilizable {disp}, atraso {l['atraso_dias'] if l['atraso_dias'] is not None else 'desconocido'} días.")
+    rec = next((a for a in alternativas if a["recomendada"]), None)
+    if rec:
+        p = rec["programa"]
+        lineas.append(f"Opción del orquestador: {rec['id']} {rec['nombre']}, término {p['termino']} "
+                      f"({p['atraso_vs_aprobado_h']:+} h vs aprobado), {p['partidas_desplazadas']} partidas de "
+                      f"abastecimiento desplazadas, {rec['ejecucion']}.")
+    else:
+        lineas.append("Ninguna alternativa es ejecutable hoy.")
+    otras = [a for a in alternativas if not a["recomendada"] and a["ejecucion"] == "condicionada"]
+    for a in otras[:2]:
+        lineas.append(f"{a['id']} {a['nombre']}: {a['presupuesto']['detalle']}.")
+    pres = ctx["presupuesto"]
+    if pres["en_riesgo_uf"] is not None:
+        var = pres["variacion_cotizada_uf"]
+        lineas.append(f"Materiales en riesgo: {pres['en_riesgo_uf']} UF (2012). Variación por cotizaciones: "
+                      + (f"{var} UF" if var is not None else "sin cotizaciones")
+                      + ("" if pres["variacion_completa"] else f"; falta cotizar {', '.join(pres['lotes_sin_cotizacion'])}") + ".")
+    for a in acciones[:4]:
+        estado = f" [{a['plan_accion']['estado']}]" if a.get("plan_accion") else " [sin asignar]"
+        lineas.append(f"Gestión {a['lote']}: {a['accion']} con {a['contacto']}{estado}.")
+    if decision["definitiva"]:
+        lineas.append("Ningún dato pendiente cambia la elección entre alternativas"
+                      + ("" if pres["variacion_completa"] else " (la cotización faltante afecta a todas por igual)")
+                      + ". La aprobación es del jefe de obra.")
+    else:
+        lineas.append("Recomendación provisional: " + "; ".join(decision["motivos_provisional"][:3]) + ".")
+    return "\n".join(lineas)

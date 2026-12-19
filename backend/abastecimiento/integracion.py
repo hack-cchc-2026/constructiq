@@ -7,6 +7,7 @@ from uuid import uuid4
 from . import reglas
 from .caso import cargar, servicio_base
 from .ciclos import asignar_ciclos, proyecto_con_reservas
+from .comparacion import contexto, ficha
 from .modelos import TipoMaterial
 from .puerto import conectar
 from .servicio import ServicioAbastecimiento
@@ -70,8 +71,10 @@ def desde_programa(workspace, caso):
 
 
 class Integracion:
-    def __init__(self, replanificador, abastecimiento, caso=None):
+    def __init__(self, replanificador, abastecimiento, caso=None, registro=None):
         self.motor = replanificador
+        self.registro = registro  # Registro del plan de acción (opcional)
+        self.fichas = {}
         self.abastecimiento = abastecimiento
         self.caso = caso if caso is not None else cargar()
         if caso is None and replanificador.ws.project.metadata.get('floors'):
@@ -133,6 +136,9 @@ class Integracion:
             if not por_ciclo and cobertura_lote and cobertura_lote['deficit_kg'] == 0:
                 continue
             disponible = reglas.fecha_disponible(lote, proveedor, svc.hoy)
+            # Si una partida del lote choca con la disponibilidad, se restringen todas sus partidas
+            # pendientes: el motor podría adelantar una que hoy parte después del material.
+            candidatas, conflicto = [], False
             for partida in lote.partidas:
                 tramo, actividad = tramos.get(partida), actividades.get(partida)
                 if tramo is None or actividad is None:
@@ -150,8 +156,12 @@ class Integracion:
                 if tramo.start_h < corte and limite > corte:
                     pendientes.append(dict(lote_id=lote.id, motivo=f'Confirmar avance y material de {partida}'))
                     continue
-                if tramo.start_h >= limite:
-                    continue
+                conflicto |= tramo.start_h < limite
+                if (actividad.release_h or 0) < limite:
+                    candidatas.append((partida, limite))
+            if not conflicto:
+                continue
+            for partida, limite in candidatas:
                 eventos.append(DisruptionEvent(
                     id=f'AB-{solicitud}-{partida}', type=EventType.ACTIVITY_DELAY,
                     effective_h=corte, source='abastecimiento', affected_ids=[partida],
@@ -165,7 +175,13 @@ class Integracion:
         return (self.motor.ws.project.version, svc.hoy, len(svc.novedades),
                 len(svc.inventario.historial))
 
-    def proponer(self, evidencias, time_budget_s=30):
+    def _acciones(self):
+        if self.registro is None:
+            return None
+        with self.registro.abrir() as plan:
+            return list(plan.acciones.values())
+
+    def proponer(self, evidencias, time_budget_s=30, cotizaciones=None):
         with self.calculo:
             svc = self.abastecimiento
             with svc.lock:
@@ -179,9 +195,12 @@ class Integracion:
                     asignacion = asignar_ciclos(svc, proyecto, programa, corte_h)
                 corte, eventos, pendientes = self.preparar(evidencias, asignacion)
                 revision = self._revision()
+                foto = contexto(svc, proyecto, programa, evidencias, cotizaciones, asignacion,
+                                self._acciones())
                 if pendientes or not eventos:
                     return dict(estado='requiere_confirmacion' if pendientes else 'sin_cambios',
-                                pendientes=pendientes, eventos=eventos, reservas_ciclo=asignacion)
+                                pendientes=pendientes, eventos=eventos, reservas_ciclo=asignacion,
+                                contexto=foto)
                 if asignacion:
                     proyecto = proyecto_con_reservas(proyecto, asignacion, corte, _hora)
                 escenario = ReplanningService(proyecto, self.motor.cfg, llm=self.motor.llm)
@@ -203,8 +222,27 @@ class Integracion:
                 self.motor._proposal_projects = proyectos
                 self.motor._save_proposal(propuesta)
                 self.revisiones_propuestas[propuesta.id] = revision
+                comparacion = ficha(propuesta, foto, proyecto, svc)
+                self.fichas[propuesta.id] = dict(proyecto=proyecto, programa=programa,
+                                                 evidencias=evidencias, asignacion=asignacion,
+                                                 ficha=comparacion)
             return dict(estado=propuesta.status.value, propuesta=propuesta, eventos=eventos,
-                        pendientes=[], reservas_ciclo=asignacion)
+                        pendientes=[], reservas_ciclo=asignacion, comparacion=comparacion)
+
+    def comparar(self, propuesta_id, cotizaciones=None):
+        """Ficha de una propuesta. Las cotizaciones solo recalculan el presupuesto de materiales."""
+        with self.abastecimiento.lock:
+            guardada = self.fichas.get(propuesta_id)
+            if guardada is None:
+                raise KeyError(propuesta_id)
+            propuesta = self.motor.proposals[propuesta_id]
+            if cotizaciones is None:
+                return dict(guardada["ficha"], estado_propuesta=propuesta.status.value)
+            if self.revisiones_propuestas.get(propuesta_id) != self._revision():
+                raise ValueError("Los datos cambiaron desde la propuesta: volver a calcular")
+            foto = contexto(self.abastecimiento, guardada["proyecto"], guardada["programa"],
+                            guardada["evidencias"], cotizaciones, guardada["asignacion"], self._acciones())
+            return ficha(propuesta, foto, guardada["proyecto"], self.abastecimiento)
 
     def aprobar(self, propuesta_id, alternativa_id, responsable):
         """La aprobación humana requiere que la evidencia y el corte sigan vigentes."""

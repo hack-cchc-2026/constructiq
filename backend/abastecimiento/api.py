@@ -137,6 +137,8 @@ def crear_router(svc: ServicioAbastecimiento, *, archivo=None, identidad=None) -
             except ValueError as error:
                 raise HTTPException(409, str(error)) from error
 
+    r.registro = registro
+
     @r.get("/estado", response_model=Estado)
     def estado():
         return Estado(hoy=svc.hoy, total_eventos=len(svc.eventos))
@@ -179,7 +181,9 @@ def crear_router(svc: ServicioAbastecimiento, *, archivo=None, identidad=None) -
 def crear_app(svc: Optional[ServicioAbastecimiento] = None, *, archivo=None, identidad=None) -> FastAPI:
     svc = svc or servicio_base()
     app = FastAPI(title="ConstructIQ · Abastecimiento")
-    app.include_router(crear_router(svc, archivo=archivo, identidad=identidad))
+    router = crear_router(svc, archivo=archivo, identidad=identidad)
+    app.include_router(router)
+    app.state.registro = router.registro
 
     @app.get("/logistica")
     def prioridades(modo: Literal["sesion", "alertas", "reposicion", "certificado", "cierre"] = "sesion"):
