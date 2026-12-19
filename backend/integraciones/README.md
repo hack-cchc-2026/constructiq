@@ -83,13 +83,14 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 
 ## Tiempos de cálculo
 
-`time_budget_s` es el plazo global de la corrida y limita todo, también a CP-SAT de la reprogramación principal (A1), que recibe `min(cp_time_s, lo que quede)`. (Antes esta sección decía que solo cortaba variantes e hipótesis; dejó de ser cierto cuando el plazo global pasó a cubrir a A1.) A1 corre primero, después del corte, el pasivo y el portafolio heurístico (~1,2 s con 12 pisos). Por eso `time_budget_s` debe cubrir `cp_time_s` + 1,5 s; si no, `ConfigCalculo.desde_entorno()` lo advierte en el log. Las variantes de estabilidad e hipótesis usan lo que quede:
+`time_budget_s` es el plazo global de la corrida y también limita a CP-SAT de A1. Con **recuperación rápida** (activa por defecto en la demo), A1 primero busca un programa que no atrase el término a costo incremental 0, con el programa aprobado como pista. Si lo encuentra y pasa el verificador, responde sin agotar el presupuesto (FEASIBLE, no se declara óptimo); si no, sigue la búsqueda general con el tiempo que quede. Medición y experimentos en [docs/motor/rendimiento_demo.md](../../docs/motor/rendimiento_demo.md): HO-P6 con 5 días recupera los 7 días del pasivo a $0 en 20 de 20 corridas, p50 5,0 s y p95 5,8 s (antes 17,3 s con CP-SAT 10 s). A1 corre después del corte, el pasivo y el portafolio heurístico (~1,2 s con 12 pisos): `time_budget_s` debe cubrir `cp_time_s` + 1,5 s; si no, `ConfigCalculo.desde_entorno()` lo advierte en el log. Esa condición es nominal: el tiempo efectivo de CP-SAT queda en la traza (`limit_s`) y en la decisión `reprogramacion_resultado`.
 
 | Variable | Qué controla | Demo |
 |---|---|---|
-| `CONSTRUCTIQ_TERRENO_TIEMPO_S` | `time_budget_s`: plazo global de la propuesta (también limita a A1) | 10,5 |
-| `CONSTRUCTIQ_TERRENO_CP_S` | `cp_time_s`: tiempo de CP-SAT para A1 | 7 |
-| `CONSTRUCTIQ_TERRENO_HIPOTESIS_S` | `hypothesis_cp_time_s`: variantes e hipótesis | 2 |
+| `CONSTRUCTIQ_TERRENO_TIEMPO_S` | `time_budget_s`: plazo global de la propuesta | 10 |
+| `CONSTRUCTIQ_TERRENO_CP_S` | `cp_time_s`: tiempo de CP-SAT para A1 | 8 |
+| `CONSTRUCTIQ_TERRENO_HIPOTESIS_S` | `hypothesis_cp_time_s`: variantes e hipótesis | 1 |
+| `CONSTRUCTIQ_TERRENO_RECUPERACION_RAPIDA` | `0` desactiva la recuperación rápida | 1 |
 
 **Frase de la demo: «El hormigón del piso 6 viene atrasado 5 días».** Sin reorganizar, el término se atrasa 7 días, y la «Reprogramación verificada» recupera todo el atraso (0 días, $0). Con 2 días de atraso, el que se usaba antes, la línea base suele absorber el atraso con su holgura y no hay nada que recuperar.
 
@@ -98,7 +99,7 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 - el motor marca con `same_schedule_as` una alternativa con el mismo programa que otra anterior (no se aprueba ni compite en Pareto; el pasivo queda como referencia);
 - la respuesta trae `nota_calculo`: sin mejora en el tiempo dado (sin afirmar que el atraso sea inevitable), mejor programa encontrado sin óptimo demostrado, u óptimo demostrado (brecha 0).
 
-Medición con 12 pisos y HO-P6 con 5 días. Cada corrida es un proceso nuevo, con su propia línea base, como al iniciar la demo. Se considera correcto si el pasivo atrasa el término y la recomendada queda en 0 días. `time_budget_s` se subió en proporción a `cp_time_s` (1,5 veces):
+**Referencia de benchmark, sin recuperación rápida** (medición de Ignacio, PR #22). 12 pisos y HO-P6 con 5 días. Cada corrida es un proceso nuevo, con su propia línea base, como al iniciar la demo. Se considera correcto si el pasivo atrasa el término y la recomendada queda en 0 días. `time_budget_s` se subió en proporción a `cp_time_s` (1,5 veces):
 
 | `cp_time_s` / `time_budget_s` | Pasivo | Recomendada con 0 días | Tiempo de la propuesta |
 |---|---|---|---|
@@ -110,9 +111,9 @@ Medición con 12 pisos y HO-P6 con 5 días. Cada corrida es un proceso nuevo, co
 
 La fila 6 / 5 se midió antes de fusionar el PR #17 (veto logístico único). Las demás, con #17 en `main`, salvo 10 / 15, que también es anterior.
 
-El impacto pasivo no cambió con más tiempo. Lo que cambia es si el motor alcanza a encontrar y verificar la reprogramación que recupera todo el atraso. Por eso la demo usa 7 / 10,5, el mínimo probado que la encontró siempre. La espera sube de unos 9 s a unos 14 s. Mientras tanto, el chat muestra los segundos transcurridos y «El agente está evaluando alternativas y verificando que se puedan ejecutar».
+El impacto pasivo no cambió con más tiempo. Lo que cambia es si el motor alcanza a encontrar y verificar la reprogramación que recupera todo el atraso. Con esta medición la demo usó 7 / 10,5, el mínimo probado que la encontró siempre, hasta adoptar la recuperación rápida (10 / 8 / 1): con la misma línea base congelada, 7 / 10,5 dio p50 12,6 s en 5 de 5 y 10 / 8 / 1 rápida p50 5,0 s en 20 de 20 ([rendimiento_demo.md](../../docs/motor/rendimiento_demo.md)). Mientras calcula, el chat muestra los segundos transcurridos y «El agente está evaluando alternativas y verificando que se puedan ejecutar».
 
-CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista. En un computador más lento conviene subir `CONSTRUCTIQ_TERRENO_CP_S` a 8 o 9, con `CONSTRUCTIQ_TERRENO_TIEMPO_S` en proporción. `test_demo_ho_p6_con_doce_pisos` (slow, la corre el CI) usa estos tiempos, imprime cuánto demoró y exige que el pasivo atrase el término y que la recomendada quede en 0 días.
+CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista. No está demostrado que la configuración rápida encuentre siempre la recuperación; la encontró en 20 de 20 corridas. En un computador más lento conviene subir `CONSTRUCTIQ_TERRENO_CP_S` y `CONSTRUCTIQ_TERRENO_TIEMPO_S`, o volver a la referencia con `CONSTRUCTIQ_TERRENO_RECUPERACION_RAPIDA=0` y 10,5 / 7 / 2. `test_demo_ho_p6_con_doce_pisos` (slow, en CI) es funcional e independiente del hardware: impacto pasivo positivo, alternativa recuperadora, costo 0, verificación, aprobación, sin vetos e integridad del programa. La latencia se mide aparte: `pytest -m benchmark -s backend/integraciones/test_benchmark_demo.py`.
 
 ## Plan aprobado para MS Project
 
@@ -191,6 +192,6 @@ Las fechas de los lotes salen de la línea base del motor, que CP-SAT calcula co
 
 En el CI la línea base dejó el hormigón del piso 2 el 12 o 13 de abril, en vez del 2, y fallaron dos pruebas más. `test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior` tenía el «4 de abril» escrito a mano, y ahora arma el aviso con la entrega de HO-P2 más 2 días (`aviso_de_planta`). `test_aprobacion_directa_respeta_el_veto_de_abastecimiento` exigía que HO-P2 fuera el único lote vetado. La propuesta de la grúa sale directo del motor, sin las restricciones de suministro, y según la línea base puede adelantar partidas de otros lotes, así que ahora basta con que HO-P2 esté entre los vetados. Las fechas de `test_normalizador.py` salen de `servicio_base()`, que no usa el motor, así que no cambian.
 
-Otra fuente de inestabilidad: con un atraso de solo 2 días, la línea base puede tener holgura y entonces el motor no ve impacto y responde `sin_cambios`. Por eso las pruebas que exigen una propuesta usan un atraso de 20 días (`ATRASO_CON_IMPACTO`). `test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior` solo comprueba que el mensaje se analice solo y registre la novedad, y acepta `propuesta` o `sin_cambios`. La demo de 12 pisos con HO-P6 y 5 días sigue en la prueba slow, que el CI sí corre en el paso «Demo integrada de 12 pisos» (`pytest -m slow backend/integraciones/test_api.py`). Exige que el atraso tenga impacto y que la recomendada lo recupere todo (ver [Tiempos de cálculo](#tiempos-de-cálculo)).
+Otra fuente de inestabilidad: con un atraso de solo 2 días, la línea base puede tener holgura y entonces el motor no ve impacto y responde `sin_cambios`. Por eso las pruebas que exigen una propuesta usan un atraso de 20 días (`ATRASO_CON_IMPACTO`). `test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior` solo comprueba que el mensaje se analice solo y registre la novedad, y acepta `propuesta` o `sin_cambios`. La demo de 12 pisos con HO-P6 sigue en la prueba slow, que el CI sí corre en el paso «Demo integrada de 12 pisos» (`pytest -m slow backend/integraciones/test_api.py`). Usa 5 días y una línea base con tiempo determinista, así el impacto pasivo no depende del hardware. Exige que el atraso tenga impacto y que la recomendada lo recupere todo (ver [Tiempos de cálculo](#tiempos-de-cálculo)).
 
 Para revisar una prueba nueva con otra línea base, se puede calcular la línea base con el piso 2 retrasado (una restricción de inicio solo para el cálculo) y usarla sobre el proyecto original. Así se reprodujeron las dos fallas del CI, y con el arreglo pasaron todas con la entrega de HO-P2 entre el 2 y el 19 de abril.

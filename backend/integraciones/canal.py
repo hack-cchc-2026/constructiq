@@ -170,6 +170,13 @@ def nota_calculo(propuesta: Proposal) -> Optional[str]:
         return None
     limite = d.get("limite_s")
     tiempo = "sin tiempo para CP-SAT" if d.get("cp_sat_omitido") or not limite else f"en {limite:.0f} s de cálculo"
+    rr = d.get("recuperacion_rapida") or {}
+    if str(d.get("origen") or "").endswith("recuperacion_rapida"):
+        usado = rr.get("usado_s")
+        en = f" en {usado:.1f} s" if usado else ""
+        return (f"La reprogramación es la primera solución factible y verificada de la búsqueda rápida{en}: "
+                "no atrasa el término respecto del programa vigente y no agrega costo. No está demostrado que "
+                "sea la de menor perturbación ni el plazo mínimo.")
     if d.get("optimo_demostrado"):
         return ("Con los recursos y restricciones del modelo no hay un programa que termine antes: "
                 "el plazo de la reprogramación es óptimo demostrado.")

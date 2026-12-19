@@ -91,6 +91,16 @@ def test_nota_distingue_optimo_demostrado_de_factible_por_tiempo():
     assert nota_calculo(_propuesta([], None, [])) is None
 
 
+def test_nota_de_recuperacion_rapida_no_dice_sin_tiempo_ni_optimo():
+    """Con recuperación rápida y respuesta inmediata, CP-SAT general se omite por haber recuperado."""
+    d = _decision(origen="CP-SAT:recuperacion_rapida", cp_sat_omitido=True, limite_s=0.0,
+                  motivo_omision="recuperacion_completa", mejora_vs_pasivo_h=168,
+                  recuperacion_rapida=dict(estado="FEASIBLE", limite_s=2.0, usado_s=1.2))
+    nota = nota_calculo(_propuesta([], None, [d]))
+    assert "búsqueda rápida en 1.2 s" in nota and "no agrega costo" in nota
+    assert "sin tiempo" not in nota and "No está demostrado" in nota and "óptimo demostrado" not in nota
+
+
 def test_la_config_de_la_demo_deja_a_cp_sat_su_tiempo():
     """time_budget_s también limita a A1, que corre primero: debe cubrir cp_time_s y lo previo."""
     from .config import MARGEN_PREVIO_A1_S
