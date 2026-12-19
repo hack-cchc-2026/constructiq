@@ -1,0 +1,460 @@
+[
+  {
+    "paso": 1,
+    "titulo": "Programa base verificado",
+    "actividades": 384,
+    "pisos": 12,
+    "termino_h": 9224,
+    "verificacion": "PASSED"
+  },
+  {
+    "paso": 2,
+    "titulo": "Abastecimiento informa atraso de acero",
+    "lote": "AC-P2",
+    "dias": 10,
+    "partidas": 8
+  },
+  {
+    "paso": 3,
+    "titulo": "Sin respaldo del imprevisto: el agente pide evidencia (no calcula)",
+    "estado": "requiere_confirmacion",
+    "pendientes": [
+      "Falta respaldo del imprevisto"
+    ]
+  },
+  {
+    "paso": 4,
+    "titulo": "Con evidencia: impacto pasivo, optimizacion, verificacion y Pareto",
+    "id": "PR-805c8293",
+    "estado": "PROPOSED",
+    "eventos": [
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR1-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR2-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR3-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR4-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-MUR5-enfierradura_muros",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-LOS1-enfierradura_losa",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-LOS2-enfierradura_losa",
+      "AB-6e50a56e5dde4a57ac2a2be7381c8155-P02-LOS3-enfierradura_losa"
+    ],
+    "base_h": 9224,
+    "pasivo_h": 9392,
+    "recomendada": "S1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9392,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9392,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9392,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 7,
+    "tiempo_solver_s": 43.405
+  },
+  {
+    "paso": 5,
+    "titulo": "Bodega registra un corte de inventario antes de aprobar",
+    "resultado": "bloqueada: La propuesta venció: actualizar datos y volver a calcular"
+  },
+  {
+    "paso": 6,
+    "titulo": "Recalculo con el inventario vigente",
+    "id": "PR-6f0482a1",
+    "estado": "PROPOSED",
+    "eventos": [
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR1-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR2-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR3-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR4-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-MUR5-enfierradura_muros",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-LOS1-enfierradura_losa",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-LOS2-enfierradura_losa",
+      "AB-50651cebcedc4a68a78c612da1438902-P02-LOS3-enfierradura_losa"
+    ],
+    "base_h": 9224,
+    "pasivo_h": 9392,
+    "recomendada": "S1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9392,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9392,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9392,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 7,
+    "tiempo_solver_s": 43.39
+  },
+  {
+    "paso": 7,
+    "titulo": "Aprobacion humana y conciliacion con abastecimiento",
+    "version": 2,
+    "termino_h": 9392,
+    "decidido_por": "jefe_obra"
+  },
+  {
+    "paso": 8,
+    "titulo": "Falla de grua (120 h)",
+    "id": "PR-055d6277",
+    "estado": "PROPOSED",
+    "eventos": [
+      "EV-GRUA-1"
+    ],
+    "base_h": 9392,
+    "pasivo_h": 9560,
+    "recomendada": "A1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "H1",
+        "etiqueta": "Cuadrilla adicional Cuadrilla moldaje",
+        "termino_h": 9368,
+        "costo_clp": 0,
+        "recupera_h": 192,
+        "aprobable": false,
+        "dominada": false,
+        "falta_evidencia": [
+          "cotizacion_subcontrato"
+        ],
+        "costo_cotizado": false
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 9,
+    "tiempo_solver_s": 43.654
+  },
+  {
+    "paso": 9,
+    "titulo": "Jefe de obra rechaza con restricciones",
+    "categoria": "RESOURCE",
+    "interpretado": [
+      "sin add_crew",
+      "costo incremental <= 500,000 CLP"
+    ],
+    "no_interpretado": []
+  },
+  {
+    "paso": 10,
+    "titulo": "Nueva propuesta bajo las restricciones",
+    "id": "PR-1b4c782a",
+    "estado": "PROPOSED",
+    "eventos": [
+      "EV-GRUA-1"
+    ],
+    "base_h": 9392,
+    "pasivo_h": 9560,
+    "recomendada": "A1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "H2",
+        "etiqueta": "Hormigon de alta resistencia inicial",
+        "termino_h": 9314,
+        "costo_clp": 77013345,
+        "recupera_h": 246,
+        "aprobable": false,
+        "dominada": false,
+        "falta_evidencia": [
+          "aprobacion_ingeniero_calculista",
+          "cotizacion_proveedor_B",
+          "curva_madurez_calibrada"
+        ],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "INVESTIGATING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 9,
+    "tiempo_solver_s": 43.21
+  },
+  {
+    "paso": 11,
+    "titulo": "Aprobada",
+    "version": 3,
+    "termino_h": 9560
+  },
+  {
+    "paso": 12,
+    "titulo": "Evento sin impacto en el programa vigente",
+    "estado": "NO_ACTION_NEEDED"
+  },
+  {
+    "paso": 13,
+    "titulo": "Segunda contingencia con el LLM caido: respaldo determinista",
+    "id": "PR-545390c9",
+    "estado": "PROPOSED",
+    "eventos": [
+      "EV-GRUA-2",
+      "EV-GRUA-3"
+    ],
+    "base_h": 9560,
+    "pasivo_h": 9704,
+    "recomendada": "S1",
+    "alternativas": [
+      {
+        "id": "A0",
+        "etiqueta": "Mantener orden vigente (pasivo)",
+        "termino_h": 9704,
+        "costo_clp": 0,
+        "recupera_h": 0,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "A1",
+        "etiqueta": "Reprogramación verificada",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 144,
+        "aprobable": true,
+        "dominada": true,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      },
+      {
+        "id": "S1",
+        "etiqueta": "Menor perturbacion (plazo <= optimo + 48 h)",
+        "termino_h": 9560,
+        "costo_clp": 0,
+        "recupera_h": 144,
+        "aprobable": true,
+        "dominada": false,
+        "falta_evidencia": [],
+        "costo_cotizado": true
+      }
+    ],
+    "ruta_harness": [
+      "MONITORING",
+      "EVENT_DETECTED",
+      "INTERPRETING",
+      "READY",
+      "SIMULATING",
+      "OPTIMIZING",
+      "VERIFYING",
+      "PROPOSED"
+    ],
+    "llamadas_herramientas": 7,
+    "tiempo_solver_s": 31.113,
+    "falla_llm_registrada": true
+  },
+  {
+    "paso": 14,
+    "titulo": "Historial",
+    "acciones": [
+      [
+        1,
+        "baseline"
+      ],
+      [
+        2,
+        "approve"
+      ],
+      [
+        2,
+        "reject"
+      ],
+      [
+        3,
+        "approve"
+      ]
+    ]
+  },
+  {
+    "paso": 15,
+    "titulo": "Registro de eventos",
+    "eventos": {
+      "EV-GRUA-1": "APPLIED",
+      "EV-GRUA-2": "OPEN",
+      "EV-GRUA-3": "OPEN"
+    }
+  },
+  {
+    "paso": 16,
+    "titulo": "Transiciones auditadas de la propuesta aprobada (falla de grua)",
+    "transiciones": [
+      "MONITORING->EVENT_DETECTED (system)",
+      "EVENT_DETECTED->INTERPRETING (agent:monitoreo)",
+      "INTERPRETING->READY (agent:monitoreo)",
+      "READY->SIMULATING (agent:matematico)",
+      "SIMULATING->OPTIMIZING (agent:matematico)",
+      "OPTIMIZING->VERIFYING (agent:verificador)",
+      "VERIFYING->INVESTIGATING (agent:investigador)",
+      "INVESTIGATING->VERIFYING (agent:verificador)",
+      "VERIFYING->PROPOSED (agent:comunicador)",
+      "PROPOSED->PENDING_APPROVAL (system)",
+      "PENDING_APPROVAL->APPROVED (human:jefe_obra)",
+      "APPROVED->APPLIED (system)",
+      "APPLIED->MONITORING (system)"
+    ]
+  },
+  {
+    "paso": 17,
+    "titulo": "Fin",
+    "tiempo_total_s": 309.7
+  }
+]
