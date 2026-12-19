@@ -1,6 +1,7 @@
 """Ficha de alternativas: programa, presupuesto y plan de acción sobre propuestas del orquestador."""
 from datetime import timedelta
 from decimal import Decimal
+from math import ceil
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +13,9 @@ from constructiq.planning.replanning import EngineConfig
 from constructiq.storage.service import ReplanningService
 
 from .acciones import Asignacion
+from . import reglas
 from .caso import cargar
+from .comparacion import _hora
 from .integracion import Integracion, desde_programa
 from .inventario import Corte
 from .logistica import informe
@@ -37,12 +40,26 @@ def caso():
 
 
 def _caso():
-    """AC-P2 atrasado 14 días, bodega cubre un solo ciclo (stock parcial) y la gestión está asignada."""
+    """AC-P2 atrasado (14 días o más), bodega cubre un solo ciclo (stock parcial) y la gestión está asignada.
+
+    La línea base de CP-SAT cambia entre corridas. El atraso se alarga lo necesario para que al menos
+    dos ciclos de AC-P2 partan antes de su nueva disponibilidad: el primero depende del despacho y el
+    segundo queda reservado en bodega (sin asignación de bodega, ese ciclo se veta)."""
     puente, aprobado = _puente()
     svc = puente.abastecimiento
-    svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=14))
-    ciclos = sorted(svc.lote("AC-P2").partidas, key=lambda p: aprobado.by_id()[p].start_h)
-    reservado = ciclos[1]
+    lote = svc.lote("AC-P2")
+    proveedor = svc.proveedores[lote.proveedor_id]
+    tramos = aprobado.by_id()
+    ciclos = sorted(lote.partidas, key=lambda p: tramos[p].start_h)
+    disponible_h = _hora(puente.motor.ws.project, reglas.fecha_disponible(lote, proveedor, svc.hoy))
+    dias = max(14, ceil((tramos[ciclos[1]].start_h - disponible_h) / 24) + 1)
+    svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=dias))
+    limite = _hora(puente.motor.ws.project, reglas.fecha_disponible(lote, proveedor, svc.hoy))
+    candidatos = [p for p in ciclos if tramos[p].start_h < limite]
+    if len(candidatos) < 2:
+        pytest.fail(f"Con {dias} días de atraso quedan menos de 2 ciclos de AC-P2 antes de su "
+                    f"disponibilidad: {candidatos}")
+    reservado = candidatos[1]
     kg = svc.ciclos_acero[reservado]["demanda_kg"]
     svc.inventario.registrar(svc, Corte(version_base=0, fecha=svc.hoy, fisico_kg=kg, certificado_kg=kg,
                                         reservas_kg={}, reservas_ciclo_kg={reservado: kg},
