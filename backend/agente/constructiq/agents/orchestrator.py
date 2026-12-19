@@ -15,6 +15,7 @@ El orquestador administra presupuesto de tiempo, permisos y estado. Nunca aprueb
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -69,6 +70,24 @@ AGENT_PERMISSIONS = {
     "pareto": {"compute"},
     "comunicador": {"read"},
 }
+
+
+_NUM = re.compile(r"\d+(?:[.,]\d+)*")
+_DECISION_WORDS = re.compile(r"\b(aprob(?:ad[oa]|e|o|ar)|autoriz\w*|approve\w*|descimbr\w*|liberad[oa])\b", re.I)
+
+
+def _norm_num(tok: str) -> str:
+    return tok.replace(".", "").replace(",", "").lstrip("0") or "0"
+
+
+def ungrounded_claims(draft: str, verified: str) -> list[str]:
+    """Cifras del borrador del LLM ausentes del texto verificado, o lenguaje de decision
+    (aprobar/autorizar) que el texto verificado no contiene."""
+    known = {_norm_num(t) for t in _NUM.findall(verified)}
+    bad = [t for t in _NUM.findall(draft) if _norm_num(t) not in known]
+    if not _DECISION_WORDS.search(verified):
+        bad += [m.group(0) for m in _DECISION_WORDS.finditer(draft)]
+    return bad
 
 
 @dataclass
@@ -225,15 +244,21 @@ class Orchestrator:
                  result=f"{len(ready)} listo(s), {len(pending)} pendiente(s)", evidence_ids=[e.id for e in ctx.events])
         ctx.cut_h = cut_h if cut_h is not None else max(ws.project.status_h, min(e.effective_h for e in ctx.events))
 
-        # logistico: antecedentes de los eventos
+        # logistico: antecedentes de los eventos (una consulta por lote/recurso)
+        asked: set[tuple] = set()
         for ev in ctx.events:
             lot_id = ev.magnitude.get("lot_id")
+            rid = ev.magnitude.get("resource_id")
+            if ("lot", lot_id) in asked:
+                lot_id = None
+            if ("res", rid) in asked:
+                rid = None
+            asked |= {("lot", lot_id), ("res", rid)}
             if lot_id:
                 info = self._tool("logistico", "get_quality_certificates", {"lot_id": lot_id})
                 if info.supplier_id:
                     self._tool("logistico", "get_supplier_status", {"supplier_id": info.supplier_id})
                 self._tool("logistico", "get_material_stock", {"material_id": info.material_id, "at_h": ctx.cut_h})
-            rid = ev.magnitude.get("resource_id")
             if rid:
                 self._tool("logistico", "get_resource_availability", {"resource_id": rid, "from_h": ctx.cut_h})
 
@@ -313,7 +338,7 @@ class Orchestrator:
         if "passive" in ws.schedules:
             alts.append(mk_alt("A0", "Mantener orden vigente (pasivo)", ws.schedules["passive"], ctx.disrupted, 0,
                                "Desplaza el programa sin reorganizar."))
-        alts.append(mk_alt("A1", "Reprogramacion optima sin costo adicional", r.schedule, ctx.disrupted,
+        alts.append(mk_alt("A1", "Reprogramacion optimizada sin costo adicional (CP-SAT)", r.schedule, ctx.disrupted,
                            r.schedule.cost_clp, "Reordena actividades futuras respetando restricciones duras."))
         # variantes de estabilidad (epsilon sobre plazo, minimizando perturbacion)
         for k, eps in enumerate(cfg.epsilon_steps_h):
@@ -556,6 +581,11 @@ class Orchestrator:
                           missing_evidence=sorted(missing), approvable=verified and not missing,
                           exploratory=bool(missing), hypothesis_id=h.id,
                           risks=(["hipotesis exploratoria: pendiente de evidencia/cotizacion"] if missing else []))
+        if premium == 0 and missing:
+            # una hipotesis (turno, cuadrilla, proveedor...) sin tarifa ni cotizacion tiene costo
+            # desconocido: 0 CLP no es un costo real ni una ventaja
+            alt.economics["cost_known"] = False
+            alt.risks.append("costo no cotizado: el 0 CLP mostrado NO es un costo real")
         self.ws.scenario_projects[aid] = project
         self.ws.schedules[aid] = sched
         return alt
@@ -604,6 +634,10 @@ class Orchestrator:
                                                   "ni hechos que no esten en el texto. Maximo 8 lineas."},
                     {"role": "user", "content": text}], timeout_s=20)
                 if out.get("content"):
+                    bad = ungrounded_claims(out["content"], text)
+                    if bad:  # cifras o decisiones que no estan en el texto verificado: se descarta
+                        self._d("comunicador", "redaccion_llm_descartada", provider=self.llm.name, motivo=bad[:8])
+                        return text
                     self._d("comunicador", "redaccion_llm", provider=self.llm.name)
                     return out["content"] + "\n\n[Cifras verificadas]\n" + text
             except LLMError as exc:

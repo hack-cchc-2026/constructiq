@@ -102,6 +102,20 @@ class RunTracker:
         self.transitions: list[TransitionRecord] = []
         self.t0 = time.perf_counter()
 
+    @classmethod
+    def from_trace(cls, project_id: str, trace: list[dict]) -> RunTracker | None:
+        """Reconstruye la corrida desde la traza persistida de una propuesta (p.ej. calculada por
+        otro servicio, como el puente de abastecimiento, o tras reiniciar)."""
+        tr = [t for t in trace if t.get("type") == "transition"]
+        if not tr:
+            return None
+        last = tr[-1]
+        run = cls(project_id, last.get("event_ids"), last.get("project_version"), last["run_id"], last["trace_id"])
+        run.transitions = [TransitionRecord.model_validate({k: v for k, v in t.items() if k != "type"}) for t in tr]
+        run.state = RunState(last["to_state"])
+        run.proposal_id = last.get("proposal_id")
+        return run
+
     def can(self, to: RunState) -> bool:
         return to in ALLOWED[self.state] or to == RunState.FAILED
 

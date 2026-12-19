@@ -105,6 +105,7 @@ class ReplanningService:
                                        (project_id, ApprovalStatus.PROPOSED.value)):
             prop = Proposal.model_validate_json(payload)
             prop.status = ApprovalStatus.EXPIRED
+            svc._mark(prop, RunState.EXPIRED, "reinicio_del_servicio")
             svc.proposals[pid] = prop
             svc._save_proposal(prop)
         db.close()
@@ -294,6 +295,11 @@ class ReplanningService:
     def _mark(self, prop: Proposal, to: RunState, action: str, actor: str = "system", result: str = "") -> None:
         """Registra la transicion en la corrida de la propuesta (si la produjo este servicio) y en su traza."""
         run = self.runs.get(prop.id)
+        if run is None:  # propuesta calculada por otro servicio o cargada tras reiniciar
+            run = RunTracker.from_trace(prop.project_id, prop.trace)
+            if run is not None:
+                run.proposal_id = prop.id
+                self.runs[prop.id] = run
         if run is None or run.state == to:
             return
         if not run.can(to):

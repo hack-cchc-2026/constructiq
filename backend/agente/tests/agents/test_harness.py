@@ -115,3 +115,20 @@ def test_failure_marks_run_failed(svc, monkeypatch):
         svc.submit_events([crane("E1", 0, 400)], cut_h=0)
     fail = next(h for h in svc.history if h["action"] == "fallo_calculo")
     assert fail["run_id"] and svc.events["E1"].state == "RECEIVED"
+
+
+def test_llm_draft_with_invented_figures_or_approval_is_discarded():
+    from constructiq.agents.orchestrator import ungrounded_claims
+
+    verified = "Recomendada A1: termino 412 h, costo 1.500.000 CLP. Requiere decision del jefe de obra."
+    assert ungrounded_claims("Se recomienda A1: 412 h y 1.500.000 CLP.", verified) == []
+    assert "0.99" in ungrounded_claims("Probabilidad de exito 0.99", verified)
+    assert ungrounded_claims("La alternativa A1 queda aprobada.", verified)
+
+
+def test_eval_suite_subset_passes():
+    from constructiq.evals.runner import run_one
+
+    for sid in ("E03", "E05", "E07", "E12"):
+        r = run_one(sid, 0)
+        assert r["passed"], (sid, r["checks"], r["invariants_failed"])
