@@ -1,6 +1,6 @@
 # Adaptador del caso base (`data/caso_base.json`)
 
-Módulo: `constructiq/adapters/caso_base_adapter.py`. Informe completo de mapeo: `docs/informe_mapeo_caso_base.md`.
+Módulo: `backend/motor/constructiq/adapters/caso_base_adapter.py`. Informe completo de mapeo: `docs/motor/informe_mapeo_caso_base.md`.
 
 ## Qué hace
 

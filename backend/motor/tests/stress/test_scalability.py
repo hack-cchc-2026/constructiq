@@ -1,5 +1,7 @@
 """Escalabilidad: el motor entrega un programa verificado para 1, 6 y 22 pisos y para un
 proyecto sin pisos. Las de 22 pisos llevan la marca ``slow`` (pytest -m slow)."""
+from pathlib import Path
+
 import pytest
 
 from constructiq.adapters.caso_base_adapter import build_from_caso_base, load_caso_base
@@ -7,7 +9,7 @@ from constructiq.examples.random_instances import random_project
 from constructiq.examples.synthetic_building import BuildingParams, build_project
 from constructiq.planning.replanning import EngineConfig, optimize_scenario
 
-FIXTURE = "tests/fixtures/caso_base.json"
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "caso_base.json"
 FAST = EngineConfig(cp_time_s=5, n_orders=6, workers=4)
 
 

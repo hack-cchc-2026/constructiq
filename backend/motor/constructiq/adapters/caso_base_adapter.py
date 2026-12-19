@@ -22,6 +22,7 @@ import json
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
+import os
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +48,19 @@ from constructiq.domain.models import (
 )
 from constructiq.optimization.scenarios import Hypothesis
 
-DEFAULT_PATH = Path("data/caso_base.json")
+
+
+def _default_path() -> Path:
+    """``data/caso_base.json`` del repo: variable CONSTRUCTIQ_CASO_BASE, o la raiz del repositorio
+    (backend/motor/constructiq/adapters -> raiz), o el directorio actual."""
+    env = os.environ.get("CONSTRUCTIQ_CASO_BASE")
+    if env:
+        return Path(env)
+    repo = Path(__file__).resolve().parents[4] / "data" / "caso_base.json"
+    return repo if repo.exists() else Path("data/caso_base.json")
+
+
+DEFAULT_PATH = _default_path()
 
 # palabra clave en el id de la partida -> tipo de cuadrilla
 KIND_KEYWORDS = [("enfierr", "enf"), ("moldaje", "mol"), ("hormig", "hor"), ("descimbre", "ret"), ("retiro", "ret")]

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "constructiq-motor"
+version = "0.1.0"
+description = "ConstructIQ - motor de planificacion y replanificacion (MRCPSP, heuristica SSGS, CP-SAT, LNS, verificador independiente)"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.6",
+  "ortools>=9.10",
+  "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "hypothesis>=6.100"]
+
+# "constructiq" es un paquete de espacio de nombres compartido con backend/agente
+[tool.setuptools.packages.find]
+include = ["constructiq*"]
+namespaces = true

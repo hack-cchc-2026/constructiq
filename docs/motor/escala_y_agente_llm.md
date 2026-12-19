@@ -37,7 +37,7 @@ pytest -m slow
 
 ## Bucle de herramientas con LLM (opcional)
 
-`constructiq/agents/tool_loop.py` implementa *function calling* sobre el `ToolRegistry`.
+`backend/agente/constructiq/agents/tool_loop.py` implementa *function calling* sobre el `ToolRegistry`.
 Hoy lo usa el agente investigador para priorizar hipótesis:
 
 - el LLM ve solo las herramientas que su permiso admite (lectura);
