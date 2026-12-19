@@ -23,7 +23,7 @@ flowchart TD
             CM["Conector de planificación · leer el plan"]
             CE["Conector ERP · solo lectura"]
         end
-        CV --> M["Agente de monitoreo · texto a evento"]
+        CV --> M["Agente de monitoreo · normaliza a DisruptionEvent"]
         CM --> I["Agente de entrada"]
         I --> O["Orquestador"]
         M --> O
@@ -52,11 +52,13 @@ flowchart TD
     J -->|Pide ajustes| O
     J -->|Rechaza| N["Conservar programa vigente"]
     J -->|Aprueba| T{"¿Autorización y versión vigentes?"}
-    T -->|Sí| U["Registrar y aplicar una sola vez"]
+    T -->|Sí| U["Registrar decisión y exportación pendiente"]
     T -->|No| O
     U --> CO
-    CO --> EX["Plan actualizado en su propio software"]
-    U --> G["Vista gerencia · indicadores con semáforo"]
+    CO --> VX{"¿Exportación verificada?"}
+    VX -->|Sí| EX["Plan actualizado en su propio software"]
+    VX -->|No| RX["Reintentar o avisar sincronización pendiente"]
+    EX --> G["Vista gerencia · indicadores con semáforo"]
     classDef human fill:#fef3c7,stroke:#b45309,color:#451a03
     classDef engine fill:#dbeafe,stroke:#2563eb,color:#172554
     classDef outcome fill:#dcfce7,stroke:#15803d,color:#14532d
@@ -73,13 +75,13 @@ El **harness** controla qué datos y herramientas puede usar cada agente, limita
 
 ## Integraciones
 
-**ConstructIQ se conecta a lo que la constructora ya usa: no reemplazamos su planificación ni su ERP, los mantenemos vivos.** Cada sistema externo entra por un conector que lo traduce al estado versionado de la obra, el mismo que ya usan los agentes. Sumar un software nuevo es escribir un conector, sin tocar el motor. Los conectores viven dentro del harness, así que cada uno tiene sus permisos y límites, y todo lo que entra o sale queda registrado.
+**ConstructIQ se conecta a lo que la constructora ya usa: no reemplazamos su planificación ni su ERP, los mantenemos vivos.** Cada sistema externo entra por un conector que lo traduce a los contratos del motor (`Project` para el estado de la obra y `DisruptionEvent` para los imprevistos), así que el motor no cambia aunque cambie el software del cliente. Sumar un software nuevo es escribir un conector, sin tocar el motor. Los conectores viven dentro del harness, así que cada uno tiene sus permisos y límites, y todo lo que entra o sale queda registrado.
 
-| Conector | Sistemas | Qué entra | Qué sale | Estado en la demo |
+| Conector | Sistemas | Qué entra | Qué sale | Estado hoy |
 |---|---|---|---|---|
-| Planificación | MS Project, Primavera P6, Excel, Last Planner | Tareas, dependencias y recursos | El plan actualizado en el mismo formato | Objetivo: XML de MS Project. Excel, P6 y Last Planner quedan como hoja de ruta |
-| ERP y compras | Cualquier ERP vía API, Excel o CSV | Stock, compras y despachos | Nada: es solo lectura | Simulado, y lo decimos en el pitch |
-| Canal de terreno | WhatsApp o chat web | Audio o texto del jefe de obra | Propuesta corta y confirmación con un toque | Real con chat web. WhatsApp, si alcanza el tiempo |
+| Planificación | MS Project, Primavera P6, Excel, Last Planner | Tareas, dependencias y recursos | El plan actualizado en el mismo formato | Propuesta. Objetivo para la demo: XML de MS Project |
+| ERP y compras | Cualquier ERP vía API, Excel o CSV | Stock, compras y despachos | Nada: es solo lectura | Puerto logístico en la rama del motor y abastecimiento en el PR #3. ERP real: hoja de ruta |
+| Canal de terreno | WhatsApp o chat web | Audio o texto del jefe de obra | Propuesta corta y confirmación con un toque | Propuesta. Objetivo para la demo: chat web. Necesita el normalizador de eventos |
 
 Cada conector acepta tres niveles: subir un archivo (cero TI), leer una carpeta o correo con exportes, o conectarse por API. El detalle está en [docs/integraciones.md](docs/integraciones.md).
 
