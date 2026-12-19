@@ -7,12 +7,13 @@ aprobado: la reprogramación del motor puede recuperar parte, así que es una co
 No considera el stock de bodega: describe qué pasa si el lote completo llega en esa fecha.
 """
 from datetime import timedelta
+from threading import RLock
 
 from . import reglas
 from .comparacion import _hora
 from constructiq.domain.models import ActivityStatus
 from constructiq.planning.events import freeze_progress
-from constructiq.planning.replanning import passive_impact
+from constructiq.planning.replanning import passive_makespan
 
 HORIZONTE_DIAS = 45
 SUPUESTO = ("Sin reorganizar el programa ni usar stock de bodega; el motor puede recuperar parte. "
@@ -28,6 +29,7 @@ class Sensibilidad:
         self.revision = revision  # callable: cambia cuando cambia programa, reloj, novedades o bodega
         self._clave = None
         self._cache = {}
+        self._candado = RLock()
 
     def _preparar(self):
         clave = self.revision()
@@ -35,9 +37,8 @@ class Sensibilidad:
             proyecto, programa = self.ws.project, self.ws.approved
             corte = max(proyecto.status_h, _hora(proyecto, self.svc.hoy))
             congelado = freeze_progress(proyecto, programa, corte)
-            base, _ = passive_impact(congelado.model_copy(deep=True), programa.model_copy(deep=True))
-            self._estado = dict(corte=corte, congelado=congelado, programa=programa,
-                                base_h=None if base is None else base.makespan_h)
+            base_h = passive_makespan(congelado.model_copy(deep=True), programa)
+            self._estado = dict(corte=corte, congelado=congelado, programa=programa, base_h=base_h)
             self._clave, self._cache = clave, {}
         return self._estado
 
@@ -45,13 +46,24 @@ class Sensibilidad:
         """Horas que se mueve el término si el material queda utilizable en `fecha`."""
         if estado["base_h"] is None:
             return None
-        proyecto = estado["congelado"].model_copy(deep=True)
-        limite = _hora(proyecto, fecha)
-        for actividad in proyecto.activities:
-            if actividad.id in partidas and actividad.status == ActivityStatus.PLANNED:
-                actividad.release_h = max(actividad.release_h or 0, limite)
-        programa, _ = passive_impact(proyecto, estado["programa"].model_copy(deep=True))
-        return None if programa is None else programa.makespan_h - estado["base_h"]
+        # Una sola copia de trabajo por estado: se cambian las liberaciones y se restauran.
+        with self._candado:
+            proyecto = estado.get("trabajo")
+            if proyecto is None:
+                proyecto = estado["trabajo"] = estado["congelado"].model_copy(deep=True)
+            limite = _hora(proyecto, fecha)
+            previas = {}
+            for actividad in proyecto.activities:
+                if actividad.id in partidas and actividad.status == ActivityStatus.PLANNED:
+                    previas[actividad.id] = actividad.release_h
+                    actividad.release_h = max(actividad.release_h or 0, limite)
+            try:
+                termino = passive_makespan(proyecto, estado["programa"])
+            finally:
+                for actividad in proyecto.activities:
+                    if actividad.id in previas:
+                        actividad.release_h = previas[actividad.id]
+        return None if termino is None else termino - estado["base_h"]
 
     def _curva(self, estado, partidas, inicio):
         """Impacto por dia de atraso como maximo acumulado: cota prudente y no decreciente.
