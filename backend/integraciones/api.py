@@ -5,6 +5,7 @@
     POST /terreno/ajustar   condiciones del jefe de obra sobre una propuesta («hasta 800 mil»)
     POST /terreno/hipotesis recalcular probando una hipótesis (cuadrilla, proveedor, despacho, turno)
     GET  /terreno/propuesta/{id}/analisis?remitente=…   panel «Ver análisis del agente»
+    Voz (voz_api.py): POST /terreno/audio, WS /terreno/voz/vivo y POST /terreno/voz/hablar
 
 Para sumarlo a otra app con una Integracion existente:
     app.include_router(crear_router(lambda: SesionTerreno(integracion)))   # una sesión fija
@@ -21,6 +22,7 @@ import copy
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from threading import Thread
 from typing import Callable, Optional
 
 from fastapi import APIRouter, FastAPI, HTTPException
@@ -34,12 +36,21 @@ from .config import ConfigCalculo, ConfigTerreno
 from .gerencia import costo_diario_desde_entorno, crear_router_gerencia
 from .msproject import crear_router_msproject
 from .reporte import MensajeTerreno
+from .voz import (ConfigVoz, Locutor, Transcriptor, locutor_por_defecto, precargar_todo,
+                  transcriptor_parcial_por_defecto, transcriptor_por_defecto)
+from .voz_api import crear_router_voz
 
 
-def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional[int] = None) -> APIRouter:
+def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional[int] = None,
+                 transcriptor: Callable[[], Transcriptor] = transcriptor_por_defecto,
+                 transcriptor_parcial: Callable[[], Optional[Transcriptor]] = transcriptor_parcial_por_defecto,
+                 locutor: Callable[[], Locutor] = locutor_por_defecto) -> APIRouter:
     """``sesion``: función que devuelve la sesión vigente (permite reiniciarla en la demo).
 
     ``costo_diario_clp``: costo diario del atraso para el panel; sin él se lee ``CONSTRUCTIQ_COSTO_DIARIO_CLP``.
+
+    ``transcriptor``, ``transcriptor_parcial`` y ``locutor``: la voz (voz.py). Por defecto, Whisper y
+    Kokoro locales, cargados al primer uso.
     """
     r = APIRouter(prefix="/terreno", tags=["terreno"])
 
@@ -99,6 +110,8 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
         diario = costo_diario_clp if costo_diario_clp is not None else costo_diario_desde_entorno()
         return atender(lambda: sesion().analisis(propuesta_id, remitente, diario))
 
+    r.include_router(crear_router_voz(lambda remitente: sesion().config.autorizado(remitente),
+                                      transcriptor, transcriptor_parcial, locutor))
     return r
 
 
@@ -175,6 +188,8 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
     time_budget_s = calculo.time_budget_s if time_budget_s is None else time_budget_s
     opciones = dict(pisos=pisos, motor_cfg=motor_cfg, baseline_s=baseline_s, time_budget_s=time_budget_s)
     estado = {"sesion": nueva_sesion(**opciones)}
+    if ConfigVoz.desde_entorno().precargar:  # ~10 s en CPU; en segundo plano para no atrasar el inicio
+        Thread(target=precargar_todo, name="precarga-voz", daemon=True).start()
     app = FastAPI(title="ConstructIQ · Canal de terreno (demo)")
     app.state.sesion = lambda: estado["sesion"]  # sesión vigente (pruebas y herramientas de la demo)
     app.include_router(crear_router(lambda: estado["sesion"]))
