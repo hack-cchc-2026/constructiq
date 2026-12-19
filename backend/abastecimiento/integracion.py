@@ -8,7 +8,7 @@ from . import reglas
 from .caso import cargar, servicio_base
 from .ciclos import asignar_ciclos, proyecto_con_reservas
 from .modelos import TipoMaterial
-from .puerto import conectar
+from .puerto import conectar, revision_abastecimiento
 from .servicio import ServicioAbastecimiento
 from constructiq.domain.models import ActivityStatus, ApprovalStatus, DisruptionEvent, EventType
 from constructiq.storage.service import ReplanningService
@@ -157,9 +157,7 @@ class Integracion:
         return corte, eventos, pendientes
 
     def _revision(self):
-        svc = self.abastecimiento
-        return (self.motor.ws.project.version, svc.hoy, len(svc.novedades),
-                len(svc.inventario.historial))
+        return (self.motor.ws.project.version, *revision_abastecimiento(self.abastecimiento))
 
     def proponer(self, evidencias, time_budget_s=30):
         with self.calculo:
