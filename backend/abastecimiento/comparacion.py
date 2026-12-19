@@ -46,7 +46,7 @@ def material_fuera_de_plazo(svc, proyecto, programa, asignacion=None):
     tramos = programa.by_id()
     salida = []
     for lote in svc.lotes.values():
-        if reglas.estado(lote, svc.hoy) == EstadoLote.liberado:
+        if reglas.utilizable(lote, svc.proveedores[lote.proveedor_id], svc.hoy):
             continue
         disponible = reglas.fecha_disponible(lote, svc.proveedores[lote.proveedor_id], svc.hoy)
         limite = None if disponible is None else _hora(proyecto, disponible)
@@ -282,7 +282,8 @@ def mensaje(decision, alternativas, ctx, acciones):
     for l in ctx["lotes"]:
         disp = l["disponible_certificado"] or "sin fecha"
         lineas.append(f"{l['lote']} ({l['material']}, {l['estado']}): necesario {l['fecha_necesaria']}, "
-                      f"utilizable {disp}, atraso {l['atraso_dias'] if l['atraso_dias'] is not None else 'desconocido'} días.")
+                      f"utilizable {disp}, atraso " + ('desconocido' if l['atraso_dias'] is None
+                                  else f"{l['atraso_dias']} día" + ("" if l['atraso_dias'] == 1 else "s")) + ".")
         s = l.get("sensibilidad")
         if s and s["escalones"]:
             limite = s["fecha_limite_sin_impacto"]
@@ -315,7 +316,8 @@ def mensaje(decision, alternativas, ctx, acciones):
         lineas.append(f"Materiales en riesgo: {pres['en_riesgo_uf']} UF (2012). Variación por cotizaciones: "
                       + (f"{var} UF" if var is not None else "sin cotizaciones")
                       + ("" if pres["variacion_completa"] else f"; falta cotizar {', '.join(pres['lotes_sin_cotizacion'])}") + ".")
-    for a in acciones[:4]:
+    # Un lote liberado que solo espera su día de uso no tiene gestión pendiente.
+    for a in [a for a in acciones if a["accion"]][:4]:
         estado = f" [{a['plan_accion']['estado']}]" if a.get("plan_accion") else " [sin asignar]"
         lineas.append(f"Gestión {a['lote']}: {a['accion']} con {a['contacto']}{estado}.")
     if decision["definitiva"]:

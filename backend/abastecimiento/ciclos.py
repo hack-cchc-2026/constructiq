@@ -22,7 +22,11 @@ def asignar_ciclos(svc, proyecto, programa, corte_h):
         fecha = reglas.fecha_disponible(lote, prov, svc.hoy)
         filas.append(dict(**ciclo, partida=partida, inicio_h_programa=tramo.start_h,
                           fecha_despacho=fecha, riesgo=reglas.en_riesgo(lote, prov, svc.hoy),
-                          estado_lote=reglas.estado(lote, svc.hoy).value,
+                          # Liberado pero aún no utilizable (acero liberado hoy): el motor lo
+                          # recibe como retenido hasta su fecha de uso.
+                          estado_lote=("retenido" if reglas.estado(lote, svc.hoy).value == "liberado"
+                                       and not reglas.utilizable(lote, prov, svc.hoy)
+                                       else reglas.estado(lote, svc.hoy).value),
                           reserva_ciclo_kg=corte.reservas_ciclo_kg.get(partida, 0),
                           reserva_piso_kg=0, libre_asignado_kg=0))
     filas.sort(key=lambda f: (f["inicio_h_programa"], f["partida"]))

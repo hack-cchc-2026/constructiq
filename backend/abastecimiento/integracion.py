@@ -62,7 +62,7 @@ def restricciones_suministro(svc, proyecto, programa, corte, asignacion=None):
     ciclos = {f["partida"] for f in asignacion["ciclos"]} if asignacion else set()
     limites = {}
     for lote in svc.lotes.values():
-        if reglas.estado(lote, svc.hoy) == EstadoLote.liberado:
+        if reglas.utilizable(lote, svc.proveedores[lote.proveedor_id], svc.hoy):
             continue
         disponible = reglas.fecha_disponible(lote, svc.proveedores[lote.proveedor_id], svc.hoy)
         if disponible is None:
@@ -270,6 +270,11 @@ class Integracion:
             if not reglas.en_riesgo(lote, proveedor, svc.hoy):
                 continue
             refs = evidencias.get(lote.id, [])
+            liberado = reglas.estado(lote, svc.hoy) == EstadoLote.liberado
+            if liberado and not refs:
+                # Liberado pero aún no utilizable (acero certificado hoy se usa mañana): el respaldo es
+                # el propio certificado registrado, no un imprevisto que el jefe deba documentar.
+                refs = [f'{lote.id}: certificado {lote.fecha_certificado.isoformat()}']
             if not refs or not all(r.strip() for r in refs):
                 pendientes.append(dict(lote_id=lote.id, motivo='Falta respaldo del imprevisto'))
                 continue
@@ -301,6 +306,10 @@ class Integracion:
                     continue
                 limite = _hora(proyecto, disponible)
                 if tramo.start_h < corte and limite > corte:
+                    if liberado:
+                        # Supuesto: la partida ya en curso sigue con el lote liberado; el día de espera
+                        # tras el certificado solo restringe partidas que aún no parten.
+                        continue
                     pendientes.append(dict(lote_id=lote.id, motivo=f'Confirmar avance y material de {partida}'))
                     continue
                 conflicto |= tramo.start_h < limite

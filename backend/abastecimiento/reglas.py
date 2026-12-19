@@ -7,6 +7,16 @@ from typing import Optional
 from .modelos import EstadoLote, Lote, Motivo, Proveedor, Severidad
 
 DIAS_EN_TRANSITO = 2  # se considera en tránsito 2 días antes de la entrega
+# Las novedades traen fecha y no hora: un certificado o una recepción pueden registrarse a las 16:00.
+# Supuesto prudente: el material con certificado se usa desde el día siguiente a su liberación.
+# El hormigón (sin certificado) se vacía el mismo día que llega.
+DIAS_HASTA_USO_CERTIFICADO = 1
+
+
+def _uso(lote: Lote, liberacion: date) -> date:
+    if not lote.requiere_certificado:
+        return liberacion
+    return liberacion + timedelta(days=DIAS_HASTA_USO_CERTIFICADO)
 
 
 def estado(lote: Lote, hoy: date) -> EstadoLote:
@@ -24,16 +34,19 @@ def estado(lote: Lote, hoy: date) -> EstadoLote:
 
 
 def fecha_disponible(lote: Lote, proveedor: Proveedor, hoy: date) -> Optional[date]:
-    """Primer día en que el lote se puede usar. None si no hay forma de saberlo."""
+    """Primer día en que el lote se puede usar. None si no hay forma de saberlo.
+
+    Con certificado, el día siguiente a la liberación (real o estimada); una estimación vencida
+    sigue el supuesto de "a lo más hoy"."""
     if lote.rechazado:
         return None
     liberacion = fecha_liberacion(lote)
     if liberacion is not None:
-        return liberacion
+        return _uso(lote, liberacion)
     if lote.requiere_certificado and lote.fecha_certificado:
         # Solo falta la recepción. Una entrega ya exigible sin llegada no acredita stock.
-        return lote.fecha_entrega if lote.fecha_entrega > hoy else None
-    est = fecha_certificado_estimada(lote, proveedor)
+        return _uso(lote, lote.fecha_entrega) if lote.fecha_entrega > hoy else None
+    est = _uso(lote, fecha_certificado_estimada(lote, proveedor))
     if estado(lote, hoy) != EstadoLote.liberado:
         est = max(est, hoy)  # si ya pasó la fecha estimada y no está liberado, a lo más hoy
     return est
@@ -83,8 +96,16 @@ def severidad(atraso: Optional[int]) -> Severidad:
     return Severidad.baja
 
 
+def utilizable(lote: Lote, proveedor: Proveedor, hoy: date) -> bool:
+    """Liberado y ya se puede usar hoy (el acero liberado hoy se usa desde mañana)."""
+    if estado(lote, hoy) != EstadoLote.liberado:
+        return False
+    disp = fecha_disponible(lote, proveedor, hoy)
+    return disp is not None and disp <= hoy
+
+
 def en_riesgo(lote: Lote, proveedor: Proveedor, hoy: date) -> bool:
-    if estado(lote, hoy) == EstadoLote.liberado:
+    if utilizable(lote, proveedor, hoy):
         return False
     disp = fecha_disponible(lote, proveedor, hoy)
     return disp is None or disp > lote.fecha_necesaria
