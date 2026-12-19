@@ -522,22 +522,49 @@ class Integracion:
             if guardada is None:
                 raise KeyError(propuesta_id)
             propuesta = self.motor.proposals[propuesta_id]
+            vigente = (propuesta.status == ApprovalStatus.PROPOSED
+                       and self.revisiones_propuestas.get(propuesta_id) == self._revision())
             if cotizaciones is None:
-                salida = dict(guardada["ficha"], estado_propuesta=propuesta.status.value)
-                vigente = (propuesta.status.value == "PROPOSED"
-                           and self.revisiones_propuestas.get(propuesta_id) == self._revision())
+                salida = dict(guardada["ficha"], estado_propuesta=propuesta.status.value, vigente=vigente)
                 if not vigente:
+                    # Conservar la ficha original para auditoría, sin publicar montos caducados.
+                    salida["alternativas"] = deepcopy(salida["alternativas"])
+                    for alternativa in salida["alternativas"]:
+                        alternativa["presupuesto"].pop("estimacion_gg", None)
                     decision = dict(salida["decision"], definitiva=False)
                     decision["motivos_provisional"] = [*decision["motivos_provisional"],
                         f"Propuesta no vigente ({propuesta.status.value} o datos actualizados)"]
                     salida["decision"] = decision
                     salida["mensaje"] = "Propuesta no vigente. Vuelve a calcular antes de decidir."
                 return salida
-            if self.revisiones_propuestas.get(propuesta_id) != self._revision():
+            if not vigente:
                 raise ValueError("Los datos cambiaron desde la propuesta: volver a calcular")
             foto = contexto(self.abastecimiento, guardada["proyecto"], guardada["programa"],
                             guardada["evidencias"], cotizaciones, guardada["asignacion"], self._acciones())
             return ficha(propuesta, foto, guardada["proyecto"], self.abastecimiento, guardada["asignacion"])
+
+    def estimacion_vigente(self, propuesta_id, alternativa_id):
+        """Proyección compartida por chat y gerencia. Nunca se guarda en el historial de mensajes."""
+        from .ahorro import resumen_ahorro
+
+        with self.abastecimiento.lock:
+            if not alternativa_id or propuesta_id not in self.fichas:
+                return None
+            actual = self.comparar(propuesta_id)
+            propuesta = self.motor.proposals[propuesta_id]
+            if not actual["vigente"] or propuesta.recommended_id != alternativa_id:
+                return None
+            opcion = next((a for a in actual["alternativas"] if a["id"] == alternativa_id
+                           and a["recomendada"] and a["ejecucion"] == "ejecutable"), None)
+            calculo = opcion and opcion["presupuesto"].get("estimacion_gg")
+            if not calculo or alternativa_id in self.veto_logistico(propuesta)["alternativas"]:
+                return None
+            decision = actual["decision"]
+            nota = resumen_ahorro(calculo)
+            if not decision["definitiva"]:
+                nota += " Estimación provisional. " + " ".join(decision["motivos_provisional"])
+            return dict(calculo, alternativa_id=alternativa_id, provisional=not decision["definitiva"],
+                        motivos_provisional=decision["motivos_provisional"], resumen=nota)
 
     def aprobar(self, propuesta_id, alternativa_id, responsable):
         """La aprobación humana requiere que la evidencia y el corte sigan vigentes."""

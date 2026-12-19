@@ -323,6 +323,7 @@ function respuesta(r) {
   if (r.repetido) html += '<p class="tenue">Este mensaje ya se había procesado.</p>';
   if (r.interpretado) html += `<p class="tenue">Entendí: «${escapar(r.interpretado)}»</p>`;
   html += `<p>${resaltar(r.resumen)}</p>`;
+  if (r.estimacion_gg) html += `<p>${escapar(r.estimacion_gg.resumen)}</p>`;
   for (const p of r.preguntas || []) html += `<p class="pregunta">${resaltar(p)}</p>`;
   for (const d of r.descartadas || []) html += `<p class="aviso">No se ofrece ${resaltar(d)}: usa material antes de su llegada.</p>`;
   const b = burbuja("agente", html);

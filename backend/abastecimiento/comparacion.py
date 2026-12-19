@@ -214,7 +214,7 @@ def ficha(propuesta, ctx, proyecto, svc=None, asignacion=None):
                           accion=GESTION_EVIDENCIA.get(e, ("", f"Conseguir {e}"))[1])
                      for e in alt.missing_evidence]
         costos = _costo(alt)
-        if escenario and estado == "ejecutable":
+        if escenario and estado == "ejecutable" and propuesta.status.value == "PROPOSED":
             costos["estimacion_gg"] = escenario.estimar(
                 propuesta.baseline_makespan_h, propuesta.passive_makespan_h, alt.makespan_h)
         alternativas.append(dict(
@@ -276,6 +276,7 @@ def ficha(propuesta, ctx, proyecto, svc=None, asignacion=None):
                     motivos_provisional=provisional,
                     aprueba="Jefe de obra")
     return dict(propuesta_id=propuesta.id, estado_propuesta=propuesta.status.value,
+                vigente=propuesta.status.value == "PROPOSED",
                 programa_version=propuesta.source_version, fecha=ctx["fecha"],
                 decision=decision, alternativas=alternativas, diferencias_vs_recomendada=diferencias,
                 presupuesto_materiales=ctx["presupuesto"], inventario=ctx["inventario"],

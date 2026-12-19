@@ -247,8 +247,17 @@ export PYTHONPATH=backend/motor:backend/agente CONSTRUCTIQ_LLM=none
 export CONSTRUCTIQ_GG_GASTOS_UF=42453.25 CONSTRUCTIQ_GG_PLAZO_DIAS=551
 export CONSTRUCTIQ_GG_EVITABLE_PCT=50 CONSTRUCTIQ_GG_UF_BASE_CLP=22313.43
 export CONSTRUCTIQ_TERRENO_CP_S=7 CONSTRUCTIQ_TERRENO_TIEMPO_S=10.5
-python -m uvicorn backend.abastecimiento.demo_ahorro:crear_demo --factory --port 18752
+python -m uvicorn backend.integraciones.api:crear_app_demo --factory --port 18752
 ```
+
+La entrada anterior `backend.abastecimiento.demo_ahorro:crear_demo` delega en la misma aplicación.
+Usar un único proceso para chat, `/terreno/gerencia` y MS Project. En la respuesta de
+`POST /terreno/mensaje` y en la acción correspondiente de `GET /terreno/gerencia/resumen`,
+`estimacion_gg` describe la alternativa recomendada visible, sus supuestos y su carácter provisional.
+Se presenta aparte del resumen del incidente y de las primas. Si la ficha pierde vigencia,
+la opción queda vetada o deja de coincidir con la recomendación, se devuelve null.
+La comparación expone `vigente` y omite las estimaciones caducadas. Los reintentos vuelven
+a validar la recomendación. Reiniciar descarta la sesión completa.
 
 Los cuatro parámetros GG se leen al iniciar la demo y tienen los valores predeterminados del ejemplo.
 Los dos primeros provienen de la [memoria de Mancilla, tabla 2.15 y anexo LLL](https://repositorio.uchile.cl/handle/2250/182523)
