@@ -272,7 +272,7 @@ def test_no_llego_sin_piso_y_respuesta(cliente):
 
 def test_config_de_tiempos(monkeypatch):
     from .config import ConfigCalculo
-    assert ConfigCalculo.desde_entorno() == ConfigCalculo(time_budget_s=5, cp_time_s=6, hypothesis_cp_time_s=2)
+    assert ConfigCalculo.desde_entorno() == ConfigCalculo(time_budget_s=10, cp_time_s=6, hypothesis_cp_time_s=2)
     monkeypatch.setenv("CONSTRUCTIQ_TERRENO_TIEMPO_S", "3,5")
     monkeypatch.setenv("CONSTRUCTIQ_TERRENO_CP_S", "8")
     config = ConfigCalculo.desde_entorno()

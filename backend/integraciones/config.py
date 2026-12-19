@@ -1,9 +1,11 @@
 """Configuración del canal de terreno: quién puede reportar y aprobar."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 
+log = logging.getLogger(__name__)
 VARIABLE_REMITENTES = "CONSTRUCTIQ_TERRENO_REMITENTES"
 REMITENTES_DEMO = {"jefe_obra": "Jefe de obra (demo)"}
 
@@ -30,9 +32,11 @@ class ConfigTerreno:
         return cls(remitentes)
 
 
-# Tiempos de cálculo de la propuesta. time_budget_s solo corta las variantes de estabilidad y las
-# hipótesis; la reprogramación principal (A1) la limita cp_time_s del motor. Valores medidos con el
-# caso base de 12 pisos y HO-P6 (ver README): unos 8 s, y A1 recuperó todo el atraso en 9 de 9 corridas.
+# Tiempos de cálculo de la propuesta. time_budget_s es el plazo global de la corrida y limita
+# todo, también a CP-SAT de la reprogramación principal (A1): A1 recibe min(cp_time_s, lo que quede).
+# Con 5 / 6 / 2 a A1 le quedaban ~4,7 s y en HO-P6 su mejor candidato podía ser el propio programa
+# pasivo (scripts/diagnostico_ho_p6.py, docs/motor/diagnostico_ho_p6.md). time_budget_s debe cubrir
+# cp_time_s más las variantes de estabilidad (2 × hypothesis_cp_time_s).
 VARIABLE_TIEMPO = "CONSTRUCTIQ_TERRENO_TIEMPO_S"
 VARIABLE_CP = "CONSTRUCTIQ_TERRENO_CP_S"
 VARIABLE_HIPOTESIS = "CONSTRUCTIQ_TERRENO_HIPOTESIS_S"
@@ -40,9 +44,13 @@ VARIABLE_HIPOTESIS = "CONSTRUCTIQ_TERRENO_HIPOTESIS_S"
 
 @dataclass(frozen=True)
 class ConfigCalculo:
-    time_budget_s: float = 5
+    time_budget_s: float = 10
     cp_time_s: float = 6
     hypothesis_cp_time_s: float = 2
+
+    @property
+    def a1_recibe_cp_time(self) -> bool:
+        return self.time_budget_s >= self.cp_time_s + 2 * self.hypothesis_cp_time_s
 
     def motor_cfg(self) -> dict:
         return dict(cp_time_s=self.cp_time_s, hypothesis_cp_time_s=self.hypothesis_cp_time_s)
@@ -64,4 +72,9 @@ class ConfigCalculo:
             if valor <= 0:
                 raise ValueError(f"{variable} debe ser mayor que cero")
             valores[campo] = valor
-        return cls(**valores)
+        c = cls(**valores)
+        if not c.a1_recibe_cp_time:
+            log.warning("time_budget_s=%s no cubre cp_time_s=%s + 2 × hypothesis_cp_time_s=%s: CP-SAT de la "
+                        "reprogramación recibirá menos tiempo y puede no mejorar el programa pasivo",
+                        c.time_budget_s, c.cp_time_s, c.hypothesis_cp_time_s)
+        return c

@@ -83,15 +83,20 @@ El normalizador busca en abastecimiento una entrega de hormigón en tránsito (c
 
 ## Tiempos de cálculo
 
-`time_budget_s` solo corta las variantes de estabilidad y las hipótesis del orquestador. La reprogramación principal (A1) la limita `cp_time_s` del motor, que por defecto es 20 s. Por eso la demo ajusta los dos:
+`time_budget_s` es el plazo global de la corrida y limita todo, también a CP-SAT de la reprogramación principal (A1), que recibe `min(cp_time_s, lo que quede)`. (Esta sección antes decía que solo cortaba variantes e hipótesis: dejó de ser cierto cuando el plazo global pasó a cubrir a A1, y la tabla de abajo es anterior a ese cambio.) Por eso `time_budget_s` debe cubrir `cp_time_s` más las dos variantes de estabilidad; si no, `ConfigCalculo.desde_entorno()` lo advierte en el log:
 
 | Variable | Qué controla | Demo |
 |---|---|---|
-| `CONSTRUCTIQ_TERRENO_TIEMPO_S` | `time_budget_s` de la propuesta | 5 |
+| `CONSTRUCTIQ_TERRENO_TIEMPO_S` | `time_budget_s`: plazo global de la propuesta | 10 |
 | `CONSTRUCTIQ_TERRENO_CP_S` | `cp_time_s`: tiempo de CP-SAT para A1 | 6 |
 | `CONSTRUCTIQ_TERRENO_HIPOTESIS_S` | `hypothesis_cp_time_s`: variantes e hipótesis | 2 |
 
-Medición con 12 pisos y «El hormigón del piso 6 viene atrasado 2 días». Se considera correcto si A1 recupera todo el atraso (0 días):
+**Regresión HO-P6 con 20 días (19 dic 2026).** Con 5 / 6 / 2 a A1 le quedaban ~4,7 s de CP-SAT. A veces su mejor candidato era el propio programa pasivo, y el chat mostraba solo «Mantener orden vigente» sin explicar por qué. Diagnóstico, matriz de 6 atrasos × 4 configuraciones y tabla antes/después en [docs/motor/diagnostico_ho_p6.md](../../docs/motor/diagnostico_ho_p6.md). Desde entonces:
+- el canal deduplica por **huella del programa** (antes por plazo, costo y cambios, que ocultaba programas distintos);
+- el motor marca con `same_schedule_as` una alternativa con el mismo programa que otra anterior (no se aprueba ni compite en Pareto; el pasivo queda como referencia);
+- la respuesta trae `nota_calculo`: sin mejora en el tiempo dado (sin afirmar que el atraso sea inevitable), mejor programa encontrado sin óptimo demostrado, u óptimo demostrado (brecha 0).
+
+Medición anterior (18 dic, antes de que el plazo global cubriera a A1), con 12 pisos y «El hormigón del piso 6 viene atrasado 2 días». Se considera correcto si A1 recupera todo el atraso (0 días):
 
 | `time_budget_s` / `cp_time_s` / hipótesis | Tiempo | A1 con 0 días |
 |---|---|---|
