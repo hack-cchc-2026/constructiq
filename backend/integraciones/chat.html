@@ -124,6 +124,7 @@
   .opcion .estado:empty { display: none; }
   .opcion .estado { font-size: 14px; font-weight: 700; }
   .opcion:disabled { cursor: default; }
+  .opcion.descarga { text-decoration: none; margin: 8px 0 4px; }
   .opciones.cerrado .opcion:not(.elegida) { opacity: .35; }
 
   /* ---------- sugerencias y entrada ---------- */
@@ -363,7 +364,9 @@ async function aprobar(propuestaId, o, grupo, boton) {
       {propuesta_id: propuestaId, alternativa_id: o.alternativa_id, remitente: REMITENTE});
     estado.textContent = "✓ Aprobada";
     grupo.classList.add("cerrado");
-    burbuja("agente", `<p><span class="marca">✓</span> ${resaltar(r.texto)}</p>`, "ok");
+    burbuja("agente", `<p><span class="marca">✓</span> ${resaltar(r.texto)}</p>` +
+      `<a class="opcion descarga" href="/terreno/plan.xml?remitente=${encodeURIComponent(REMITENTE)}&version=${r.version}" download>` +
+      `<span class="nombre">Descargar plan para MS Project</span><span class="cifras">XML · versión ${r.version}</span></a>`, "ok");
   } catch (e) {
     if (e.red) {
       botones.forEach(x => { x.disabled = false; });
