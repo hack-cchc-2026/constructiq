@@ -33,6 +33,7 @@
   }
   .pagina { max-width: 1280px; margin: 0 auto; padding: 0 28px 36px; }
   .dato { color: var(--cian); font-weight: 600; }
+  small.cod { color: var(--tenue); font-size: 11px; font-weight: 400; white-space: nowrap; cursor: help; }
   .tenue { color: var(--tenue); }
 
   /* ---------- encabezado ---------- */
@@ -273,6 +274,11 @@ let estadosVistos = {};
 function escapar(t) {
   return String(t ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 }
+// Texto con el código interno en chico: «Hormigón de muros, piso 6 (HO-P6)» → nombre + código a la vista.
+const CODIGO = "(?:(?:HO|HL|AC)-P\\d+|P\\d{2}-(?:MUR|LOS)\\d+-[a-z_]+|[a-z]+_(?:muros|losa)_piso_\\d+)";
+function rotular(t) {
+  return escapar(t).replace(new RegExp(` \\((${CODIGO})\\)`, "g"), (m, c) => ` <small class="cod" title="Código interno">${c}</small>`);
+}
 function fecha(iso, anio = true) {
   if (!iso) return "—";
   const [a, m, d] = iso.slice(0, 10).split("-").map(Number);
@@ -368,7 +374,7 @@ function riesgos(lista) {
       : r.holgura_dias !== null ? `<b class="${r.holgura_dias <= 2 ? "ojo" : "bien"}">${dias(r.holgura_dias)}</b>de holgura`
       : `<b class="ojo">—</b>sin holgura`;
     return `<li><span class="luz" data-semaforo="${r.semaforo}"></span><div>
-      <div class="txt">${escapar(r.texto)}</div>
+      <div class="txt">${rotular(r.texto)}</div>
       <div class="meta">${escapar(material(r.material))}${r.piso ? ` · piso ${r.piso}` : ""} · se necesita el ${fecha(r.fecha_necesaria, false)}` +
       `${r.disponible ? ` · llegada estimada ${fecha(r.disponible, false)}` : ""}${r.en_riesgo ? " · en riesgo" : ""}</div></div>
       <div class="lado">${lado}</div></li>`;
@@ -379,7 +385,7 @@ function riesgos(lista) {
 function desviaciones(lista) {
   $("desviaciones").innerHTML = lista.map(d => `<li><span class="luz" data-semaforo="${d.dias > 7 ? "rojo" : "ambar"}"></span><div>
       <div class="txt"><b>Piso ${d.piso}</b>: termina el ${fecha(d.fin_vigente)} (plan base: ${fecha(d.fin_base)})</div>
-      <ul class="causas">${d.causas.map(c => `<li>${escapar(c)}</li>`).join("")}</ul></div>
+      <ul class="causas">${d.causas.map(c => `<li>${rotular(c)}</li>`).join("")}</ul></div>
       <div class="lado"><b class="mal">+${dias(d.dias)}</b>de atraso</div></li>`).join("")
     || '<li><span class="luz" data-semaforo="verde"></span><div class="vacio">Sin desviaciones: todos los pisos terminan cuando dice el plan base.</div><span></span></li>';
 }
@@ -390,13 +396,13 @@ const TIPO_ACCION = {replanificacion: "Reprogramación", abastecimiento: "Abaste
 function acciones(lista) {
   $("acciones").innerHTML = lista.map(a => {
     const opciones = a.opciones.length ? `<table class="opciones"><thead><tr><th>Opción</th><th>Término</th><th>Costo</th></tr></thead><tbody>` +
-      a.opciones.map(o => `<tr class="${o.recomendada ? "rec" : ""}"><td>${escapar(o.nombre)}</td>
+      a.opciones.map(o => `<tr class="${o.recomendada ? "rec" : ""}"><td>${rotular(o.nombre)}</td>
         <td>${o.dias === null ? "Sin dato" : o.dias > 0 ? `+${dias(o.dias)}` : "Sin atraso"}</td>
         <td>${o.costo_clp === null ? "Sin dato" : clp(o.costo_clp)}</td></tr>`).join("") + `</tbody></table>` : "";
     return `<article class="accion ${a.estado}" data-tipo="${a.tipo}">
       <div class="cab"><span class="chip ${a.estado}">${ESTADO_ACCION[a.estado]}</span><span class="chip tipo">${TIPO_ACCION[a.tipo]}</span>
-        <b>${escapar(a.titulo)}</b></div>
-      ${a.detalle ? `<div class="det">${escapar(a.detalle)}</div>` : ""}
+        <b>${rotular(a.titulo)}</b></div>
+      ${a.detalle ? `<div class="det">${rotular(a.detalle)}</div>` : ""}
       <div class="datos">
         <div><span>Impacto</span>${escapar(a.impacto_texto || "Sin dato")}</div>
         <div><span>Costo</span>${escapar(a.costo_texto || "Sin dato")}</div>

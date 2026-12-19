@@ -43,6 +43,7 @@ from backend.abastecimiento.presupuesto import presupuesto
 from constructiq.domain.models import ActivityStatus, ApprovalStatus
 
 from .msproject import plan_aprobado
+from .nombres import presentar
 
 RAIZ = Path(__file__).resolve().parents[2]
 CASO_BASE = RAIZ / "data" / "caso_base.json"
@@ -100,6 +101,7 @@ class Visor(_Base):
 
 class Riesgo(_Base):
     lote: str
+    lote_nombre: Optional[str] = Field(None, description="Nombre amigable del lote (solo presentación)")
     material: str
     piso: Optional[int] = None
     semaforo: Semaforo
@@ -461,9 +463,9 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
                 # El piso del lote lleva la causa completa; los de arriba, el arrastre; los de
                 # abajo se mueven porque la reprogramación reordena cuadrillas.
                 if origen and piso > origen:
-                    texto = f"Arrastre de {r.lote_id} (piso {origen}). {decision}"
+                    texto = f"Arrastre de {r.lote_id}. {decision}"
                 elif origen and piso < origen:
-                    texto = f"Reprogramación por {r.lote_id} (piso {origen}). {decision}"
+                    texto = f"Reprogramación por {r.lote_id}. {decision}"
                 else:
                     texto = f"{_causa(p, r)} {decision}"
                 causas.setdefault(piso, []).append(texto)
@@ -545,7 +547,7 @@ def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = No
     @r.get("/gerencia/resumen", response_model=Resumen)
     def datos():
         try:
-            return resumen(sesion(), diario, uf)
+            return presentar(resumen(sesion(), diario, uf).model_dump())
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 

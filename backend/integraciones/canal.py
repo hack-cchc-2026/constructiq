@@ -92,6 +92,8 @@ class Veto(_Base):
     nombre: str
     partida: str
     lote: str
+    partida_nombre: Optional[str] = Field(None, description="Nombre amigable de la partida (solo presentación)")
+    lote_nombre: Optional[str] = Field(None, description="Nombre amigable del lote (solo presentación)")
     inicio: str = Field(description="Fecha de inicio de la partida en la alternativa")
     disponible: Optional[str] = Field(None, description="Fecha de disponibilidad del lote; None si no es verificable")
     faltan_h: Optional[int] = None
@@ -106,6 +108,9 @@ class RespuestaChat(_Base):
     resumen: str
     preguntas: list[str] = Field(default_factory=list)
     lote_id: Optional[str] = None
+    lote_nombre: Optional[str] = Field(None, description="Nombre amigable del lote (solo presentación)")
+    codigos: dict[str, str] = Field(
+        default_factory=dict, description="Nombre mostrado en el texto → código interno (para mostrarlo al pasar el mouse)")
     novedad_registrada: bool = False
     propuesta_id: Optional[str] = None
     alternativas: list[Opcion] = Field(default_factory=list)

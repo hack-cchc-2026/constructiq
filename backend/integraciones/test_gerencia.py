@@ -5,6 +5,7 @@ base de CP-SAT cambia según la máquina) y las propuestas usan un atraso de 20 
 tiene impacto.
 """
 import json
+import re
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
@@ -19,6 +20,11 @@ from backend.abastecimiento.presupuesto import presupuesto
 
 from .api import crear_app_demo, crear_router, nueva_sesion
 from .test_api import opcion_a_aprobar
+
+
+def sin_codigo(texto):
+    """El panel muestra «Nombre (HO-P2)»; el chat, solo el nombre."""
+    return re.sub(r" \((?:HO|HL|AC)-P\d+\)", "", texto)
 from .gerencia import (CALIBRACION, CASO_BASE, MAX_RIESGOS, _riesgo, costo_diario_desde_entorno,
                        crear_router_gerencia, fecha_larga, valor_uf_desde_entorno)
 
@@ -209,7 +215,7 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
     assert ho_p2["lote"] == "HO-P2" and ho_p2["en_riesgo"]
     assert ho_p2["impacto_dias"] == (dias(curva["impacto_actual_h"]) if curva["impacto_actual_h"] else None)
     if ho_p2["impacto_dias"]:
-        assert ho_p2["semaforo"] == "rojo" and ho_p2["texto"].startswith("HO-P2 ya mueve el término")
+        assert ho_p2["semaforo"] == "rojo" and ho_p2["texto"].startswith("Hormigón de muros, piso 2 (HO-P2) ya mueve el término")
 
     # 2. Visor: el piso 2 queda resaltado (lote en riesgo y motivo de la propuesta).
     piso2 = r["visor"]["pisos"][1]
@@ -221,12 +227,12 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
         "replanificacion", "pendiente_de_decision", chat["propuesta_id"])
     assert [(o["nombre"], o["dias"], o["costo_clp"], o["recomendada"]) for o in pendiente["opciones"]] == [
         (o["nombre"], o["dias_atraso"], o["costo_clp"], o["recomendada"]) for o in chat["alternativas"]]
-    assert "Jefe de obra (demo)" in pendiente["aprueba"] and pendiente["detalle"] == chat["resumen"]
+    assert "Jefe de obra (demo)" in pendiente["aprueba"] and sin_codigo(pendiente["detalle"]) == chat["resumen"]
     # Y la gestión de abastecimiento del lote, con su responsable (logistica.informe).
     tarea = next(t for t in informe(sesion.svc)["tareas"] if t["lote"] == "HO-P2")
     gestion = next(a for a in r["acciones"] if a["tipo"] == "abastecimiento" and a["referencia"] == "HO-P2")
     assert gestion["estado"] == "sugerida" and gestion["responsable"] == tarea["responsable"]
-    assert gestion["titulo"] == f"{tarea['accion']}: HO-P2" and gestion["costo_texto"] == "Sin dato"
+    assert gestion["titulo"] == f"{tarea['accion']}: Hormigón de muros, piso 2 (HO-P2)" and gestion["costo_texto"] == "Sin dato"
 
     # 6. Presupuesto: materiales en riesgo según abastecimiento; sin presupuesto base, "Sin dato".
     p = r["presupuesto"]
@@ -257,8 +263,8 @@ def test_propuesta_pendiente_y_luego_aprobada(sesion, cliente):
     atrasados = {n: dias(ahora[n][1] - antes[n][1]) for n in ahora if ahora[n][1] > antes[n][1]}
     assert {d["piso"]: d["dias"] for d in r["desviaciones"]} == atrasados
     for d in r["desviaciones"]:
-        esperada = chat["resumen"] if d["piso"] == 2 else "Reprogramación por HO-P2 (piso 2)."
-        assert any(esperada in c and "versión 2" in c for c in d["causas"]), d
+        esperada = chat["resumen"] if d["piso"] == 2 else "Reprogramación por Hormigón de muros, piso 2 (HO-P2)."
+        assert any(esperada in (sin_codigo(c) if d["piso"] == 2 else c) and "versión 2" in c for c in d["causas"]), d
     # 2. Visor: los mismos pisos, atrasados; el piso 2 sigue resaltado como el afectado. El atraso del
     # visor lleva signo: un piso que la reprogramación adelanta queda negativo (no es una desviación).
     for p in r["visor"]["pisos"]:
@@ -299,9 +305,9 @@ def test_las_desviaciones_distinguen_el_piso_afectado_del_arrastre(sesion, clien
         assert r["desviaciones"][0]["piso"] == 1  # primero el piso que originó el atraso
     for d in r["desviaciones"]:
         if d["piso"] == 1:
-            assert d["causas"][0].startswith(chat["resumen"])
+            assert sin_codigo(d["causas"][0]).startswith(chat["resumen"])
         else:
-            assert d["causas"][0].startswith("Arrastre de HO-P1 (piso 1)")
+            assert d["causas"][0].startswith("Arrastre de Hormigón de muros, piso 1 (HO-P1).")
 
 
 # ---------------------------------------------------------------------- caso real y configuración

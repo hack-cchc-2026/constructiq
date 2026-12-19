@@ -165,7 +165,9 @@ class Riesgo(_Base):
     nivel: Literal["vetada", "alto", "medio", "bajo", "sin_dependencias", "sin_dato"]
     holgura_dias: Optional[float] = None
     lote: Optional[str] = None
+    lote_nombre: Optional[str] = None
     partida: Optional[str] = None
+    partida_nombre: Optional[str] = None
     detalle: str
 
 
@@ -182,6 +184,7 @@ class Costo(_Base):
 
 class Dependencia(_Base):
     lote: str
+    lote_nombre: Optional[str] = None
     material: str
     proveedor: str
     disponible: Optional[str] = None

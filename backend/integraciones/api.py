@@ -33,6 +33,7 @@ from .canal import (Conflicto, NoAutorizado, RespuestaAprobacion, RespuestaChat,
 from .config import ConfigCalculo, ConfigTerreno
 from .gerencia import costo_diario_desde_entorno, crear_router_gerencia
 from .msproject import crear_router_msproject
+from .nombres import presentar, presentar_chat
 from .reporte import MensajeTerreno
 
 
@@ -43,9 +44,10 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
     """
     r = APIRouter(prefix="/terreno", tags=["terreno"])
 
-    def atender(llamada):
+    def atender(llamada, traducir=presentar_chat):
+        """Llama y traduce los códigos a nombres amigables al responder (solo presentación)."""
         try:
-            return llamada()
+            return traducir(llamada().model_dump())
         except NoAutorizado as error:
             raise HTTPException(403, str(error)) from error
         except Conflicto as error:
@@ -54,7 +56,7 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
     @r.post("/mensaje", response_model=RespuestaChat)
     def mensaje(m: MensajeTerreno):
         try:
-            return sesion().recibir(m)
+            return presentar_chat(sesion().recibir(m).model_dump())
         except NoAutorizado as error:
             raise HTTPException(403, str(error)) from error
         except Conflicto as error:
@@ -63,7 +65,7 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
     @r.post("/aprobar", response_model=RespuestaAprobacion)
     def aprobar(s: SolicitudAprobacion):
         try:
-            return sesion().aprobar(s)
+            return presentar(sesion().aprobar(s).model_dump())
         except NoAutorizado as error:
             raise HTTPException(403, str(error)) from error
         except Conflicto as error:
@@ -80,7 +82,7 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
     @r.get("/propuesta/{propuesta_id}/analisis", response_model=Analisis)
     def analisis(propuesta_id: str, remitente: str):
         diario = costo_diario_clp if costo_diario_clp is not None else costo_diario_desde_entorno()
-        return atender(lambda: sesion().analisis(propuesta_id, remitente, diario))
+        return atender(lambda: sesion().analisis(propuesta_id, remitente, diario), presentar)
 
     return r
 
