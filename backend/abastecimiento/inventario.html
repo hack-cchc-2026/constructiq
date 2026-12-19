@@ -25,7 +25,7 @@ aside{background:#e2f4ed;border-left:4px solid #098268;padding:16px;margin:20px 
 <small>Los cambios se guardan en la sesión simulada. Cada corte reemplaza las reservas anteriores.</small>
 <label for="fis">Stock físico (kg)</label><input required id="fis" type="number" min="0">
 <label for="cert">Certificado compatible (kg)</label><input required id="cert" type="number" min="0">
-<label>Reservas por lote (kg)</label><div id="rows"></div><button type="button" class="secondary" id="add">+ Añadir reserva</button>
+<label>Reservas por piso o ciclo (kg)</label><div id="rows"></div><button type="button" class="secondary" id="add">+ Añadir reserva</button>
 <label for="bod">Referencia de bodega</label><input id="bod" maxlength="200">
 <label for="cal">Referencia de calidad</label><input id="cal" maxlength="200">
 <button id="save" disabled>Guardar y recalcular</button>
@@ -41,7 +41,7 @@ aside{background:#e2f4ed;border-left:4px solid #098268;padding:16px;margin:20px 
 </article></div></main>
 <script>
 const $=id=>document.getElementById(id),kg=n=>n==null?'Sin confirmar':n.toLocaleString('es-CL')+' kg'
-let base,lotes=[],dirty=false,busy=false
+let base,lotes=[],ciclos={},dirty=false,busy=false
 async function api(path,opts){
  const r=await fetch('/abastecimiento/'+path,opts),d=await r.json()
  if(!r.ok)throw Error(Array.isArray(d.detail)?d.detail.map(x=>x.msg).join(' · '):d.detail)
@@ -52,6 +52,7 @@ function reserve(id,n){
  row.innerHTML='<select aria-label="Lote"></select><input aria-label="Kilos reservados" type="number" required min="1"><button aria-label="Quitar reserva" type="button">×</button>'
  const [s,v,x]=row.children
  for(const l of lotes)s.add(new Option(l,l))
+ for(const [id,c] of Object.entries(ciclos))s.add(new Option(id+" · "+kg(c.demanda_kg),id))
  if(id)s.value=id
  v.value=n??'';x.onclick=()=>{dirty=true;row.remove()};$('rows').append(row)
 }
@@ -78,18 +79,18 @@ function pintar(resp,hist){
  if(dirty){if(base.version!==d.version||base.hoy!==d.hoy)$('msg').textContent='Hay un corte nuevo. Actualiza antes de guardar.';return}
  base=d;const c=d.corte
  $('fis').value=c?.fisico_kg??'';$('cert').value=c?.certificado_kg??'';$('cal').value=c?.evidencia_calidad??'';$('bod').value=c?.evidencia_bodega??''
- $('rows').replaceChildren();for(const [id,n] of Object.entries(c?.reservas_kg??{}))reserve(id,n)
+ $('rows').replaceChildren();for(const [id,n] of Object.entries({...c?.reservas_kg,...c?.reservas_ciclo_kg}))reserve(id,n)
  $('save').disabled=false
 }
 async function refresh(save=false){
  if(busy)return
  busy=true
  try{
- if(!lotes.length)lotes=(await api('lotes')).filter(x=>x.material==='acero').map(x=>x.id)
+ if(!lotes.length){lotes=(await api('lotes')).filter(x=>x.material==='acero').map(x=>x.id);try{ciclos=await api('ciclos')}catch{ciclos={}}}
  if(save){
- const reservas_kg={}
- for(const row of $('rows').children){const [s,v]=row.children;if(s.value in reservas_kg)throw Error('Hay un lote repetido');reservas_kg[s.value]=+v.value}
- await api('inventario',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({version_base:base.version,fecha:base.hoy,fisico_kg:+$('fis').value,certificado_kg:+$('cert').value,reservas_kg,evidencia_bodega:$('bod').value.trim()||null,evidencia_calidad:$('cal').value.trim()||null})})
+ const reservas_kg={},reservas_ciclo_kg={}
+ for(const row of $('rows').children){const [s,v]=row.children;if(s.value in reservas_kg||s.value in reservas_ciclo_kg)throw Error('Hay una reserva repetida');(s.value in ciclos?reservas_ciclo_kg:reservas_kg)[s.value]=+v.value}
+ await api('inventario',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({version_base:base.version,fecha:base.hoy,fisico_kg:+$('fis').value,certificado_kg:+$('cert').value,reservas_kg,reservas_ciclo_kg,evidencia_bodega:$('bod').value.trim()||null,evidencia_calidad:$('cal').value.trim()||null})})
  dirty=false;$('msg').textContent='Corte guardado.'
  }
  pintar(await api('consulta'),await api('inventario/historial'))

@@ -84,3 +84,69 @@ def test_caso_base_conectado():
     assert r['eventos'] and all(e.magnitude['activity_id'] in acero.partidas for e in r['eventos'])
     assert motor.ws.approved == aprobado
     assert all(a.schedule.verification_status.value == 'PASSED' for a in r['propuesta'].alternatives if a.approvable)
+
+
+def test_reservas_por_ciclo_y_aprobacion():
+    from constructiq.adapters.caso_base_adapter import build_from_caso_base
+    from constructiq.planning.replanning import EngineConfig
+    from constructiq.storage.service import ReplanningService
+    from constructiq.verification.independent_validator import verify_schedule
+    from .caso import cargar
+    from .integracion import Integracion, desde_programa, _hora
+    from .ciclos import asignar_ciclos, proyecto_con_reservas
+    from .modelos import AtrasoDespacho
+    from threading import Event, Thread
+
+    datos = cargar()
+    datos["demo"]["pisos_tipo"] = 2
+    proyecto, _, _ = build_from_caso_base(datos)
+    motor = ReplanningService(proyecto, EngineConfig(cp_time_s=2, hypothesis_cp_time_s=1,
+                                                      max_hypotheses=1))
+    aprobado = motor.generate_baseline(time_s=2)
+    svc = desde_programa(motor.ws, datos)
+    puente = Integracion(motor, svc, datos)
+    ciclos = sorted((c for c in svc.lote("AC-P2").partidas),
+                    key=lambda p: aprobado.by_id()[p].start_h)
+    reservado = ciclos[1]
+    kg = svc.ciclos_acero[reservado]["demanda_kg"]
+    svc.registrar(AtrasoDespacho(lote_id="AC-P2", fecha=svc.hoy, dias=14))
+    svc.inventario.registrar(svc, Corte(version_base=0, fecha=svc.hoy, fisico_kg=kg,
+                               certificado_kg=kg, reservas_kg={}, reservas_ciclo_kg={reservado:kg},
+                               evidencia_bodega="B", evidencia_calidad="C"))
+    asignacion = asignar_ciclos(svc, proyecto, aprobado, 0)
+    f = {x["partida"]: x for x in asignacion["ciclos"]}
+    assert f[reservado]["cubierto_kg"] == kg and f[ciclos[0]]["cubierto_kg"] == 0
+    assert sum(x["cubierto_kg"] for x in f.values()) == kg
+    restringido = proyecto_con_reservas(proyecto, asignacion, 0, _hora)
+    assert any(v.code == "INVENTORY" for v in verify_schedule(restringido, aprobado).violations)
+    # El panel puede tomar el lock durante el cálculo del motor.
+    inicio, continuar = Event(), Event()
+    original = ReplanningService.submit_events
+    def pausado(self, *args, **kwargs):
+        inicio.set()
+        assert continuar.wait(5)
+        return original(self, *args, **kwargs)
+    ReplanningService.submit_events = pausado
+    resultado = {}
+    hilo = Thread(target=lambda: resultado.update(puente.proponer({"AC-P2":["SIM"]}, 10)))
+    try:
+        hilo.start()
+        assert inicio.wait(5)
+        assert svc.lock.acquire(timeout=1)
+        svc.lock.release()
+    finally:
+        continuar.set()
+        hilo.join(30)
+        ReplanningService.submit_events = original
+    assert resultado["estado"] == "PROPOSED"
+    propuesta = resultado["propuesta"]
+    alt = next(a for a in propuesta.alternatives if a.approvable)
+    assert verify_schedule(motor._proposal_projects[propuesta.id][alt.id], alt.schedule).passed
+    puente.aprobar(propuesta.id, alt.id, "jefe_obra")
+    assert motor.ws.project.version == 2
+    with svc.lock:
+        puente.conciliar()
+    assert puente.version == 2 and len(svc.inventario.historial) == 1 and len(svc.novedades) == 1
+    svc.registrar(AtrasoDespacho(lote_id="HO-P2", fecha=svc.hoy, dias=20))
+    otra = puente.proponer({"AC-P2":["SIM"],"HO-P2":["SIM2"]}, 10)
+    assert otra["estado"] in {"PROPOSED", "sin_cambios"}

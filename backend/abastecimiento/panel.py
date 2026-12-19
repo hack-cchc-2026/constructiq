@@ -1,5 +1,7 @@
 """Panel local y consulta del mismo puerto que usa el orquestador."""
 from pathlib import Path
+from datetime import datetime, time
+from math import ceil
 
 from fastapi.responses import FileResponse
 
@@ -25,7 +27,9 @@ def montar_panel(app, svc, workspace=None):
                 return dict(estado_bodega="local", cobertura_bodega=svc.inventario.informe(svc))
             if workspace.logistics is None:
                 conectar(workspace, svc)
-            return workspace.logi().material_stock("acero", workspace.project.status_h)
+            inicio_dia = datetime.combine(svc.hoy, time.min, tzinfo=workspace.project.start.tzinfo)
+            hora = max(workspace.project.status_h, ceil((inicio_dia-workspace.project.start).total_seconds()/3600))
+            return workspace.logi().material_stock("acero", hora)
 
     return app
 
@@ -68,11 +72,31 @@ def crear_integrada():
     motor = ReplanningService(proyecto)
     motor.generate_baseline(time_s=10)
     svc = desde_programa(motor.ws, caso)
-    integracion = Integracion(motor, svc)
+    integracion = Integracion(motor, svc, caso)
     app = montar_panel(crear_app(svc), svc, motor.ws)
 
     class Solicitud(BaseModel):
         evidencias: dict[str, list[str]]
+
+    class Aprobacion(BaseModel):
+        propuesta_id: str
+        alternativa_id: str
+        responsable: str
+
+    @app.post('/abastecimiento/aprobar')
+    def aprobar(solicitud: Aprobacion):
+        from constructiq.domain.exceptions import StaleProposalError
+        try:
+            return integracion.aprobar(solicitud.propuesta_id, solicitud.alternativa_id,
+                                       solicitud.responsable)
+        except (ValueError, KeyError, StaleProposalError) as error:
+            raise HTTPException(409, str(error)) from error
+
+    @app.get('/abastecimiento/ciclos')
+    def ciclos():
+        with svc.lock:
+            integracion.conciliar()
+            return svc.ciclos_acero
 
     @app.get('/abastecimiento/programa')
     def programa():

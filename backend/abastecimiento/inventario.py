@@ -19,6 +19,7 @@ class Corte(BaseModel):
     fisico_kg: Kg
     certificado_kg: Kg
     reservas_kg: dict[str, Annotated[int, Field(strict=True, gt=0)]]
+    reservas_ciclo_kg: dict[str, Annotated[int, Field(strict=True, gt=0)]] = Field(default_factory=dict)
     evidencia_bodega: Referencia | None = None
     evidencia_calidad: Referencia | None = None
 
@@ -26,12 +27,14 @@ class Corte(BaseModel):
     def saldos(self):
         if self.certificado_kg > self.fisico_kg:
             raise ValueError("El certificado supera el físico")
-        if sum(self.reservas_kg.values()) > self.certificado_kg:
+        if sum(self.reservas_kg.values()) + sum(self.reservas_ciclo_kg.values()) > self.certificado_kg:
             raise ValueError("Las reservas superan el certificado")
         return self
 
 
 def demanda(lote):
+    if lote.cantidad_kg is not None:
+        return lote.cantidad_kg
     valor, unidad = lote.cantidad.split()
     if unidad != "kg" or int(valor) <= 0:
         raise ValueError("La demanda de acero debe expresarse en kg enteros positivos")
@@ -53,6 +56,18 @@ class Inventario:
                 raise ValueError(f"Reserva sin lote de acero válido: {clave}")
             if kg > demanda(lote):
                 raise ValueError(f"Reserva superior a la demanda de {clave}")
+        ciclos = getattr(svc, "ciclos_acero", {})
+        por_lote = dict(corte.reservas_kg)
+        for partida, kg in corte.reservas_ciclo_kg.items():
+            ciclo = ciclos.get(partida)
+            if ciclo is None or kg > ciclo["demanda_kg"]:
+                raise ValueError(f"Reserva inválida para ciclo: {partida}")
+            if ciclo["fecha_necesaria"] < svc.hoy:
+                raise ValueError(f"Confirmar avance antes de reservar para {partida}")
+            lote_id = ciclo["lote_id"]
+            por_lote[lote_id] = por_lote.get(lote_id, 0) + kg
+            if por_lote[lote_id] > demanda(svc.lote(lote_id)):
+                raise ValueError(f"Reservas combinadas superiores a la demanda de {lote_id}")
         self.historial.append(corte.model_copy(deep=True))
 
     def informe(self, svc):
@@ -64,7 +79,11 @@ class Inventario:
             faltantes.append("Referencia de bodega con reservas vigentes")
         if not corte or (corte.certificado_kg and not corte.evidencia_calidad):
             faltantes.append("Respaldo de calidad y compatibilidad del acero")
-        reservas = corte.reservas_kg if corte else {}
+        reservas = dict(corte.reservas_kg) if corte else {}
+        if corte:
+            for partida, kg in corte.reservas_ciclo_kg.items():
+                lote_id = svc.ciclos_acero[partida]["lote_id"]
+                reservas[lote_id] = reservas.get(lote_id, 0) + kg
         reservado = sum(reservas.values()) if corte else None
         libre = None if faltantes else corte.certificado_kg - reservado
         saldo = libre

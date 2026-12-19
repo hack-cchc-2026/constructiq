@@ -39,6 +39,7 @@ def servicio_base(inicio=INICIO, caso=None):
             id=f"AC-P{piso}", material="acero", proveedor_id=acero.id,
             descripcion="Acero estimado del piso, desde la primera enfierradura",
             cantidad=f'{cantidades["acero_kg"]["valor"]} kg',
+            cantidad_kg=int(cantidades["acero_kg"]["valor"]),
             partidas=[f"enfierradura_muros_piso_{piso}"],
             fecha_necesaria=uso, fecha_entrega=uso - timedelta(days=3)))
         lotes.append(Lote(
