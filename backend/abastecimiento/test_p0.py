@@ -119,8 +119,9 @@ def test_acero_liberado_hoy_se_usa_desde_manana():
 
 
 def test_certificado_vencido_sin_emitir_no_habilita_hoy():
-    """Revisión PR #15: acero recibido hace cinco días con el certificado vencido y sin emitir.
-    La estimación no puede dar hoy: aunque se emita hoy, se usa mañana. Emitirlo no cambia la fecha."""
+    """Revisión PR #15 con la regla del #20: acero recibido hace cinco días con el certificado
+    vencido y sin emitir. La fecha de uso es desconocida (veto) hasta registrar el certificado;
+    emitido hoy, se usa mañana y la partida de hoy sigue vetada."""
     from .comparacion import material_fuera_de_plazo
     from .logistica import informe
     from .modelos import CertificadoEmitido, EstadoLote
@@ -133,7 +134,7 @@ def test_certificado_vencido_sin_emitir_no_habilita_hoy():
     assert reglas.fecha_certificado_estimada(lote, proveedor) < svc.hoy
     assert reglas.estado(lote, svc.hoy) == EstadoLote.retenido
     manana = svc.hoy + timedelta(days=1)
-    assert reglas.fecha_disponible(lote, proveedor, svc.hoy) == manana
+    assert reglas.fecha_disponible(lote, proveedor, svc.hoy) is None
     assert reglas.fecha_disponible_confirmada(lote) is None
     with svc.lock:
         assert any(f["lote"] == "AC-P1" for f in material_fuera_de_plazo(svc, ws.project, ws.approved))
