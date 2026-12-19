@@ -140,3 +140,71 @@ def test_avisos_de_grua_no_pierden_el_hilo():
         j = enviar(c, "por 5 días", mid="respuesta").json()
         assert j["interpretado"] == "Se cayó la grúa. por 5 días"
         assert j["propuesta_id"] and not s.pendientes
+
+
+def test_contrafactuales_y_rangos_no_modifican_la_obra(monkeypatch):
+    with cliente_demo() as c:
+        s = c.app.state.sesion()
+        antes = estado(s)
+        def prohibido(*args, **kwargs):
+            raise AssertionError("Se intentó ejecutar un mensaje incierto")
+        monkeypatch.setattr(s.svc, "registrar", prohibido)
+        monkeypatch.setattr(s.motor, "submit_events", prohibido)
+        mensajes = [
+            "La grúa no se cayó hoy por 3 días", "La grúa no está fuera de servicio hasta mañana",
+            "No se esperan precipitaciones mañana", "El acero del piso 2 llega en tres o cinco días",
+            "El acero del piso 1-2 se atrasa 5 días", "El hormigón del piso uno o dos llega mañana",
+            "La grúa no funciona por un día y medio", "Llegó la entrega del piso 2",
+            "La grúa está parada por 2 días y medio", "Se atrasó el despacho del piso 2 cinco días",
+        ]
+        for prefijo, hecho, sufijo in product(
+            ("Me preguntan si", "Como ejemplo,", "Confírmame si", "Dicen que", "Solo una simulación,",
+             "No es que", "Creo que", "Descarta esto,", "Consulta,", "En caso de que"),
+            ("la grúa no funciona por 5 días", "el acero del piso 2 se atrasa 5 días",
+             "llegó el hormigón del piso 2", "hay viento hasta mañana", "llueve por 2 días"),
+            ("", ".", "!", "…")):
+            mensajes.append(f"{prefijo} {hecho}{sufijo}")
+        for i, t in enumerate(mensajes):
+            comprobar_aviso(enviar(c, t, mid=f"duda-{i}"), t)
+        assert estado(s) == antes and not s.pendientes
+
+
+def test_revision_semantica_es_opcional_y_solo_puede_vetar(monkeypatch):
+    from .entrada import revisar_intencion
+
+    class Clasificador:
+        name = "nvidia"
+        llamadas = 0
+        salida = None
+
+        def chat(self, mensajes, tools, timeout_s):
+            self.llamadas += 1
+            assert tools is None and 0 < timeout_s <= 1.5
+            assert len(mensajes) == 2 and mensajes[-1] == {"role": "user", "content": hecho}
+            if self.salida == "timeout":
+                raise TimeoutError()
+            return self.salida
+
+    hecho = "La grúa no funciona por 5 días"
+    modelo = Clasificador()
+    monkeypatch.delenv("CONSTRUCTIQ_REVISAR_INTENCION", raising=False)
+    assert revisar_intencion(hecho, modelo) is None and modelo.llamadas == 0
+    monkeypatch.setenv("CONSTRUCTIQ_REVISAR_INTENCION", "1")
+    assert revisar_intencion(hecho, None)
+    with cliente_demo() as c:
+        s = c.app.state.sesion()
+        monkeypatch.setattr(s.motor, "llm", modelo)
+        antes = estado(s)
+        comprobar_aviso(enviar(c, "hola", mid="ajeno"), "hola")
+        assert modelo.llamadas == 0
+        for i, salida in enumerate(("timeout", None, {}, {"content": "ACLARAR"}, {"content": "quizás"},
+                                    {"content": "REPORTE", "tool_calls": [{"name": "aprobar"}]})):
+            modelo.salida = salida
+            for _ in range(2):
+                comprobar_aviso(enviar(c, hecho, mid=f"rev-{i}"), hecho)
+            assert modelo.llamadas == i + 1
+        assert estado(s) == antes
+        modelo.salida = {"content": "REPORTE"}
+        assert revisar_intencion(hecho, modelo) is None
+        comprobar_aviso(enviar(c, "¿La grúa no funciona por 5 días?", mid="consulta"), "consulta")
+        assert modelo.llamadas == 7

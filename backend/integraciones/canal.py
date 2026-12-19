@@ -48,7 +48,7 @@ from .analisis import (NO_APLICA, Analisis, Diagnostico, construir, corte_h, dia
                        hipotesis_evaluadas, motivo_traza)
 
 from .config import ConfigTerreno
-from .entrada import AYUDA, FUERA, LIMITE, advertencia, responde
+from .entrada import AYUDA, FUERA, LIMITE, advertencia, responde, revisar_intencion
 from .normalizador import EstadoNormalizacion, Normalizador, Resultado
 from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, extraer, normalizar
 
@@ -352,27 +352,38 @@ class SesionTerreno:
             return RespuestaChat(estado="falta_dato", mensaje_id=mensaje.mensaje_id,
                                  resumen=motivo, preguntas=[guia], texto=motivo + "\n" + guia)
 
+        if len(mensaje.texto) > LIMITE:
+            return aviso(advertencia(mensaje.texto))
+        if normalizar(mensaje.texto) in {"cancelar", "olvidar", "cancelar reporte"}:
+            self.pendientes.pop(mensaje.remitente, None)
+            return aviso("No hay preguntas pendientes. El programa y las propuestas se mantienen.")
+        combinado = self._combinar(mensaje)
+        analizado = mensaje.model_copy(update={"texto": combinado}) if combinado else mensaje
+        motivo = advertencia(analizado.texto)
+        if motivo:
+            return aviso(motivo)
         with self.svc.lock:
-            if len(mensaje.texto) > LIMITE:
-                return aviso(advertencia(mensaje.texto))
-            if normalizar(mensaje.texto) in {"cancelar", "olvidar", "cancelar reporte"}:
-                self.pendientes.pop(mensaje.remitente, None)
-                return aviso("No hay preguntas pendientes. El programa y las propuestas se mantienen.")
-            combinado = self._combinar(mensaje)
-            analizado = mensaje.model_copy(update={"texto": combinado}) if combinado else mensaje
-            motivo = advertencia(analizado.texto)
+            hoy = self.svc.hoy
+        reporte = extraer(analizado, hoy, self.extractor)
+        if reporte.ambiguedades and reporte.categoria in CATEGORIAS_EVENTO:
+            return aviso("Hay datos contradictorios. Envía un solo incidente con fechas claras.")
+        if reporte.categoria == Categoria.DESCONOCIDA:
+            return aviso(FUERA)
+        if reporte.categoria not in CATEGORIAS_EVENTO and reporte.material is None:
+            if not reporte.ambiguedades and not re.search(
+                    r"\b(?:despacho|material|ensayo|certificado|lote|proveedor|planta|entrega)\b",
+                    normalizar(analizado.texto)):
+                return aviso(FUERA)
+            if not reporte.ambiguedades:
+                return aviso("Indica el material y el piso en un reporte completo. No registré cambios.")
+        # Nunca mantener el candado de abastecimiento durante una consulta externa.
+        if not reporte.ambiguedades:
+            motivo = revisar_intencion(analizado.texto, getattr(self.motor, "llm", None))
             if motivo:
                 return aviso(motivo)
-            reporte = extraer(analizado, self.svc.hoy, self.extractor)
-            if reporte.categoria == Categoria.DESCONOCIDA:
-                return aviso(FUERA)
-            if reporte.categoria not in CATEGORIAS_EVENTO and reporte.material is None:
-                if not reporte.ambiguedades and not re.search(
-                        r"\b(?:despacho|material|ensayo|certificado|lote|proveedor|planta|entrega)\b",
-                        normalizar(analizado.texto)):
-                    return aviso(FUERA)
-                if not reporte.ambiguedades and reporte.piso is None:
-                    return aviso("Faltan el material y el piso. No registré cambios.")
+        with self.svc.lock:
+            if self.svc.hoy != hoy:
+                return aviso("El día de obra cambió durante la consulta. Reenvía el reporte con la fecha actual.")
             resultado = Normalizador(self.svc, self.motor.ws.project, self.motor.ws.approved).normalizar(reporte)
             if resultado.estado == EstadoNormalizacion.falta_dato and resultado.falta in ROTULOS:
                 if not combinado or resultado.falta != self.pendientes[mensaje.remitente][1]:

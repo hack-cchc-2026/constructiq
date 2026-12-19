@@ -345,3 +345,14 @@ En el CI la línea base dejó el hormigón del piso 2 el 12 o 13 de abril, en ve
 Otra fuente de inestabilidad: con un atraso de solo 2 días, la línea base puede tener holgura y entonces el motor no ve impacto y responde `sin_cambios`. Por eso las pruebas que exigen una propuesta usan un atraso de 20 días (`ATRASO_CON_IMPACTO`). `test_mensaje_completo_no_se_mezcla_con_la_pregunta_anterior` solo comprueba que el mensaje se analice solo y registre la novedad, y acepta `propuesta` o `sin_cambios`. La demo de 12 pisos con HO-P6 sigue en la prueba slow, que el CI sí corre en el paso «Demo integrada de 12 pisos» (`pytest -m slow backend/integraciones/test_api.py`). Usa 5 días y una línea base con tiempo determinista, así el impacto pasivo no depende del hardware. Exige que el atraso tenga impacto y que la recomendada lo recupere todo (ver [Tiempos de cálculo](#tiempos-de-cálculo)).
 
 Para revisar una prueba nueva con otra línea base, se puede calcular la línea base con el piso 2 retrasado (una restricción de inicio solo para el cálculo) y usarla sobre el proyecto original. Así se reprodujeron las dos fallas del CI, y con el arreglo pasaron todas con la entrega de HO-P2 entre el 2 y el 19 de abril.
+
+
+### Texto libre e intención del reporte
+
+El chat distingue un aviso de obra de consultas, supuestos, negaciones, varios incidentes y datos incompletos. Si no puede identificar el hecho pide una aclaración antes de registrar o recalcular. Una respuesta breve solo completa el campo solicitado. Escribir «cancelar» descarta la pregunta pendiente del remitente y conserva el programa. Los mensajes admiten hasta 1.000 caracteres. La interpretación es conservadora y puede pedir reformular reportes válidos.
+
+La revisión semántica se desactiva por defecto. Para habilitarla se necesita el proveedor de chat NVIDIA ya configurado y CONSTRUCTIQ_REVISAR_INTENCION=1. Esta opción envía al proveedor el texto del reporte candidato, incluida la aclaración si corresponde. No adjunta el historial, el identificador del remitente ni las propuestas. Usar únicamente datos autorizados para el proveedor. Cada consulta pide un timeout HTTP de 1,5 segundos. No es un límite de tiempo total de la propuesta.
+
+Solo la etiqueta REPORTE permite seguir con la normalización, las reglas y los vetos habituales. El clasificador no ejecuta herramientas ni aprueba alternativas. Una respuesta distinta, una caída o la ausencia de proveedor detienen ese intento sin registrar el hecho. Para reintentar con una nueva consulta se debe enviar el reporte como mensaje nuevo. Con la opción desactivada funciona el filtro determinista.
+
+Ejecutar desde la raíz con python -m pytest -q backend/integraciones/test_texto_libre.py. Incluye mensajes generados con semilla fija, controles válidos, una interrupción entre turnos, negaciones, rangos y un proveedor simulado. Estas pruebas no miden la precisión del modelo real.
