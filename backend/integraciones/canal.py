@@ -605,15 +605,26 @@ class SesionTerreno:
         salida = []
         for o in alternativas:
             a = alts.get(o.alternativa_id)
-            atraso_h = max(0, a.makespan_h - propuesta.baseline_makespan_h) if a else o.dias_atraso * 24
-            atraso, texto = costo_opcion(None if a is not None and self._prima_desconocida(a) else o.costo_clp,
-                                         atraso_h, diario)
+            if a is not None:
+                atraso, texto = self.costo_alternativa(propuesta, a, diario)
+            else:
+                atraso, texto = costo_opcion(o.costo_clp, o.dias_atraso * 24, diario)
             salida.append(o.model_copy(update={
                 "costo_atraso_clp": atraso, "costo_texto": texto,
                 "cambios_texto": cambios_opcion(o.cambios, o.alternativa_id == ID_PASIVO)}))
         return salida
 
-    def _prima_desconocida(self, alternativa) -> bool:
+    _SIN_CALCULAR = object()
+
+    def costo_alternativa(self, propuesta: Proposal, alternativa, diario=_SIN_CALCULAR) -> tuple[Optional[int], str]:
+        """(costo del atraso, texto) de una alternativa: el mismo costo total que el chat y la gerencia
+        (``textos.costo_opcion``): prima (o «costo extra sin dato») + días de atraso × costo diario."""
+        if diario is SesionTerreno._SIN_CALCULAR:
+            diario = self.costo_diario()
+        prima = None if self.prima_desconocida(alternativa) else alternativa.cost_clp
+        return costo_opcion(prima, max(0, alternativa.makespan_h - propuesta.baseline_makespan_h), diario)
+
+    def prima_desconocida(self, alternativa) -> bool:
         """El motor la marcó sin cotizar (``cost_known``), o es una hipótesis en $0 sin costo horario de las
         cuadrillas (mismo criterio que la respuesta de las hipótesis: «costo sin dato»)."""
         if (getattr(alternativa, "economics", None) or {}).get("cost_known", True) is False:

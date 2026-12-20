@@ -98,37 +98,41 @@ def parrafo_ahorro(estimacion: dict) -> str:
 
 
 def con_resumen_chat(estimacion: Optional[dict]) -> Optional[dict]:
-    """La estimación de abastecimiento con ``resumen_chat`` (``parrafo_ahorro``) agregado. Chat y gerencia
-    usan esta misma función, así entregan el mismo objeto; ``resumen`` (texto de abastecimiento) queda."""
-    return None if estimacion is None else dict(estimacion, resumen_chat=parrafo_ahorro(estimacion))
+    """La estimación de abastecimiento con ``resumen_chat`` (``parrafo_ahorro``) y ``detalle_chat``
+    (``detalle_ahorro``, el detalle en UF) agregados. Chat y gerencia usan esta misma función, así entregan
+    el mismo objeto; ``resumen`` (el texto de abastecimiento) se conserva."""
+    if estimacion is None:
+        return None
+    return dict(estimacion, resumen_chat=parrafo_ahorro(estimacion), detalle_chat=detalle_ahorro(estimacion))
 
 
 def detalle_ahorro(estimacion: dict) -> str:
-    """Para el panel: el ahorro en UF y en pesos, el costo diario y el supuesto."""
+    """El detalle en UF, en lenguaje simple: «Detalle: 7 días × 38,52 UF por día = 269,67 UF, unos $6.017.190
+    al valor de la UF del contrato ($22.313,43). Supuesto: se evita el 50 % de los gastos generales.»"""
     horas = estimacion["horas_evitadas"]
     parametros = estimacion["parametros"]
     uf = numero(str(estimacion["ahorro_bruto_uf"]).lstrip("-"), 2)
     diario_uf = numero(estimacion["diario_evitable_uf"], 2)
-    moneda = "CLP de referencia" if parametros.get("uf_configurada") else "CLP históricos"
-    concepto = "Sobrecosto en gastos generales" if horas < 0 else "Ahorro en gastos generales"
+    valor_uf = (f"al valor de la UF configurado (${numero(parametros['uf_base_clp'], 2)})"
+                if parametros.get("uf_configurada") else
+                f"al valor de la UF del contrato (${numero(parametros['uf_base_clp'], 2)})")
     if parametros.get("costo_diario_clp") is not None:
-        supuesto = f"costo diario configurado de {clp(parametros['costo_diario_clp'])}"
+        supuesto = f"cada día de atraso cuesta {clp(parametros['costo_diario_clp'])} (dato del equipo)"
     else:
-        supuesto = f"{numero(parametros['evitable_pct'], 4)} % de los gastos generales evitables (simulación)"
-    texto = (f"{concepto} de la recomendada frente a mantener el programa: {uf} UF "
-             f"({clp(abs(estimacion['ahorro_bruto_clp_historico']))} {moneda}) por {_duracion(abs(horas))}. "
-             f"Costo diario evitable: {diario_uf} UF ({clp(estimacion['diario_evitable_clp_historico'])}), "
-             f"con {supuesto}.")
+        supuesto = f"se evita el {numero(parametros['evitable_pct'], 4)} % de los gastos generales"
+    concepto = "Detalle del sobrecosto" if horas < 0 else "Detalle"
+    texto = (f"{concepto}: {_duracion(abs(horas))} × {diario_uf} UF por día = {uf} UF, unos "
+             f"{clp(abs(estimacion['ahorro_bruto_clp_historico']))} {valor_uf}. Supuesto: {supuesto}.")
     if estimacion.get("provisional"):
         texto += " Estimación provisional: " + " ".join(estimacion.get("motivos_provisional") or [])
     return texto.strip()
 
 
 def _duracion(horas: float) -> str:
-    if horas % 24:
-        return f"{horas:g} h"
-    d = int(horas // 24)
-    return "1 día" if d == 1 else f"{d} días"
+    """Siempre en días: 168 h → «7 días», 36 h → «1,5 días»; nunca en horas."""
+    d = round(horas / 24, 1)
+    texto = f"{d:g}".replace(".", ",")
+    return f"{texto} {'día' if d == 1 else 'días'}"
 
 
 # ---------------------------------------------------------------------- Gantt

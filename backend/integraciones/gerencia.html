@@ -191,6 +191,8 @@
   .chip.aprobada { color: var(--verde); border-color: var(--verde); }
   .chip.tipo { color: var(--tenue); border-color: var(--borde); }
   .accion .det { color: var(--tenue); font-size: 14px; margin: 6px 0 10px; }
+  .accion .ahorro { color: var(--texto); font-size: 15px; margin: 6px 0 2px; }
+  .accion .ahorro small { display: block; color: var(--tenue); font-size: 12px; margin-top: 2px; }
   .accion .datos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-size: 15px; }
   .accion .datos span { display: block; color: var(--tenue); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; font-weight: 600; }
   .opciones { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
@@ -289,7 +291,7 @@
 
   <section class="bloque" id="b-acciones" aria-label="Propuestas de acción de mejora">
     <h2><span class="n">5</span>Propuestas de acción de mejora</h2>
-    <p class="sub">Alternativas del motor y gestiones de abastecimiento, con su impacto, costo y quién aprueba.</p>
+    <p class="sub">Opciones para recuperar el plazo y gestiones de abastecimiento, con su impacto, costo y quién aprueba.</p>
     <div class="acciones" id="acciones"></div>
   </section>
 
@@ -432,8 +434,8 @@ function visor(v) {
 function riesgos(lista) {
   $("riesgos").innerHTML = lista.map(r => {
     const lado = r.impacto_dias ? `<b class="mal">+${dias(r.impacto_dias)}</b>al término`
-      : r.holgura_dias !== null ? `<b class="${r.holgura_dias <= 2 ? "ojo" : "bien"}">${dias(r.holgura_dias)}</b>de holgura`
-      : `<b class="ojo">—</b>sin holgura`;
+      : r.holgura_dias !== null ? `<b class="${r.holgura_dias <= 2 ? "ojo" : "bien"}">${dias(r.holgura_dias)}</b>de margen`
+      : `<b class="ojo">—</b>sin margen`;
     return `<li><span class="luz" data-semaforo="${r.semaforo}"></span><div>
       <div class="txt">${rotular(r.texto)}</div>
       <div class="meta">${escapar(material(r.material))}${r.piso ? ` · piso ${r.piso}` : ""} · se necesita el ${fecha(r.fecha_necesaria, false)}` +
@@ -459,12 +461,13 @@ function acciones(lista) {
     const opciones = a.opciones.length ? `<table class="opciones"><thead><tr><th>Opción</th><th>Término</th><th>Costo</th></tr></thead><tbody>` +
       a.opciones.map(o => `<tr class="${o.recomendada ? "rec" : ""}"><td>${rotular(o.nombre)}</td>
         <td>${o.dias === null ? "Sin dato" : o.dias > 0 ? `+${dias(o.dias)}` : "Sin atraso"}</td>
-        <td>${o.costo_clp === null ? "Sin dato" : clp(o.costo_clp)}</td></tr>`).join("") + `</tbody></table>` : "";
+        <td>${escapar(o.costo_texto || (o.costo_clp === null ? "Sin dato" : clp(o.costo_clp)))}</td></tr>`).join("") + `</tbody></table>` : "";
     return `<article class="accion ${a.estado}" data-tipo="${a.tipo}">
       <div class="cab"><span class="chip ${a.estado}">${ESTADO_ACCION[a.estado]}</span><span class="chip tipo">${TIPO_ACCION[a.tipo]}</span>
         <b>${rotular(a.titulo)}</b></div>
       ${a.detalle ? `<div class="det">${rotular(a.detalle)}</div>` : ""}
-      ${a.estimacion_gg ? `<div class="det">${escapar(a.estimacion_gg.resumen_chat || a.estimacion_gg.resumen)}</div>` : ""}
+      ${a.estimacion_gg ? `<div class="ahorro">${escapar(a.estimacion_gg.resumen_chat || a.estimacion_gg.resumen)}` +
+        (a.estimacion_gg.detalle_chat ? `<small>${escapar(a.estimacion_gg.detalle_chat)}</small>` : "") + `</div>` : ""}
       <div class="datos">
         <div><span>Impacto</span>${escapar(a.impacto_texto || "Sin dato")}</div>
         <div><span>Costo</span>${escapar(a.costo_texto || "Sin dato")}</div>
@@ -479,7 +482,7 @@ function presupuesto(p) {
     `<div class="cifra"${sem ? ` data-semaforo="${sem}"` : ""}><div class="r">${rotulo}</div>` +
     `<div class="v${valor === null ? " sin" : ""}">${valor === null ? "Sin dato" : valor}</div><div class="n">${escapar(nota)}</div></div>`;
   $("sub-presupuesto").textContent = p.referencia
-    ? "Simulación de seis partidas de obra gruesa en pesos de referencia."
+    ? "Simulación de seis partidas de obra gruesa, valorizadas con la UF del contrato."
     : "Costo base de la obra contra el costo estimado vigente.";
   $("cifras").innerHTML =
     cifra("Base", p.base_clp === null ? null : clp(p.base_clp), p.base_fuente) +
@@ -487,7 +490,7 @@ function presupuesto(p) {
     cifra("Desviación", p.desviacion_clp === null ? null :
       `${clp(p.desviacion_clp)}${p.desviacion_pct !== null ? ` · ${num(p.desviacion_pct)} %` : ""}`,
       p.atraso_clp === null ? "Falta valorizar el atraso" : `Cambios aprobados más atraso valorizado (${clp(p.atraso_clp)})`, p.semaforo) +
-    cifra("Cambios aprobados", clp(p.cambios_aprobados_clp), "Suma del costo de las alternativas aprobadas");
+    cifra("Cambios aprobados", clp(p.cambios_aprobados_clp), "Suma del costo extra de las opciones aprobadas");
   const notas = [...p.notas];
   if (p.referencia) {
     const fmt = n => Number(n).toLocaleString("es-CL", {maximumFractionDigits: 4});
@@ -496,7 +499,7 @@ function presupuesto(p) {
     }
   }
   if (p.materiales_base_uf !== null) {
-    notas.unshift(`Materiales del alcance logístico: ${num(Number(p.materiales_base_uf).toFixed(0))} UF` +
+    notas.unshift(`Materiales de acero y hormigón que sigue abastecimiento: ${num(Number(p.materiales_base_uf).toFixed(0))} UF` +
       (Number(p.materiales_en_riesgo_uf) > 0 ? `, de ellos ${num(Number(p.materiales_en_riesgo_uf).toFixed(0))} UF en lotes en riesgo` : "") +
       `. ${p.materiales_fuente}`);
   }
@@ -507,9 +510,9 @@ function presupuesto(p) {
 function caso(c) {
   if (!c) { $("caso").style.display = "none"; return; }
   const motor = c.motor_pisos_mes !== null
-    ? `<div class="cifra"><div class="r">Motor calibrado</div><div class="v"><span class="ok">${num(c.motor_pisos_mes)}</span></div>
+    ? `<div class="cifra"><div class="r">Simulación de ConstructIQ</div><div class="v"><span class="ok">${num(c.motor_pisos_mes)}</span></div>
        <div class="n">pisos/mes, cuadrillas ${escapar(c.motor_cuadrillas)} (${c.motor_pisos_medidos} pisos medidos)</div></div>`
-    : `<div class="cifra"><div class="r">Motor calibrado</div><div class="v sin">Sin dato</div><div class="n">sin medición</div></div>`;
+    : `<div class="cifra"><div class="r">Simulación de ConstructIQ</div><div class="v sin">Sin dato</div><div class="n">sin medición</div></div>`;
   $("caso").innerHTML = `<h2>Caso real de referencia: ${escapar(c.obra)}</h2>
     <p class="sub">Lo que pasó en una obra real con el mismo piso tipo.</p>
     <div class="comparar">

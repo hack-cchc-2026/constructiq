@@ -34,7 +34,8 @@ def _sesion(escenario=EscenarioAhorro(), proyecto=PROYECTO):
                         motor=SimpleNamespace(ws=SimpleNamespace(project=proyecto)))
     s.costo_diario = lambda: SesionTerreno.costo_diario(s)
     s._hay_tarifas = lambda: SesionTerreno._hay_tarifas(s)
-    s._prima_desconocida = lambda a: SesionTerreno._prima_desconocida(s, a)
+    s.prima_desconocida = lambda a: SesionTerreno.prima_desconocida(s, a)
+    s.costo_alternativa = lambda p, a, *d: SesionTerreno.costo_alternativa(s, p, a, *d)
     return s
 
 
@@ -185,8 +186,9 @@ def test_parrafo_del_ahorro():
     assert "UF" not in texto and "prima" not in texto
     # El detalle en UF va en el panel.
     detalle = detalle_ahorro(e)
-    assert "269,67 UF ($6.017.190 CLP históricos) por 7 días" in detalle
-    assert "50 % de los gastos generales evitables" in detalle
+    assert detalle == ("Detalle: 7 días × 38,52 UF por día = 269,67 UF, unos $6.017.190 al valor de la UF del "
+                       "contrato ($22.313,43). Supuesto: se evita el 50 % de los gastos generales.")
+    assert "CLP" not in detalle and "histór" not in detalle
 
 
 def test_parrafo_del_ahorro_con_costo_diario_provisional_y_sobrecosto():
