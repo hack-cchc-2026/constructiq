@@ -48,8 +48,10 @@ from .analisis import (NO_APLICA, Analisis, Diagnostico, construir, corte_h, dia
                        hipotesis_evaluadas, motivo_traza)
 
 from .config import ConfigTerreno
-from .entrada import AYUDA, FUERA, LIMITE, advertencia, responde, revisar_intencion
-from .normalizador import EstadoNormalizacion, Normalizador, Resultado
+from .entrada import (AYUDA, CODIGO, FUERA, LIMITE, advertencia, completa, elegir_opcion,
+                      responde, revisar_intencion, seleccion_incierta)
+from .normalizador import (EstadoNormalizacion, Normalizador, Resultado, describir_lote, elemento_del_lote,
+                           piso_del_lote)
 from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, extraer, normalizar
 
 log = logging.getLogger(__name__)
@@ -61,7 +63,7 @@ ID_PASIVO = "A0"  # el orquestador siempre llama A0 a «Mantener orden vigente (
 NOMBRE_MANTENER = "Mantener el programa actual"
 MARGEN_HIPOTESIS_S = 1.5  # generate_baseline y verificación de cada hipótesis, sobre los solves
 # Rótulo con que se suma la respuesta del jefe de obra al mensaje que quedó con una pregunta.
-ROTULOS = {"piso": "Piso:", "material": "Material:", "fecha": "Nueva entrega:", "inicio": "Desde:",
+ROTULOS = {"piso": "Piso:", "material": "Material:", "lote": None, "fecha": "Nueva entrega:", "inicio": "Desde:",
            "fin": "Hasta:"}
 
 
@@ -292,7 +294,9 @@ class SesionTerreno:
         self._resultados: dict[str, Resultado] = {}  # propuesta -> reporte normalizado (análisis ampliado)
         self.aprobaciones: dict[str, RespuestaAprobacion] = {}
         # remitente -> (texto analizado, dato preguntado) del último mensaje que quedó con pregunta
-        self.pendientes: dict[str, tuple[str, Optional[str]]] = {}
+        # remitente → (texto analizado, dato que se preguntó, lotes ofrecidos en la pregunta)
+        self.pendientes: dict[str, tuple[str, Optional[str], list[str]]] = {}
+        self.turnos: dict[str, tuple[str, ...]] = {}
         # Condiciones del jefe de obra por propuesta (las hereda la propuesta que la reemplaza).
         self.condiciones: dict[str, FeedbackConstraints] = {}
         # Ajustes e hipótesis: mensaje_id -> (clave de la solicitud, respuesta).
@@ -336,13 +340,41 @@ class SesionTerreno:
         pendiente = self.pendientes.get(mensaje.remitente)
         if pendiente is None:
             return None
-        texto, falta = pendiente
+        texto, falta, ofrecidos = pendiente
+        if seleccion_incierta(mensaje.texto):
+            return None
+        lotes = {i: self.svc.lotes[i] for i in ofrecidos if i in self.svc.lotes}
+        elegido = elegir_opcion(mensaje.texto, {
+            i: {"material": l.material, "piso": piso_del_lote(l), "elemento": elemento_del_lote(l)}
+            for i, l in lotes.items()})
+        if elegido:  # «el de muros del 6», «sí, ese»: se agrega el lote elegido, con su nombre, al texto
+            descripcion = describir_lote(lotes[elegido])
+            return f"{texto.rstrip(' .')}. Es el {descripcion} ({elegido}): {mensaje.texto.strip()}"
+        if re.search(CODIGO, normalizar(mensaje.texto)):
+            return None
         if not responde(mensaje.texto, falta):
+            if completa(mensaje.texto, falta):  # frase libre con el dato: se suma tal cual
+                return f"{texto.rstrip(' .')}. {mensaje.texto.strip()}"
             return None
         rotulo = ROTULOS.get(falta)
         if falta in ("inicio", "fin") and re.match(r"(hasta|desde|por|durante)\b", normalizar(mensaje.texto)):
             rotulo = None  # «hasta el viernes» ya dice qué responde
         return f"{texto.rstrip(' .')}. {rotulo + ' ' if rotulo else ''}{mensaje.texto.strip()}"
+
+    def _extraer(self, mensaje, analizado, combinado, hoy):
+        """Las reglas resuelven los reportes reconocidos. El LLM solo intenta lo desconocido."""
+        if not getattr(self.extractor, "acepta_contexto", False):
+            return extraer(analizado, hoy, self.extractor), False
+        reglas = extraer(analizado, hoy)
+        if reglas.categoria != Categoria.DESCONOCIDA or reglas.ambiguedades or combinado:
+            return reglas, False
+        # No entregar al modelo una pregunta anterior si la respuesta no eligió nada.
+        # Un saludo o un «no» nunca heredan el atraso del turno anterior.
+        return self.extractor.extraer(mensaje, hoy), True
+
+    def _olvidar_pregunta(self, remitente):
+        self.pendientes.pop(remitente, None)
+        self.turnos.pop(remitente, None)
 
     def _procesar(self, mensaje: MensajeTerreno) -> RespuestaChat:
         def aviso(motivo):
@@ -355,16 +387,37 @@ class SesionTerreno:
         if len(mensaje.texto) > LIMITE:
             return aviso(advertencia(mensaje.texto))
         if normalizar(mensaje.texto) in {"cancelar", "olvidar", "cancelar reporte"}:
-            self.pendientes.pop(mensaje.remitente, None)
+            self._olvidar_pregunta(mensaje.remitente)
             return aviso("No hay preguntas pendientes. El programa y las propuestas se mantienen.")
+        if mensaje.remitente in self.pendientes:
+            t = normalizar(mensaje.texto)
+            if seleccion_incierta(t) and (re.search(CODIGO, t) or
+                                           extraer(mensaje, self.svc.hoy).categoria == Categoria.DESCONOCIDA):
+                return aviso("No seleccioné una opción. Confirma una sola alternativa sin negaciones.")
         combinado = self._combinar(mensaje)
+        if not combinado and mensaje.remitente in self.pendientes and re.search(CODIGO, normalizar(mensaje.texto)):
+            return aviso("Indica un único código exacto de las opciones ofrecidas.")
         analizado = mensaje.model_copy(update={"texto": combinado}) if combinado else mensaje
         motivo = advertencia(analizado.texto)
         if motivo:
             return aviso(motivo)
         with self.svc.lock:
             hoy = self.svc.hoy
-        reporte = extraer(analizado, hoy, self.extractor)
+        reporte, consultado = self._extraer(mensaje, analizado, combinado, hoy)
+        if reporte.descartes_llm:
+            return aviso("Hay datos que no pude verificar en tu mensaje. No registré cambios.")
+        anteriores = self.turnos.get(mensaje.remitente, ()) if combinado else ()
+        if combinado:
+            # El rótulo o el nombre del catálogo son interpretación, nunca una cita literal.
+            fuentes = (*anteriores, mensaje.texto)
+            fragmentos = {k: v if any(v in normalizar(t) for t in fuentes) else mensaje.texto
+                          for k, v in reporte.fragmentos.items()}
+            reporte = reporte.model_validate({**reporte.model_dump(), "texto_original": mensaje.texto,
+                                               "turnos_anteriores": anteriores, "fragmentos": fragmentos})
+        if reporte.evento_no_conectado and reporte.categoria == Categoria.DESCONOCIDA:
+            que = reporte.evento_no_conectado.split(": ", 1)[-1]
+            return aviso(f"Entendí que informas {que}. Todavía no puedo reprogramar ese tipo de novedad "
+                         f"desde el chat, así que no registré cambios.")
         if reporte.ambiguedades and reporte.categoria in CATEGORIAS_EVENTO:
             return aviso("Hay datos contradictorios. Envía un solo incidente con fechas claras.")
         if reporte.categoria == Categoria.DESCONOCIDA:
@@ -377,7 +430,7 @@ class SesionTerreno:
             if not reporte.ambiguedades:
                 return aviso("Indica el material y el piso en un reporte completo. No registré cambios.")
         # Nunca mantener el candado de abastecimiento durante una consulta externa.
-        if not reporte.ambiguedades:
+        if not consultado and not reporte.ambiguedades:
             motivo = revisar_intencion(analizado.texto, getattr(self.motor, "llm", None))
             if motivo:
                 return aviso(motivo)
@@ -386,10 +439,12 @@ class SesionTerreno:
                 return aviso("El día de obra cambió durante la consulta. Reenvía el reporte con la fecha actual.")
             resultado = Normalizador(self.svc, self.motor.ws.project, self.motor.ws.approved).normalizar(reporte)
             if resultado.estado == EstadoNormalizacion.falta_dato and resultado.falta in ROTULOS:
-                if not combinado or resultado.falta != self.pendientes[mensaje.remitente][1]:
-                    self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta)
+                previo = self.pendientes.get(mensaje.remitente)
+                if not combinado or previo is None or resultado.falta != previo[1]:
+                    self.turnos[mensaje.remitente] = (*anteriores, mensaje.texto)
+                    self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta, resultado.opciones)
             elif resultado.estado != EstadoNormalizacion.falta_dato:
-                self.pendientes.pop(mensaje.remitente, None)
+                self._olvidar_pregunta(mensaje.remitente)
             if resultado.estado != EstadoNormalizacion.listo:
                 return self._sin_novedad(mensaje, resultado).model_copy(update={"interpretado": combinado})
             if resultado.evento is None:

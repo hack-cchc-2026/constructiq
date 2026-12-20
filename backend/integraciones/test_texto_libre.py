@@ -136,7 +136,7 @@ def test_avisos_de_grua_no_pierden_el_hilo():
         enviar(c, "Se cayó la grúa", mid="grua")
         for i, t in enumerate(["2 pizzas", "por 3 días de vacaciones", "mañana voy al cine", "?", "por 0 días"]):
             comprobar_aviso(enviar(c, t, mid=f"grua-{i}"), t)
-            assert s.pendientes["jefe_obra"] == ("Se cayó la grúa", "fin")
+            assert s.pendientes["jefe_obra"] == ("Se cayó la grúa", "fin", [])
         j = enviar(c, "por 5 días", mid="respuesta").json()
         assert j["interpretado"] == "Se cayó la grúa. por 5 días"
         assert j["propuesta_id"] and not s.pendientes

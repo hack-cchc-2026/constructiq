@@ -313,6 +313,42 @@ En total, ~3,7 GB de RAM con los tres modelos cargados.
 - **Licencias:** faster-whisper y los modelos Whisper son MIT; Kokoro es Apache 2.0 y kokoro-onnx MIT. Para el español, Kokoro usa phonemizer y espeak-ng, que son GPL-3.
 - **Pruebas con modelos reales:** `pytest backend/integraciones/test_voz.py -m benchmark -s` (necesita espeak-ng y ffmpeg). La voz de Kokoro se verifica pasándola de vuelta por Whisper.
 
+## Extractor con LLM (habla natural)
+
+El canal intenta primero resolver el aviso con reglas locales. Una pregunta pendiente se resuelve
+localmente con una opción exacta o un dato compatible. Un código parcial, una negación o varias
+opciones no autorizan una selección. La evidencia separa el texto original de los turnos anteriores
+y de la interpretación mostrada en el chat.
+
+Cuando las reglas desconocen el tipo, el extractor configurado puede recibir el mensaje actual y
+el catálogo de lotes, incluidos sus nombres y fechas. El canal no adjunta el historial de una
+pregunta pendiente a un mensaje sin relación. Usa la configuración de reglas si los datos no
+están autorizados para salir del servidor. Si se consulta al extractor, se omite la segunda
+consulta de intención para ese turno. El clasificador opcional sigue disponible en la ruta de reglas.
+
+Los datos se validan contra el texto, sus unidades y el catálogo. Si existen descartes, se pide
+aclaración antes de registrar. ACTIVITY_DELAY, DURATION_CHANGE y PROGRESS_UPDATE se reconocen
+sin crear novedades. La interpretación de otros recursos distintos de la grúa tampoco los programa.
+
+El canal espera hasta CONSTRUCTIQ_EXTRACTOR_TIMEOUT_S (3 segundos por defecto) por la traducción.
+Si vence, se usan las reglas. La petición de red puede continuar en segundo plano hasta que termine
+el cliente HTTP. Su respuesta tardía se ignora y el extractor ocupa como máximo una consulta a la vez.
+El plazo no incluye CP-SAT ni la generación de la explicación.
+
+Configuración en `CONSTRUCTIQ_EXTRACTOR`. El valor por defecto es `auto`:
+
+| Valor | Usa |
+|-------|-----|
+| `auto` | Claude Haiku si hay `ANTHROPIC_API_KEY`; si no, NVIDIA si `CONSTRUCTIQ_LLM=nvidia`; si no, reglas |
+| `anthropic` | Claude Haiku 5.5, con el SDK oficial y salida estructurada. El modelo se cambia con `CONSTRUCTIQ_EXTRACTOR_MODELO` |
+| `nvidia` | El proveedor NVIDIA del agente (`NVIDIA_CHAT_MODEL`) |
+| `reglas` | Solo reglas |
+
+Las reglas también entienden habla natural: «piso número 6»; un número después de piso, sector o
+número nunca es fecha; «atrasado en 5 días» no se lee además como «llega en 5 días»; y se acepta
+«el de muros del 6», «el segundo», «HL-P6» o «sí, ese» como elección entre las opciones ofrecidas.
+«Hormigón» sin elemento es el de muros (HO), y así queda escrito en la evidencia.
+
 ## Pendientes
 
 **Para Alexis (abastecimiento)**
