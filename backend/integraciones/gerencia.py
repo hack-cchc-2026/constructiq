@@ -47,6 +47,7 @@ from constructiq.domain.models import ActivityStatus, ApprovalStatus
 
 from .msproject import plan_aprobado
 from .nombres import presentar
+from .textos import con_resumen_chat
 
 RAIZ = Path(__file__).resolve().parents[2]
 CASO_BASE = RAIZ / "data" / "caso_base.json"
@@ -567,7 +568,7 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
                                recomendada=a.id == p.recommended_id) for a in p.alternatives if a.approvable]
         visible = (next((o.alternativa_id for o in r.alternativas if o.recomendada), None)
                    if r is not None else p.recommended_id)
-        gg = integracion.estimacion_vigente(p.id, visible)
+        gg = con_resumen_chat(integracion.estimacion_vigente(p.id, visible))  # mismo objeto que el chat
         rec = next((o for o in opciones if o.recomendada), opciones[0] if opciones else None)
         sin = _dias(max(0, p.passive_makespan_h - p.baseline_makespan_h))
         acciones.append(Accion(

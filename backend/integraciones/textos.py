@@ -97,6 +97,12 @@ def parrafo_ahorro(estimacion: dict) -> str:
     return nota
 
 
+def con_resumen_chat(estimacion: Optional[dict]) -> Optional[dict]:
+    """La estimación de abastecimiento con ``resumen_chat`` (``parrafo_ahorro``) agregado. Chat y gerencia
+    usan esta misma función, así entregan el mismo objeto; ``resumen`` (texto de abastecimiento) queda."""
+    return None if estimacion is None else dict(estimacion, resumen_chat=parrafo_ahorro(estimacion))
+
+
 def detalle_ahorro(estimacion: dict) -> str:
     """Para el panel: el ahorro en UF y en pesos, el costo diario y el supuesto."""
     horas = estimacion["horas_evitadas"]
