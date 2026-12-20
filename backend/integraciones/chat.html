@@ -252,6 +252,40 @@
     font-size: 13px; line-height: 1.35; box-shadow: 0 6px 18px rgba(0,0,0,.5);
   }
   .tooltip b { display: block; margin-bottom: 2px; }
+
+  /* ---------- plan en el chat: mini Gantt de antes y después ---------- */
+  .burbuja.ancha { max-width: 100%; width: 100%; }
+  details.plan { margin: 10px 0 4px; border: 1px solid var(--borde); border-radius: 14px; background: var(--fondo); }
+  details.plan > summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px;
+    min-height: 56px; padding: 8px 14px; font-weight: 700; font-size: 17px; color: var(--cian);
+  }
+  details.plan > summary::-webkit-details-marker { display: none; }
+  details.plan > summary::before { content: "▸"; color: var(--tenue); width: 12px; flex: none; transition: transform .15s; }
+  details.plan > summary small { margin-left: auto; color: var(--tenue); font-weight: 400; font-size: 13px; }
+  details.plan[open] > summary { border-bottom: 1px solid var(--borde); }
+  details.plan.chico { margin: 0; border: 0; background: transparent; }
+  details.plan.chico > summary { min-height: 36px; padding: 2px 4px; font-size: 14px; font-weight: 600; }
+  details.plan.chico[open] { border: 1px solid var(--borde); border-radius: 12px; background: var(--fondo); }
+  .gantt-cab { padding: 10px 12px 2px; font-size: 15px; font-weight: 700; }
+  .gantt-sub { padding: 0 12px 6px; font-size: 13px; color: var(--tenue); }
+  .gantt { display: grid; grid-template-columns: minmax(118px, 34%) minmax(0, 1fr); border-top: 1px solid var(--borde); }
+  .gantt .nombres { border-right: 1px solid var(--borde); min-width: 0; }
+  .gantt .nombres div {
+    height: 34px; padding: 3px 8px 0 12px; font-size: 12px; line-height: 15px;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .gantt .nombres div span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gantt .nombres div small { font-size: 11px; color: var(--tenue); font-weight: 600; }
+  .gantt .nombres div.mov span { color: var(--texto); font-weight: 600; }
+  .gantt .nombres div.mov small { color: var(--naranja); }
+  .gantt .nombres div.quieta span { color: var(--tenue); }
+  .gantt .lienzo { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; min-width: 0; }
+  .gantt svg { display: block; }
+  .gantt-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px 10px; font-size: 12px; color: var(--tenue); }
+  .gantt-pie i { display: inline-block; width: 16px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+  .gantt-pie .mas { margin-left: auto; }
+  .opcion-caja { display: flex; flex-direction: column; gap: 2px; }
 </style>
 </head>
 <body>
@@ -493,11 +527,17 @@ function opcion(propuestaId, o, grupo) {
     `<span class="dato">${clp(o.costo_clp)}</span>${cambios}</span>` +
     '<span class="estado"></span>';
   boton.onclick = () => aprobar(propuestaId, o, grupo, boton);
-  return boton;
+  if (!propuestaId || !o.alternativa_id) return boton;
+  // «Ver cambios»: el plan vigente contra esta opción, con los programas que la propuesta ya trae.
+  const caja = document.createElement("div");
+  caja.className = "opcion-caja";
+  caja.append(boton, tarjetaPlan(`/terreno/propuesta/${encodeURIComponent(propuestaId)}/gantt?remitente=` +
+    `${encodeURIComponent(REMITENTE)}&alternativa=${encodeURIComponent(o.alternativa_id)}`, "Ver cambios", "", true));
+  return caja;
 }
 
 async function aprobar(propuestaId, o, grupo, boton) {
-  const botones = grupo.querySelectorAll("button");
+  const botones = grupo.querySelectorAll("button.opcion");  // no los «Ver más» de los Gantt
   const estado = boton.querySelector(".estado");
   botones.forEach(x => { x.disabled = true; });
   boton.classList.add("elegida");
@@ -511,9 +551,12 @@ async function aprobar(propuestaId, o, grupo, boton) {
     const p = propuestas.get(propuestaId);
     if (p) p.acciones.querySelectorAll("button").forEach(x => { x.disabled = true; });
     if (ajuste === propuestaId) modoAjuste(null);
-    burbuja("agente", `<p><span class="marca">✓</span> ${resaltar(r.texto)}</p>` +
+    const conf = burbuja("agente", `<p><span class="marca">✓</span> ${resaltar(r.texto)}</p>` +
       `<a class="opcion descarga" href="/terreno/plan.xml?remitente=${encodeURIComponent(REMITENTE)}&version=${r.version}" download>` +
-      `<span class="nombre">Descargar plan para MS Project</span><span class="cifras">XML · versión ${r.version}</span></a>`, "ok");
+      `<span class="nombre">Descargar plan para MS Project</span><span class="cifras">XML · versión ${r.version}</span></a>`, "ok ancha");
+    // «Ver plan»: el antes y después dentro del chat, sobre el botón de descarga.
+    conf.insertBefore(tarjetaPlan(`/terreno/plan/gantt?remitente=${encodeURIComponent(REMITENTE)}&version=${r.version}`,
+      "Ver plan", `versión ${r.version}`), conf.querySelector(".descarga"));
   } catch (e) {
     if (e.red) {
       botones.forEach(x => { x.disabled = false; });
@@ -526,6 +569,155 @@ async function aprobar(propuestaId, o, grupo, boton) {
       error(e.message);
     }
   }
+}
+
+// ------------------------------------------------------------------ plan en el chat (mini Gantt)
+const FILA_G = 34, ESCALA_G = 24, SVGNS = "http://www.w3.org/2000/svg";
+function fechaCorta(iso) {
+  const [, m, d] = String(iso).slice(0, 10).split("-");
+  return `${Number(d)} ${MESES.split("|")[Number(m) - 1]}`;
+}
+function textoTermino(g) {
+  const d = g.termino_dias;
+  return `término: ${fechaCorta(g.termino_nuevo)} ${g.termino_nuevo.slice(0, 4)} (${d === 0 ? "sin cambios" : `${d > 0 ? "+" : "−"}${dias(Math.abs(d))}`})`;
+}
+// Tarjeta desplegable: carga el Gantt la primera vez que se abre. ``chico``: el enlace de cada opción.
+function tarjetaPlan(url, titulo, nota = "", chico = false) {
+  const d = document.createElement("details");
+  d.className = "plan" + (chico ? " chico" : "");
+  d.innerHTML = `<summary>${escapar(titulo)}${nota ? `<small>${escapar(nota)}</small>` : ""}</summary>` +
+    '<div class="cuerpo-plan"><p class="nota" style="padding:0 12px">Cargando…</p></div>';
+  d.addEventListener("toggle", async () => {
+    if (!d.open) return;
+    const b = d.closest(".burbuja");
+    if (b) b.classList.add("ancha");  // el Gantt usa el ancho completo de la burbuja
+    if (d.dataset.cargado) return;
+    const cuerpo = d.querySelector(".cuerpo-plan");
+    try {
+      const r = await fetch(url, {cache: "no-store"});
+      const g = await r.json();
+      if (!r.ok) throw new Error(g.detail || `Error ${r.status}`);
+      d.dataset.cargado = "1";
+      cuerpo.innerHTML = "";
+      pintarGantt(cuerpo, g);
+    } catch (e) {
+      cuerpo.innerHTML = `<p class="nota" style="padding:0 12px">No se pudo cargar el plan: ${escapar(e.message)}</p>`;
+    }
+  });
+  return d;
+}
+
+function pintarGantt(cuerpo, g) {
+  const cab = document.createElement("div");
+  cab.className = "gantt-cab";
+  cab.textContent = g.tipo === "aprobado"
+    ? `Plan versión ${g.version} · ${textoTermino(g)}`
+    : `Si apruebas esta opción · ${textoTermino(g)}`;
+  const sub = document.createElement("div");
+  sub.className = "gantt-sub";
+  const n = g.total_cambios;
+  sub.textContent = n === 0 ? "No cambia ninguna partida." :
+    `${n} ${n === 1 ? "partida cambia" : "partidas cambian"}` +
+    (g.cambios_fuera ? `; ${g.cambios_fuera} fuera de estas 6 semanas${g.tipo === "aprobado" ? " (están en el plan descargable)" : ""}` : "") +
+    `. Desde el ${fechaCorta(g.desde)}.` + (g.tipo === "alternativa" ? ` Contra el plan vigente (versión ${g.version}).` : "");
+  const caja = document.createElement("div");
+  caja.className = "gantt";
+  const nombres = document.createElement("div");
+  nombres.className = "nombres";
+  const lienzo = document.createElement("div");
+  lienzo.className = "lienzo";
+  caja.append(nombres, lienzo);
+  const pie = document.createElement("div");
+  pie.className = "gantt-pie";
+  pie.innerHTML = '<span><i style="background:rgba(139,149,156,.35)"></i>Plan anterior</span>' +
+    '<span><i style="background:var(--naranja)"></i>Se mueve</span>' +
+    '<span><i style="background:var(--cian)"></i>Sin cambio</span>';
+  cuerpo.append(cab, sub, caja, pie);
+  if (!g.filas.length) { caja.remove(); return; }
+
+  let todas = false;
+  const extra = g.filas.filter(f => !f.principal).length;
+  if (extra) {
+    const mas = document.createElement("button");
+    mas.type = "button";
+    mas.className = "secundario mas";
+    mas.textContent = `Ver ${extra} más`;
+    mas.onclick = () => { todas = !todas; mas.textContent = todas ? "Ver menos" : `Ver ${extra} más`; dibujar(); };
+    pie.appendChild(mas);
+  }
+  // Escala: llena el ancho disponible (PC) y, en el celular, al menos 8 px por día con deslizamiento
+  // horizontal solo dentro del Gantt.
+  const pxDia = Math.max(8, (lienzo.clientWidth || 240) / g.dias_ventana);
+  const ancho = Math.round(pxDia * g.dias_ventana);
+  const X = d => Math.min(ancho, Math.max(0, d * pxDia));
+
+  function nodo(tag, attrs, texto) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+  function dibujar() {
+    const filas = todas ? g.filas : g.filas.filter(f => f.principal);
+    const alto = ESCALA_G + filas.length * FILA_G;
+    // Dos líneas: la partida y, debajo, el piso y sector («Hormigón muros» / «P6-S2»), que no se corta.
+    nombres.innerHTML = `<div style="height:${ESCALA_G}px;padding:0"></div>` + filas.map(f => {
+      const m = /^(.*) (P\d+(?:-S\d+)?)$/.exec(f.nombre);
+      const [partida, lugar] = m ? [m[1], m[2]] : [f.nombre, f.piso ? `P${f.piso}` : ""];
+      return `<div class="${f.movida ? "mov" : "quieta"}" title="${escapar(f.nombre_completo)}">` +
+        `<span>${escapar(partida)}</span>${lugar ? `<small>${escapar(lugar)}${f.etiqueta ? ` · ${escapar(f.etiqueta)}` : ""}</small>` : ""}</div>`;
+    }).join("");
+    const svg = nodo("svg", {width: ancho, height: alto, viewBox: `0 0 ${ancho} ${alto}`, role: "img",
+      "aria-label": `Gantt de ${filas.length} partidas, plan anterior y nuevo`});
+    // Semanas desde «desde»: línea y fecha.
+    const desde = new Date(g.desde + "T00:00:00");
+    for (let d = 0; d <= g.dias_ventana; d += 7) {
+      const x = Math.round(d * pxDia) + .5;
+      svg.appendChild(nodo("line", {x1: x, x2: x, y1: 0, y2: alto, stroke: "#1c2226"}));
+      if (d < g.dias_ventana) {
+        const f = new Date(desde.getTime() + d * 86400000);
+        svg.appendChild(nodo("text", {x: x + 4, y: 11, fill: "#8b959c", "font-size": 11},
+          `${f.getDate()} ${MESES.split("|")[f.getMonth()]}`));
+      }
+    }
+    filas.forEach((f, i) => {
+      const y = ESCALA_G + i * FILA_G;
+      svg.appendChild(nodo("line", {x1: 0, x2: ancho, y1: y + .5, y2: y + .5, stroke: "#12171a"}));
+      const g1 = nodo("g", {});
+      g1.appendChild(nodo("title", {}, `${f.nombre_completo}: ` + (f.movida
+        ? `antes ${fechaCorta(f.inicio_antes)}–${fechaCorta(f.fin_antes)}, ahora ${fechaCorta(f.inicio_nuevo)}–${fechaCorta(f.fin_nuevo)} (${f.etiqueta})`
+        : `${fechaCorta(f.inicio_nuevo)}–${fechaCorta(f.fin_nuevo)}, sin cambio`)));
+      const [a0, a1] = [X(f.antes[0]), X(f.antes[1])];
+      if (f.movida && a1 > a0) {  // el plan anterior: gris tenue, detrás
+        g1.appendChild(nodo("rect", {x: a0, y: y + 9, width: Math.max(2, a1 - a0), height: 16, rx: 3,
+          fill: "rgba(139,149,156,.22)", stroke: "rgba(139,149,156,.45)", "stroke-dasharray": "3 2"}));
+      }
+      const [n0, n1] = [X(f.nuevo[0]), X(f.nuevo[1])];
+      if (n1 > n0 || (n0 > 0 && n0 < ancho)) {  // el plan nuevo, encima
+        g1.appendChild(nodo("rect", {x: n0, y: y + 12, width: Math.max(3, n1 - n0), height: 10, rx: 3,
+          fill: f.movida ? "#FF6B1A" : "#43C6DB"}));
+      }
+      if (f.etiqueta) {
+        const derecha = n1 + 4 + 40 <= ancho;
+        g1.appendChild(nodo("text", {x: derecha ? n1 + 4 : Math.max(2, n0 - 4), y: y + 21, fill: "#FF6B1A",
+          "font-size": 11, "font-weight": 700, "text-anchor": derecha ? "start" : "end"}, f.etiqueta));
+      }
+      svg.appendChild(g1);
+    });
+    // Hoy: línea vertical; si cae fuera de la ventana, una marca en el borde del encabezado.
+    if (g.hoy_x >= 0 && g.hoy_x <= g.dias_ventana) {
+      const x = Math.round(g.hoy_x * pxDia) + .5;
+      svg.appendChild(nodo("line", {x1: x, x2: x, y1: 14, y2: alto, stroke: "#eef1f3", "stroke-dasharray": "4 3", opacity: .7}));
+      svg.appendChild(nodo("text", {x: x + 3, y: 22, fill: "#eef1f3", "font-size": 10, "font-weight": 700}, "hoy"));
+    } else {
+      const antes = g.hoy_x < 0;
+      svg.appendChild(nodo("text", {x: antes ? 4 : ancho - 4, y: 22, fill: "#eef1f3", "font-size": 10, "font-weight": 700,
+        "text-anchor": antes ? "start" : "end"}, antes ? `← hoy ${fechaCorta(g.hoy)}` : `hoy ${fechaCorta(g.hoy)} →`));
+    }
+    lienzo.innerHTML = "";
+    lienzo.appendChild(svg);
+  }
+  dibujar();
 }
 
 async function reiniciar() {
@@ -580,7 +772,7 @@ function cerrarPropuesta(pid, texto) {
   const p = propuestas.get(pid);
   if (!p) return;
   if (p.grupo) {
-    p.grupo.querySelectorAll("button").forEach(x => { x.disabled = true; });
+    p.grupo.querySelectorAll("button.opcion").forEach(x => { x.disabled = true; });
     p.grupo.classList.add("cerrado");
   }
   p.acciones.querySelectorAll("button").forEach(x => { x.disabled = true; });

@@ -19,6 +19,7 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
 | `nombres.py` | Una sola traducción de códigos a nombres amigables (solo presentación, ver [Nombres amigables](#nombres-amigables)) |
 | `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
+| `gantt.py` | Mini Gantt de antes y después para el chat: `GET /terreno/plan/gantt` y `GET /terreno/propuesta/{id}/gantt` (ver [Ver el plan en el chat](#ver-el-plan-en-el-chat)) |
 | `ajuste.py` | Condiciones del jefe de obra («no puedo gastar más de 800 mil», «sin horas extra») a `FeedbackConstraints`, con el monto leído por reglas propias |
 | `analisis.py` | Objeto del panel «Ver análisis del agente» ([contrato](../../docs/contrato_analisis.md)): actividad, restricciones, alternativas, Pareto, costos y riesgos, diagnóstico |
 | `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: estado del programa, visor de la torre, riesgos, desviaciones, acciones, presupuesto y caso real |
@@ -140,9 +141,26 @@ El impacto pasivo no cambió con más tiempo. Lo que cambia es si el motor alcan
 
 CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista. No está demostrado que la configuración rápida encuentre siempre la recuperación; la encontró en 20 de 20 corridas. En un computador más lento conviene subir `CONSTRUCTIQ_TERRENO_CP_S` y `CONSTRUCTIQ_TERRENO_TIEMPO_S`, o volver a la referencia con `CONSTRUCTIQ_TERRENO_RECUPERACION_RAPIDA=0` y 10,5 / 7 / 2. `test_demo_ho_p6_con_doce_pisos` (slow, en CI) es funcional e independiente del hardware: impacto pasivo positivo, alternativa recuperadora, costo 0, verificación, aprobación, sin vetos e integridad del programa. La latencia se mide aparte: `pytest -m benchmark -s backend/integraciones/test_benchmark_demo.py`.
 
+## Ver el plan en el chat
+
+Después de aprobar, la burbuja de confirmación trae la tarjeta **«Ver plan»**: se despliega dentro del chat con un mini Gantt del plan anterior y el nuevo, y debajo queda el botón «Descargar plan para MS Project». Cada opción de una propuesta trae además un enlace chico **«Ver cambios»** con el mismo Gantt, el plan vigente contra esa alternativa, antes de aprobarla.
+
+```text
+GET /terreno/plan/gantt?remitente=jefe_obra&version=2               última aprobación: plan anterior → vigente
+GET /terreno/propuesta/{id}/gantt?remitente=jefe_obra&alternativa=A1  plan vigente → una opción de la propuesta
+```
+
+Los dos leen programas que la sesión ya tiene (`gantt.py`, sin llamar al motor): el vigente y la `original_schedule` de la propuesta aprobada, igual que `/terreno/plan/cambios`, o el programa guardado de cada alternativa. Solo remitentes autorizados (403); con `version`, 409 si el vigente ya es otro; propuesta o alternativa desconocida, 404.
+
+- **Qué filas van.** Solo lo que cambió y su vecindad: la ventana es de 6 semanas y parte una semana antes del primer cambio, donde nace el imprevisto (o en hoy, si está a menos de 3 semanas antes). Entran las partidas que cambiaron en la ventana y, para dar contexto, las que no cambiaron en los mismos pisos. Se ven 10 filas, primero las que cambiaron, y el resto (hasta 30) con «Ver N más». El encabezado dice cuántas partidas cambian y cuántas quedan fuera de la ventana (están en el XML).
+- **Cada fila.** Nombre corto de `nombres.py` en dos líneas («Hormigón muros» / «P6-S2 · +10 d»), para que el piso y el sector no se corten en el celular. La barra del plan anterior va en gris tenue y punteada, y la del plan nuevo encima: naranjo `#FF6B1A` con «+N d» o «−N d» (horas si es menos de un día) si se movió, cian `#43C6DB` si no. La línea vertical punteada es hoy (reloj de abastecimiento); si cae fuera de la ventana, una marca «← hoy 1 jul» en el encabezado.
+- **Encabezado.** «Plan versión 2 · término: 25 mar 2028 (sin cambios)» o «(+7 días)». En una opción: «Si apruebas esta opción · término: …».
+- **Celular y PC.** HTML y SVG dentro de `chat.html`, sin librerías. La burbuja pasa a ancho completo al abrir el Gantt; la columna de nombres queda fija y solo el Gantt se desliza en horizontal (al menos 8 px por día). En el PC la escala llena el ancho. Se revisó en Edge sin ventana a 390 × 844 y a 1280 × 900 con la demo de 12 pisos y HO-P6: sin scroll horizontal fuera del Gantt.
+- Lo prueban `test_gantt.py` (filas, ventana, término y etiquetas calculados aparte, sin calcular otra propuesta, errores) y `test_el_chat_dibuja_el_plan`.
+
 ## Plan aprobado para MS Project
 
-Después de aprobar, el chat muestra el botón «Descargar plan para MS Project». Baja el programa vigente en XML MSPDI, que MS Project abre con Archivo › Abrir (tipo «Formato XML»).
+Después de aprobar, el chat muestra el botón «Descargar plan para MS Project», debajo de «Ver plan». Baja el programa vigente en XML MSPDI, que MS Project abre con Archivo › Abrir (tipo «Formato XML»).
 
 ```text
 GET /terreno/plan.xml?remitente=jefe_obra&version=2   XML MSPDI (descarga)

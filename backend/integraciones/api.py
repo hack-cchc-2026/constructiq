@@ -14,6 +14,7 @@ Demo local (caso base, programa verificado del motor, sesión que se puede reini
     python -m uvicorn backend.integraciones.api:crear_app_demo --factory --port 8732
     GET  /                         portada: chat del jefe de obra y vista de gerencia
     GET  /terreno/chat             chat web para el celular
+    GET  /terreno/plan/gantt, /terreno/propuesta/{id}/gantt   mini Gantt del chat (gantt.py)
     POST /terreno/demo/reiniciar   deja la sesión limpia, sin novedades ni riesgos abiertos
 El reloj de abastecimiento parte el 2027-07-01 (``CONSTRUCTIQ_DEMO_FECHA``) y el reinicio vuelve a esa fecha.
 Los tiempos de cálculo se ajustan con CONSTRUCTIQ_TERRENO_TIEMPO_S, _CP_S e _HIPOTESIS_S (config.py).
@@ -36,6 +37,7 @@ from .analisis import Analisis
 from .canal import (Conflicto, NoAutorizado, RespuestaAprobacion, RespuestaChat, SesionTerreno,
                     SolicitudAjuste, SolicitudAmpliado, SolicitudAprobacion, SolicitudHipotesis)
 from .config import ConfigCalculo, ConfigTerreno
+from .gantt import crear_router_gantt
 from .gerencia import costo_diario_desde_entorno, crear_router_gerencia, valor_uf_desde_entorno
 from .msproject import crear_router_msproject
 from .nombres import presentar, presentar_chat
@@ -229,6 +231,7 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
     app.state.sesion = lambda: estado["sesion"]  # sesión vigente (pruebas y herramientas de la demo)
     app.include_router(crear_router(lambda: estado["sesion"]))
     app.include_router(crear_router_msproject(lambda: estado["sesion"]))
+    app.include_router(crear_router_gantt(lambda: estado["sesion"]))
     app.include_router(crear_router_gerencia(lambda: estado["sesion"], presupuesto_demo=True))
 
     @app.post("/terreno/demo/reiniciar", tags=["terreno"])
