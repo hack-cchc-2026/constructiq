@@ -205,3 +205,14 @@ def test_canal_conserva_el_atraso_y_toma_la_opcion_elegida():
 def test_canal_dice_con_honestidad_lo_que_no_reprograma():
     (r,) = conversar(Doble([("moldaje", vacio(tipo="DURATION_CHANGE"))]), "el moldaje está rindiendo la mitad")
     assert r.estado == "falta_dato" and "no puedo reprogramar" in r.resumen and not r.novedad_registrada
+
+
+def test_una_semana_respalda_siete_dias_y_unos_dias_no_respalda_uno():
+    texto = "el acero viene atrasado una semana"
+    js = vacio(tipo="SUPPLY_DELAY", material=d("acero", "acero"), dias_atraso=d(7, "atrasado una semana"))
+    r = ExtractorLLM(Doble([("acero", js)])).extraer(msg(texto), HOY)
+    assert r.dias_atraso == 7
+    texto = "el acero viene con unos días de atraso"
+    js = vacio(tipo="SUPPLY_DELAY", material=d("acero", "acero"), dias_atraso=d(1, "unos días de atraso"))
+    r = ExtractorLLM(Doble([("acero", js)])).extraer(msg(texto), HOY)
+    assert r.dias_atraso is None

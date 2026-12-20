@@ -158,6 +158,8 @@ MESES = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6
          "diciembre": 12}
 
 _NUM = r"(\d{1,2}|" + "|".join(sorted(NUMEROS, key=len, reverse=True)) + r")"
+# Semanas con cantidad explícita: «una semana» = 7 días. «la próxima semana» no es una cantidad.
+_SEM = r"(una|un|dos|tres|cuatro|\d)\s+semanas?"
 _ORD = r"(" + "|".join(sorted(ORDINALES, key=len, reverse=True)) + r")"
 _MES = r"(" + "|".join(MESES) + r")"
 
@@ -272,19 +274,27 @@ def _hora(m: re.Match, h_grupo: int, min_grupo: int, calificador: Optional[str])
 _HORA = r"las\s+(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:hrs?\.?|horas))?(?:\s+de la (manana|tarde|noche))?"
 
 
-def _fecha(ventana: str, hoy: date) -> tuple[Optional[date], Optional[str]]:
-    """Fecha de entrega dicha en el texto, resuelta contra ``hoy``."""
+def _fecha(ventana: str, hoy: date, max_inicio: Optional[int] = None) -> tuple[Optional[date], Optional[str]]:
+    """Fecha de entrega dicha en el texto, resuelta contra ``hoy``.
+
+    ``max_inicio``: la fecha debe empezar dentro de esos caracteres, pero se lee completa. Cortar el
+    texto a una longitud fija partía «el 13 de agosto» en «el 1» y el chat afirmaba una fecha falsa.
+    Una fecha con mes explícito («13 de agosto») gana sobre las relativas.
+    """
     patrones = [
+        (r"\b(?:el\s+)?(\d{1,2})\s+de\s+" + _MES + r"\b", lambda m: _dia_del_mes(hoy, int(m.group(1)), m.group(2))),
         (r"\bpasado manana\b", lambda m: hoy + timedelta(days=2)),
         (r"(?<!la )\bmanana\b", lambda m: hoy + timedelta(days=1)),
         (r"\b(?:hoy|esta tarde)\b", lambda m: hoy),
         (r"\ben\s+" + _NUM + r"\s+dias?\b", lambda m: hoy + timedelta(days=_valor(m.group(1)))),
+        (r"\ben\s+" + _SEM + r"\b", lambda m: hoy + timedelta(days=7 * _valor(m.group(1)))),
         (r"\b(?:el\s+)?(" + "|".join(DIAS_SEMANA) + r")\b", lambda m: _proximo(hoy, DIAS_SEMANA[m.group(1)])),
         (r"\b(?:el\s+)(\d{1,2})(?:\s+de\s+" + _MES + r")?\b(?!\s*(?:[:.]\d|hrs?|horas|dias?))",
          lambda m: _dia_del_mes(hoy, int(m.group(1)), m.group(2))),
     ]
     for patron, resolver in patrones:
-        m = re.search(patron, ventana)
+        m = next((m for m in re.finditer(patron, ventana)
+                  if max_inicio is None or m.start() <= max_inicio), None)
         if m:
             try:
                 return resolver(m), m.group(0)
@@ -333,6 +343,19 @@ def _evento(t: str, hoy: date, datos: dict, frag: dict, t_fechas: Optional[str] 
     m = re.search(r"\b(?:por|durante|unos|como)\s+" + _NUM + r"\s+dias?\b", t)
     if m and _valor(m.group(1)):
         datos["duracion_dias"], frag["duracion_dias"] = _valor(m.group(1)), m.group(0)
+    elif (m := re.search(r"\b(?:por|durante|como)\s+" + _SEM + r"\b", t)) and _valor(m.group(1)):
+        datos["duracion_dias"], frag["duracion_dias"] = 7 * _valor(m.group(1)), m.group(0)
+
+    # Dos días de la semana como rango: «lunes y martes», «del lunes al miércoles». Cuenta ambos días.
+    semana = "|".join(DIAS_SEMANA)
+    m = re.search(r"\b(?:el\s+|del\s+|los\s+dias\s+)?(" + semana + r")\s+(?:y|al|hasta el)\s+(?:el\s+)?("
+                  + semana + r")\b", t_fechas)
+    if m and "fin" not in datos and "duracion_dias" not in datos:
+        f1 = _proximo(hoy, DIAS_SEMANA[m.group(1)])
+        f2 = f1 + timedelta(days=(DIAS_SEMANA[m.group(2)] - DIAS_SEMANA[m.group(1)]) % 7)
+        datos["inicio"], frag["inicio"] = f1, m.group(0)
+        datos["fin"], frag["fin"] = f2 + timedelta(days=1), m.group(0)
+        return categoria
 
     # Inicio: un día dicho fuera de "hasta" ("mañana se pronostica lluvia", "desde el lunes"),
     # o el presente ("está parada", "se cayó", "llueve"), que es hoy.
@@ -384,9 +407,15 @@ class ExtractorReglas:
         if m and (h := _hora(m, 1, 2, m.group(3))):
             datos["hora_programada"], frag["hora_programada"] = h, m.group(0)
 
+        # «N días más» es atraso sobre lo comprometido; «en N días más» es una fecha desde hoy.
         m = (re.search(r"\b(?:atras\w*|demor\w*|retras\w*)\s+(?:de\s+|en\s+|unos\s+|como\s+)?"
                        + _NUM + r"\s+dias?\b", t)
-             or re.search(r"\b" + _NUM + r"\s+dias?\s+(?:de\s+)?(?:atraso|demora|retraso|tarde)\b", t))
+             or re.search(r"(?<!en )\b" + _NUM + r"\s+dias?\s+(?:de\s+)?(?:atraso|demora|retraso|tarde|mas)\b", t))
+        semanas = None if m else (
+            re.search(r"\b(?:atras\w*|demor\w*|retras\w*)\s+(?:de\s+|en\s+|como\s+)?" + _SEM + r"\b", t)
+            or re.search(r"(?<!en )\b" + _SEM + r"\s+(?:de\s+)?(?:atraso|demora|retraso|tarde|mas)\b", t))
+        if semanas:
+            datos["dias_atraso"], frag["dias_atraso"] = 7 * _valor(semanas.group(1)), semanas.group(0)
         if m:
             dias = _valor(m.group(1))
             if dias:
@@ -396,19 +425,25 @@ class ExtractorReglas:
 
         # «atrasado en 5 días» ya es el atraso: no se vuelve a leer como «llega en 5 días».
         t_fechas = _tapar(t, frag.get("dias_atraso"))
+        candidatas = []
         for ancla in re.finditer(ANCLA_ENTREGA, t_fechas):
             ventana = t_fechas[ancla.start():ancla.end() + 40]
-            if "nueva_fecha_entrega" not in datos:
-                f, trozo = _fecha(ventana, hoy)
-                if f is not None:
-                    datos["nueva_fecha_entrega"], frag["nueva_fecha_entrega"] = f, trozo
+            desde = t_fechas[ancla.start():]
+            f, trozo = _fecha(desde, hoy, max_inicio=ancla.end() - ancla.start() + 40)
+            if f is not None:
+                candidatas.append((f, trozo))
             if "nueva_hora_entrega" not in datos:
                 m = re.search(r"\b(?:a|como a|tipo|a eso de)\s+" + _HORA, ventana)
                 if m and (h := _hora(m, 1, 2, m.group(3))):
                     datos["nueva_hora_entrega"], frag["nueva_hora_entrega"] = h, m.group(0)
+        if candidatas:  # la fecha con mes explícito gana; si no, la primera dicha
+            con_mes = [c for c in candidatas if re.search(r"\bde\s+" + _MES + r"\b", c[1])]
+            datos["nueva_fecha_entrega"], frag["nueva_fecha_entrega"] = (con_mes or candidatas)[0]
 
         if categoria == Categoria.DESCONOCIDA and "nueva_fecha_entrega" in datos:
             categoria = Categoria.NUEVA_FECHA_ENTREGA
+        if categoria == Categoria.DESCONOCIDA and "dias_atraso" in datos:  # «7 días más»: días de atraso dichos
+            categoria = Categoria.ATRASO_DESPACHO
 
         if categoria == Categoria.DESCONOCIDA and "material" not in datos:
             categoria = _evento(t, hoy, datos, frag, _tapar(t)) or categoria
