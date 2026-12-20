@@ -320,8 +320,8 @@ localmente con una opción exacta o un dato compatible. Un código parcial, una 
 opciones no autorizan una selección. La evidencia separa el texto original de los turnos anteriores
 y de la interpretación mostrada en el chat.
 
-Cuando las reglas desconocen el tipo, el extractor configurado puede recibir el mensaje actual y
-el catálogo de lotes, incluidos sus nombres y fechas. El canal no adjunta el historial de una
+Cuando las reglas desconocen el tipo, el extractor configurado puede recibir el mensaje actual y,
+si corresponde, la pregunta pendiente con las opciones ofrecidas. El catálogo se valida localmente. El canal no adjunta el historial de una
 pregunta pendiente a un mensaje sin relación. Usa la configuración de reglas si los datos no
 están autorizados para salir del servidor. Si se consulta al extractor, se omite la segunda
 consulta de intención para ese turno. El clasificador opcional sigue disponible en la ruta de reglas.
@@ -330,8 +330,9 @@ Los datos se validan contra el texto, sus unidades y el catálogo. Si existen de
 aclaración antes de registrar. ACTIVITY_DELAY, DURATION_CHANGE y PROGRESS_UPDATE se reconocen
 sin crear novedades. La interpretación de otros recursos distintos de la grúa tampoco los programa.
 
-El canal espera hasta CONSTRUCTIQ_EXTRACTOR_TIMEOUT_S (3 segundos por defecto) por la traducción.
-Si vence, se usan las reglas. La petición de red puede continuar en segundo plano hasta que termine
+El canal espera hasta CONSTRUCTIQ_EXTRACTOR_TIMEOUT_S (2 segundos por defecto) por la traducción.
+Si vence o falla el transporte, esa instancia usa reglas durante 60 segundos.
+El siguiente mensaje que necesite traducción vuelve a probar NVIDIA. La petición de red puede continuar en segundo plano hasta que termine
 el cliente HTTP. Su respuesta tardía se ignora y el extractor ocupa como máximo una consulta a la vez.
 El plazo no incluye CP-SAT ni la generación de la explicación.
 
@@ -339,10 +340,17 @@ Configuración en `CONSTRUCTIQ_EXTRACTOR`. El valor por defecto es `auto`:
 
 | Valor | Usa |
 |-------|-----|
-| `auto` | Claude Haiku si hay `ANTHROPIC_API_KEY`; si no, NVIDIA si `CONSTRUCTIQ_LLM=nvidia`; si no, reglas |
-| `anthropic` | Claude Haiku 5.5, con el SDK oficial y salida estructurada. El modelo se cambia con `CONSTRUCTIQ_EXTRACTOR_MODELO` |
-| `nvidia` | El proveedor NVIDIA del agente (`NVIDIA_CHAT_MODEL`) |
+| `auto` | NVIDIA si `CONSTRUCTIQ_LLM=nvidia`, en otro caso reglas |
+| `nvidia` | NVIDIA con `NVIDIA_API_KEY` y el modelo del rol configurado, por defecto `NVIDIA_CHAT_MODEL` |
 | `reglas` | Solo reglas |
+
+Para probar Lightning en el extractor sin cambiar el modelo del orquestador, usa
+`CONSTRUCTIQ_EXTRACTOR=nvidia` y `NVIDIA_EXTRACTOR_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b`.
+Mantén `NVIDIA_THINKING=0` (afecta al proveedor NVIDIA completo). Configura la clave en el servidor.
+Sin modelo o clave se usan las reglas. Los 2 segundos son un presupuesto de interfaz, no una medición.
+Para comparar modelos, usa los mismos mensajes que requieran traducción, mide p50 y p95,
+proporción de traducciones correctas y respaldos, y cuenta las consultas omitidas por pausa
+(`omitidas_pausa`) por separado. Prueba también negaciones y consultas sin registrar eventos.
 
 Las reglas también entienden habla natural: «piso número 6»; un número después de piso, sector o
 número nunca es fecha; «atrasado en 5 días» no se lee además como «llega en 5 días»; y se acepta

@@ -2,16 +2,16 @@
 
 Sin red: el backend es un doble que devuelve el JSON que devolvería el modelo.
 """
+import json
 from datetime import date
 from itertools import count
-from types import SimpleNamespace
 
 import pytest
 
 from backend.abastecimiento.modelos import TipoMaterial
 
 from .api import nueva_sesion
-from .extractor_llm import ESQUEMA, MODELO_HAIKU, BackendAnthropic, Contexto, ExtractorLLM, catalogo_de
+from .extractor_llm import CAMPOS, BackendProveedor, backend_desde_entorno, Contexto, ExtractorLLM, catalogo_de
 from .reporte import Categoria, Elemento, MensajeTerreno, normalizar
 
 HOY = date(2027, 3, 1)
@@ -20,7 +20,7 @@ GRUA = "la grúa está mala, no va a funcionar como por cinco días"
 
 
 def vacio(**datos) -> dict:
-    base = {k: None for k in ESQUEMA["required"]}
+    base = {k: None for k in CAMPOS}
     base.update(tipo="NINGUNO", no_llego=False)
     base.update(datos)
     return base
@@ -111,38 +111,71 @@ def test_lote_elegido_debe_existir_y_completa_los_datos():
     assert r.piso is None and any("XX-P9" in x for x in r.descartes_llm)
 
 
-def test_prompt_lleva_catalogo_pregunta_y_opciones():
+def test_prompt_lleva_pregunta_y_opciones_sin_catalogo():
     doble = Doble([])
     ctx = Contexto(catalogo=[{"lote_id": "HO-P6", "nombre": "hormigón de muros del piso 6", "entrega": "6 ago"}],
                    pregunta="¿De qué piso es?", opciones=["HO-P1", "HL-P1"], texto_anterior="el hormigón viene atrasado")
     ExtractorLLM(doble).extraer(msg("el de muros del 6"), HOY, ctx)
     p = doble.prompts[0]
-    assert "HO-P6: hormigón de muros del piso 6" in p and "¿De qué piso es?" in p and "HO-P1, HL-P1" in p
+    assert "HO-P6: hormigón de muros del piso 6" not in p and "6 ago" not in p and "¿De qué piso es?" in p and "HO-P1, HL-P1" in p
     assert "2027-03-01" in p
 
 
-def test_backend_anthropic_usa_haiku_y_salida_estructurada():
-    llamadas = []
-
-    class Mensajes:
-        def create(self, **kw):
-            llamadas.append(kw)
-            import json
-            return SimpleNamespace(stop_reason="end_turn",
-                                   content=[SimpleNamespace(type="text", text=json.dumps(RESP_VOZ))])
-
+def test_nvidia_compacto():
     class Cliente:
-        messages = Mensajes()
+        name = "nvidia"
 
-        def with_options(self, **kw):
-            llamadas.append(("opciones", kw))
-            return self
+        def chat(self, mensajes, tools, timeout_s):
+            assert timeout_s == 2 and tools is None
+            assert sum(len(m["content"]) for m in mensajes) < 3500
+            return {"content": json.dumps(RESP_VOZ), "finish_reason": "stop"}
 
-    r = ExtractorLLM(BackendAnthropic(cliente=Cliente())).extraer(msg(FRASE_VOZ), HOY)
-    assert r.extractor == "llm-anthropic" and r.piso == 6
-    opciones, kw = llamadas
-    assert opciones[1] == {"timeout": 3.0, "max_retries": 0}
-    assert kw["model"] == MODELO_HAIKU and kw["output_config"]["format"]["schema"] is ESQUEMA
+    r = ExtractorLLM(BackendProveedor(Cliente())).extraer(msg(FRASE_VOZ), HOY)
+    assert r.extractor == "llm-nvidia" and r.piso == 6 and r.dias_atraso == 5
+
+
+def test_modelo_independiente(monkeypatch):
+    monkeypatch.setenv("CONSTRUCTIQ_EXTRACTOR", "nvidia")
+    monkeypatch.setenv("NVIDIA_API_KEY", "prueba")
+    monkeypatch.setenv("NVIDIA_CHAT_MODEL", "chat")
+    monkeypatch.setenv("NVIDIA_EXTRACTOR_MODEL", "otro")
+    assert backend_desde_entorno().proveedor.model == "otro"
+    monkeypatch.delenv("NVIDIA_EXTRACTOR_MODEL")
+    assert backend_desde_entorno().proveedor.model == "chat"
+    monkeypatch.delenv("NVIDIA_API_KEY")
+    assert backend_desde_entorno() is None
+
+
+def test_pausa_y_recuperacion(monkeypatch):
+    from . import extractor_llm
+    from types import SimpleNamespace
+    ahora = 100
+    monkeypatch.setattr(extractor_llm, "reloj", SimpleNamespace(monotonic=lambda: ahora))
+    doble = Doble(TimeoutError())
+    e = ExtractorLLM(doble)
+    assert e.extraer(msg(FRASE_VOZ), HOY).extractor == "reglas-v1"
+    doble.respuestas = [("", RESP_VOZ)]
+    ahora += 59
+    assert e.extraer(msg(FRASE_VOZ), HOY).extractor == "reglas-v1"
+    assert len(doble.prompts) == e.omitidas_pausa == 1
+    ahora += 1
+    assert e.extraer(msg(FRASE_VOZ), HOY).extractor.startswith("llm-")
+    assert len(doble.prompts) == 2
+
+
+@pytest.mark.parametrize("respuesta", [
+    {"content": '{"tipo":"NINGUNO"}', "finish_reason": "length"},
+    {"content": '{"tipo":"NINGUNO","no_llego":"false"}'},
+    {"content": 'texto {"tipo":"NINGUNO"}'},
+    {"content": '{"tipo":"NINGUNO","orden":"aprobar"}'},
+])
+def test_salida_invalida_vuelve_a_reglas(respuesta):
+    class Cliente:
+        def chat(self, *args, **kwargs):
+            return respuesta
+
+    e = ExtractorLLM(BackendProveedor(Cliente()))
+    assert e.extraer(msg(FRASE_VOZ), HOY).extractor == "reglas-v1"
 
 
 # ------------------------------------------------------------------ conversación en el canal

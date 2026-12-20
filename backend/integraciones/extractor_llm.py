@@ -1,7 +1,7 @@
 """Extractor con LLM: traduce lo que dice el jefe de obra, como lo diga, a un imprevisto del motor.
 
 El LLM no decide nada: solo traduce. Recibe el mensaje, la conversación (la pregunta pendiente y las
-opciones que ofreció el chat) y el catálogo real de la obra (lotes con nombre amigable). Devuelve un
+opciones que ofreció el chat). Devuelve un
 JSON con el tipo de imprevisto (los ``EventType`` del motor) y, para cada dato, el fragmento exacto
 del texto que lo respalda. Después:
 
@@ -11,18 +11,14 @@ del texto que lo respalda. Después:
 3. El normalizador y ``validate_event`` del motor hacen sus revisiones de siempre y, si falta algo,
    el chat pregunta.
 
-Respaldo: sin API key, sin red, con error o si tarda más de ``timeout_s`` (3 s), se usa
+Respaldo: sin API key, sin red, con error o si tarda más de ``timeout_s`` (2 s), se usa
 ``ExtractorReglas``. La demo nunca depende del LLM.
 
 Hoy el canal reprograma tres tipos: SUPPLY_DELAY (y certificados), RESOURCE_UNAVAILABLE (grúa) y
 WEATHER. Los otros tipos que el LLM reconoce (ACTIVITY_DELAY, DURATION_CHANGE, PROGRESS_UPDATE, otro
 recurso) quedan en ``evento_no_conectado`` y el chat lo dice con honestidad, sin registrar nada.
 
-Backends:
-- ``anthropic``: Claude Haiku con el SDK oficial y salida estructurada (``output_config.format``).
-  Variable ``ANTHROPIC_API_KEY``; modelo ``CONSTRUCTIQ_EXTRACTOR_MODELO`` (por defecto Haiku 5.5).
-- ``proveedor``: cualquier ``LLMProvider`` del agente (NVIDIA ya configurado en el proyecto),
-  pidiendo el mismo JSON en el prompt.
+Proveedor remoto del extractor: NVIDIA. El catálogo completo se valida localmente.
 """
 from __future__ import annotations
 
@@ -39,6 +35,7 @@ from datetime import date
 from typing import Any, Callable, Optional
 
 from backend.abastecimiento.modelos import TipoMaterial
+from constructiq.agents.llm import LLMError
 
 from .entrada import CODIGO, elegir_opcion, seleccion_incierta
 from .reporte import (GRUA, MATERIALES, ELEMENTOS, FENOMENOS, _NUM, _valor, _tapar, Categoria, Elemento, EstadoCertificado, ExtractorReglas,
@@ -46,8 +43,8 @@ from .reporte import (GRUA, MATERIALES, ELEMENTOS, FENOMENOS, _NUM, _valor, _tap
 
 log = logging.getLogger(__name__)
 
-MODELO_HAIKU = "claude-haiku-5-5"
-TIMEOUT_S = 3.0
+TIMEOUT_S = 2.0
+PAUSA_S = 60.0
 
 # Tipos de imprevisto que el LLM puede elegir: los EventType del motor, más «ninguno».
 TIPOS = ["SUPPLY_DELAY", "RESOURCE_UNAVAILABLE", "WEATHER", "ACTIVITY_DELAY", "DURATION_CHANGE",
@@ -59,44 +56,21 @@ NO_CONECTADOS = {
 }
 
 
-def _dato(tipo: Any, descripcion: str) -> dict:
-    """Un dato con su respaldo: {"valor", "fragmento"} o null si el mensaje no lo dice."""
-    return {"anyOf": [{"type": "null"}, {
-        "type": "object", "additionalProperties": False, "required": ["valor", "fragmento"],
-        "properties": {"valor": tipo, "fragmento": {
-            "type": "string", "description": "Trozo copiado literalmente del texto que respalda el valor"}},
-    }], "description": descripcion}
-
-
-ESQUEMA: dict = {
-    "type": "object", "additionalProperties": False,
-    "required": ["tipo", "no_llego", "material", "elemento", "piso", "lote_id", "dias_atraso",
-                 "nueva_fecha", "recurso", "fenomeno", "inicio", "fin", "duracion_dias", "falta"],
-    "properties": {
-        "tipo": {"type": "string", "enum": TIPOS, "description": "Tipo de imprevisto del motor"},
-        "no_llego": {"type": "boolean", "description": "SUPPLY_DELAY: el material debía llegar y no llegó"},
-        "material": _dato({"type": "string", "enum": ["hormigon", "acero"]}, "Material del lote"),
-        "elemento": _dato({"type": "string", "enum": ["muros", "losa"]}, "Elemento del hormigón"),
-        "piso": _dato({"type": "integer"}, "Número de piso"),
-        "lote_id": _dato({"type": "string"}, "Código del lote del catálogo, si el mensaje lo identifica"),
-        "dias_atraso": _dato({"type": "integer"}, "Días de atraso dichos en el texto"),
-        "nueva_fecha": _dato({"type": "string", "format": "date"}, "Nueva fecha de entrega, AAAA-MM-DD"),
-        "recurso": _dato({"type": "string"}, "Recurso detenido: «grua» u otro (cuadrilla, bomba...)"),
-        "fenomeno": _dato({"type": "string", "enum": ["lluvia", "viento"]}, "Fenómeno climático"),
-        "inicio": _dato({"type": "string", "format": "date"}, "Día en que parte la detención"),
-        "fin": _dato({"type": "string", "format": "date"}, "Día en que se vuelve a trabajar"),
-        "duracion_dias": _dato({"type": "integer"}, "Duración en días, si no hay fecha de término"),
-        "falta": {"type": ["string", "null"], "description": "Dato clave que el mensaje no dice"},
-    },
-}
+CAMPOS = ("tipo", "no_llego", "material", "elemento", "piso", "lote_id", "dias_atraso",
+          "nueva_fecha", "recurso", "fenomeno", "inicio", "fin", "duracion_dias", "falta")
 
 INSTRUCCIONES = """Eres el traductor del chat de obra de ConstructIQ. Lees lo que escribe o dicta \
 un jefe de obra chileno (a veces transcrito de voz, con muletillas como «oye», «mira», «lo que pasa \
 es que») y lo traduces a un único imprevisto en JSON. No decides ni recomiendas nada.
 
+Devuelve solo un objeto JSON con "tipo" obligatorio. Omite campos ausentes. Ejemplo:
+{"tipo":"SUPPLY_DELAY","dias_atraso":{"valor":5,"fragmento":"5 días"}}
+Campos con valor y fragmento: material (hormigon/acero), elemento (muros/losa), recurso (grua u otro),
+fenomeno (lluvia/viento), lote_id, piso, dias_atraso y duracion_dias (estos tres últimos enteros),
+nueva_fecha (entrega), inicio y fin (retorno), fechas AAAA-MM-DD.
+Campos simples opcionales: no_llego (booleano si no llegó), falta (texto).
 Reglas:
-- Usa solo lo que dice el texto. Si un dato no está, déjalo en null. Nunca completes con el catálogo \
-un dato que el jefe no dijo, salvo lote_id cuando el texto identifica un lote sin ambigüedad.
+- Usa solo lo que dice el texto. Si un dato no está, omítelo. Copia lote_id solo si aparece explícito o elige una opción inequívoca.
 - Cada valor lleva en "fragmento" el trozo copiado literalmente del texto que lo respalda.
 - El número que va después de «piso», «sector», «nivel» o «número» es el piso o el sector, nunca una \
 fecha ni días de atraso.
@@ -125,9 +99,6 @@ class Contexto:
 
 def _prompt(texto: str, hoy: date, ctx: Contexto) -> str:
     partes = [f"Hoy es {hoy.isoformat()} ({['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][hoy.weekday()]})."]
-    if ctx.catalogo:
-        partes.append("Lotes de la obra:\n" + "\n".join(
-            f"- {l['lote_id']}: {l['nombre']} (entrega {l['entrega']})" for l in ctx.catalogo))
     if ctx.pregunta:
         partes.append(f"Mensaje anterior del jefe: «{ctx.texto_anterior}»\nPregunta pendiente del chat: "
                       f"«{ctx.pregunta}»" + (f"\nOpciones ofrecidas: {', '.join(ctx.opciones)}" if ctx.opciones else ""))
@@ -136,31 +107,6 @@ def _prompt(texto: str, hoy: date, ctx: Contexto) -> str:
 
 
 # ------------------------------------------------------------------ backends
-class BackendAnthropic:
-    """Claude Haiku con el SDK oficial y salida estructurada."""
-    nombre = "anthropic"
-
-    def __init__(self, modelo: Optional[str] = None, cliente: Any = None):
-        self.modelo = modelo or os.getenv("CONSTRUCTIQ_EXTRACTOR_MODELO") or MODELO_HAIKU
-        self._cliente = cliente
-
-    def cliente(self, timeout_s: float):
-        if self._cliente is None:
-            import anthropic  # opcional: sin el paquete, el extractor vuelve a las reglas
-            self._cliente = anthropic.Anthropic(max_retries=0)
-        return self._cliente.with_options(timeout=timeout_s, max_retries=0)
-
-    def traducir(self, prompt: str, timeout_s: float) -> dict:
-        respuesta = self.cliente(timeout_s).messages.create(
-            model=self.modelo, max_tokens=1024, system=INSTRUCCIONES,
-            thinking={"type": "disabled"},  # traducción corta: la latencia importa más (voz ~7 s + motor ~6 s)
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": ESQUEMA}},
-            messages=[{"role": "user", "content": prompt}])
-        if respuesta.stop_reason in ("refusal", "max_tokens"):
-            raise ValueError(f"respuesta incompleta del modelo ({respuesta.stop_reason})")
-        return json.loads(next(b.text for b in respuesta.content if b.type == "text"))
-
-
 class BackendProveedor:
     """Un ``LLMProvider`` del agente (NVIDIA, Groq u Ollama): el JSON se pide en el prompt."""
 
@@ -169,31 +115,31 @@ class BackendProveedor:
         self.nombre = getattr(proveedor, "name", "proveedor")
 
     def traducir(self, prompt: str, timeout_s: float) -> dict:
-        mensajes = [{"role": "system", "content": INSTRUCCIONES + "\n\nEsquema JSON de salida:\n"
-                     + json.dumps(ESQUEMA, ensure_ascii=False)},
+        mensajes = [{"role": "system", "content": INSTRUCCIONES},
                     {"role": "user", "content": prompt}]
         r = self.proveedor.chat(mensajes, tools=None, timeout_s=timeout_s)
-        contenido = (r or {}).get("content") or ""
-        m = re.search(r"\{.*\}", contenido, re.S)
-        if not m:
-            raise ValueError("el proveedor no devolvió JSON")
-        return json.loads(m.group(0))
+        if r.get("tool_calls") or r.get("finish_reason") not in (None, "stop"):
+            raise ValueError("respuesta incompleta o inesperada")
+        contenido = r["content"].strip()
+        bloque = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", contenido, re.S)
+        js = json.loads(bloque[1] if bloque else contenido)
+        if (not isinstance(js, dict) or js.get("tipo") not in TIPOS or set(js).difference(CAMPOS)
+                or not isinstance(js.get("no_llego", False), bool)):
+            raise ValueError("formato de evento inválido")
+        return js
 
 
-def backend_desde_entorno() -> Optional[Any]:
-    """``CONSTRUCTIQ_EXTRACTOR``: reglas | anthropic | nvidia | auto (por defecto).
-
-    En auto: Anthropic si hay ``ANTHROPIC_API_KEY``; si no, NVIDIA si ``CONSTRUCTIQ_LLM=nvidia``; si no, reglas.
-    """
+def backend_desde_entorno() -> Optional[BackendProveedor]:
+    """En auto solo se consulta NVIDIA cuando el agente lo tiene habilitado."""
     modo = os.getenv("CONSTRUCTIQ_EXTRACTOR", "auto").lower()
     if modo == "reglas":
         return None
-    if modo == "anthropic" or (modo == "auto" and os.getenv("ANTHROPIC_API_KEY")):
-        return BackendAnthropic()
     if modo == "nvidia" or (modo == "auto" and os.getenv("CONSTRUCTIQ_LLM", "").lower() == "nvidia"):
         try:
             from constructiq.agents.llm import NvidiaProvider
-            return BackendProveedor(NvidiaProvider(role=os.getenv("CONSTRUCTIQ_EXTRACTOR_ROL", "chat")))
+            return BackendProveedor(NvidiaProvider(
+                role=os.getenv("CONSTRUCTIQ_EXTRACTOR_ROL", "chat"),
+                model=os.getenv("NVIDIA_EXTRACTOR_MODEL") or None))
         except Exception as error:  # sin key o sin modelo configurado: reglas
             log.warning("Extractor LLM no disponible (%s): se usan las reglas", error)
     return None
@@ -341,19 +287,26 @@ class ExtractorLLM:
         self.respaldo = respaldo or ExtractorReglas()
         self.nombre = f"llm-{getattr(backend, 'nombre', 'backend')}"
         self.ultimo_ms: Optional[int] = None
+        self._pausa_hasta = 0.0
+        self.omitidas_pausa = 0
         self.ultimo_error: Optional[str] = None
 
     def extraer(self, mensaje: MensajeTerreno, hoy: date, contexto: Optional[Contexto] = None,
                 respaldo: Optional[MensajeTerreno] = None) -> ReporteTerreno:
         """``respaldo``: el mensaje que analizan las reglas si el LLM no está (por defecto, ``mensaje``)."""
+        inicio = reloj.monotonic()
+        if inicio < self._pausa_hasta:
+            self.omitidas_pausa += 1
+            self.ultimo_ms = 0
+            return self.respaldo.extraer(respaldo or mensaje, hoy)
         ctx = contexto or Contexto()
         if not ctx.catalogo:
             ctx.catalogo = self.catalogo()
-        inicio = reloj.monotonic()
         try:
             prompt = _prompt(mensaje.texto, hoy, ctx)
             if not self._cupo.acquire(blocking=False):
-                raise TimeoutError("consulta anterior en curso")
+                self.ultimo_error = "TimeoutError"
+                return self.respaldo.extraer(respaldo or mensaje, hoy)
             salida = Future()
 
             def consultar():
@@ -374,6 +327,8 @@ class ExtractorLLM:
             self.ultimo_error = None
             return reporte
         except Exception as error:  # sin key, sin red, lento o JSON inválido: las reglas de siempre
+            if isinstance(error, (TimeoutError, ConnectionError, LLMError)):
+                self._pausa_hasta = reloj.monotonic() + PAUSA_S
             self.ultimo_error = type(error).__name__
             log.warning("Extractor LLM no disponible (%s): se usan las reglas", self.ultimo_error)
             return self.respaldo.extraer(respaldo or mensaje, hoy)
