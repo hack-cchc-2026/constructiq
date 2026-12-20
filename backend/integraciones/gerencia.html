@@ -414,7 +414,7 @@ function visor(v) {
   estadosVistos = Object.fromEntries(v.pisos.map(p => [p.piso, ((p.imprevisto_abierto ?? p.afectado) ? "afectado" : p.estado) + p.en_riesgo]));
   $("sub-visor").textContent = `${v.total_pisos} pisos · cada piso con su estado frente al plan base.`;
   $("avance-pct").innerHTML = `${num(v.avance_pct)}<small> %</small>`;
-  $("avance-tipo").textContent = v.tipo_avance === "programado" ? "Avance programado a la fecha" : "Avance real";
+  $("avance-tipo").textContent = {programado: "Avance programado a la fecha", simulado: "Avance simulado a la fecha"}[v.tipo_avance] || "Avance real";
   $("avance-barra").querySelector("i").style.width = `${Math.min(100, v.avance_pct)}%`;
   $("avance-barra").setAttribute("aria-valuenow", v.avance_pct);
   $("avance-pie").textContent = `${v.rotulo}. ${v.pisos_terminados} de ${v.total_pisos} pisos terminados.`;

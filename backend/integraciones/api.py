@@ -12,18 +12,21 @@ Para sumarlo a otra app con una Integracion existente:
 
 Demo local (caso base, programa verificado del motor, sesión que se puede reiniciar):
     python -m uvicorn backend.integraciones.api:crear_app_demo --factory --port 8732
+    GET  /                         portada: chat del jefe de obra y vista de gerencia
     GET  /terreno/chat             chat web para el celular
     POST /terreno/demo/reiniciar   deja la sesión limpia, sin novedades ni riesgos abiertos
+El reloj de abastecimiento parte el 2027-07-01 (``CONSTRUCTIQ_DEMO_FECHA``) y el reinicio vuelve a esa fecha.
 Los tiempos de cálculo se ajustan con CONSTRUCTIQ_TERRENO_TIEMPO_S, _CP_S e _HIPOTESIS_S (config.py).
 """
 from __future__ import annotations
 
 import copy
+import os
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from threading import Thread
-from typing import Callable, Optional
+from typing import Callable, Literal, Optional, Union
 
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -113,6 +116,31 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
 
 
 # ---------------------------------------------------------------------- demo
+ENV_DEMO_FECHA = "CONSTRUCTIQ_DEMO_FECHA"
+# Caso de 12 pisos: los primeros pisos ya avanzan (la torre de gerencia no parte gris) y HO-P6,
+# comprometido para el 6 de agosto, todavía no llega, así que la frase de la demo sigue sirviendo.
+FECHA_DEMO = date(2027, 7, 1)
+PORTADA = Path(__file__).with_name("portada.html")
+
+
+def fecha_demo_desde_entorno(pisos: Optional[int] = None) -> Optional[date]:
+    """Fecha con que parte el reloj de abastecimiento de la demo.
+
+    ``CONSTRUCTIQ_DEMO_FECHA``: una fecha ISO (2027-07-01) o ``inicio`` para partir con el reloj del caso
+    (1 de marzo). Sin la variable, ``FECHA_DEMO`` para el caso de 12 pisos; con otro número de pisos
+    las fechas de entrega son otras, así que parte con el reloj del caso.
+    """
+    valor = os.getenv(ENV_DEMO_FECHA, "").strip()
+    if valor.lower() == "inicio":
+        return None
+    if valor:
+        try:
+            return date.fromisoformat(valor)
+        except ValueError as error:
+            raise ValueError(f"{ENV_DEMO_FECHA} debe ser una fecha AAAA-MM-DD o «inicio»: {valor!r}") from error
+    return FECHA_DEMO if pisos is None else None
+
+
 @lru_cache(maxsize=4)
 def _programa_base(pisos: Optional[int], cfg_clave: tuple, baseline_s: float):
     """Caso base y programa verificado del motor. Se calcula una vez por proceso."""
@@ -176,18 +204,25 @@ def nueva_sesion(pisos: Optional[int] = None, fecha: Optional[date] = None,
 
 
 class Reinicio(BaseModel):
+    """Sin ``fecha``, el reinicio vuelve a la fecha con que partió la demo; ``null`` es el inicio del caso."""
     model_config = ConfigDict(extra="forbid")
     fecha: Optional[date] = None
 
 
 def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None,
-                   baseline_s: float = 10, time_budget_s: Optional[float] = None) -> FastAPI:
-    """Sin argumentos, los tiempos de cálculo salen de ``ConfigCalculo.desde_entorno()``."""
+                   baseline_s: float = 10, time_budget_s: Optional[float] = None,
+                   fecha: Union[date, None, Literal["entorno"]] = "entorno") -> FastAPI:
+    """Sin argumentos, los tiempos de cálculo salen de ``ConfigCalculo.desde_entorno()``.
+
+    ``fecha``: con qué día parte el reloj de abastecimiento, y al que vuelve «Reiniciar». Por defecto,
+    ``fecha_demo_desde_entorno(pisos)``; ``None`` parte con el reloj del caso.
+    """
     calculo = ConfigCalculo.desde_entorno()
     motor_cfg = calculo.motor_cfg() if motor_cfg is None else motor_cfg
     time_budget_s = calculo.time_budget_s if time_budget_s is None else time_budget_s
+    fecha_inicial = fecha_demo_desde_entorno(pisos) if fecha == "entorno" else fecha
     opciones = dict(pisos=pisos, motor_cfg=motor_cfg, baseline_s=baseline_s, time_budget_s=time_budget_s)
-    estado = {"sesion": nueva_sesion(**opciones)}
+    estado = {"sesion": nueva_sesion(fecha=fecha_inicial, **opciones)}
     if ConfigVoz.desde_entorno().precargar:  # ~10 s en CPU; en segundo plano para no atrasar el inicio
         Thread(target=precargar_todo, name="precarga-voz", daemon=True).start()
     app = FastAPI(title="ConstructIQ · Canal de terreno (demo)")
@@ -199,7 +234,8 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
     @app.post("/terreno/demo/reiniciar", tags=["terreno"])
     def reiniciar(body: Optional[Reinicio] = None):
         try:
-            estado["sesion"] = nueva_sesion(fecha=body.fecha if body else None, **opciones)
+            pedida = body is not None and "fecha" in body.model_fields_set
+            estado["sesion"] = nueva_sesion(fecha=body.fecha if pedida else fecha_inicial, **opciones)
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
         svc = estado["sesion"].svc
@@ -211,6 +247,10 @@ def crear_app_demo(pisos: Optional[int] = None, motor_cfg: Optional[dict] = None
             return estado["sesion"].integracion.comparar(propuesta_id)
         except KeyError as error:
             raise HTTPException(404, "Propuesta desconocida") from error
+
+    @app.get("/", include_in_schema=False)
+    def portada():
+        return FileResponse(PORTADA, headers={"Cache-Control": "no-store"})
 
     @app.get("/terreno/chat", include_in_schema=False)
     def chat():

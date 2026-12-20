@@ -9,6 +9,8 @@ Bloques, de arriba hacia abajo:
    la ``original_schedule`` de la primera propuesta aprobada).
 2. Visor de la obra: cada piso terminado, en curso, pendiente o atrasado. La demo no registra
    avance real: se usa el avance programado a la fecha (reloj de abastecimiento) y se rotula así.
+   Si el motor ya congeló el avance al corte de una propuesta y abastecimiento es la simulación
+   (``auto_avance``), se rotula «Avance simulado a la fecha»: tampoco es avance real.
 3. Principales riesgos de desviación: los lotes con más impacto y su holgura
    (``Integracion.sensibilidad``): hasta cuándo pueden llegar sin mover el término.
 4. Principales desviaciones: pisos que terminan después que en el plan base, con la causa (el
@@ -105,7 +107,7 @@ class Visor(_Base):
     total_pisos: int
     pisos_terminados: int
     avance_pct: float
-    tipo_avance: Literal["programado", "real"]
+    tipo_avance: Literal["programado", "simulado", "real"]
     rotulo: str
 
 
@@ -267,6 +269,26 @@ def _actividad(tramos: list, ahora: int, real: bool) -> Optional[str]:
         abiertas = [(s.start_h, a.id) for a, s in tramos if s.start_h >= ahora
                     and (not real or a.status == ActivityStatus.PLANNED)]
     return min(abiertas)[1] if abiertas else None
+
+
+def texto_recuperacion(propuesta, alternativa) -> str:
+    """Lo que logró una reprogramación aprobada frente al atraso que dejaba no decidir.
+
+    «Recupera los 7 días: el término no se mueve», «Recupera 1 de 7 días (término +6 días)».
+    """
+    queda = _dias(alternativa.makespan_h - propuesta.baseline_makespan_h)
+    sin = _dias(max(0, propuesta.passive_makespan_h - propuesta.baseline_makespan_h))
+    if sin <= 0:
+        return ("El término no se mueve" if queda == 0 else
+                f"Término {'+' if queda > 0 else '−'}{_texto_dias(queda)} frente al programa de entonces")
+    if queda <= 0:
+        todo = "el día" if sin == 1 else f"los {_texto_dias(sin)}"
+        return (f"Recupera {todo}: el término no se mueve" if queda == 0 else
+                f"Recupera {todo} y adelanta el término {_texto_dias(queda)}")
+    recupera = _dias(max(0, sin - queda) * 24)
+    if recupera <= 0:
+        return f"No recupera el atraso: término +{_texto_dias(queda)}"
+    return f"Recupera {recupera:g} de {_texto_dias(sin)} (término +{_texto_dias(queda)})".replace(".", ",")
 
 
 def _causa(propuesta, respuesta) -> str:
@@ -457,6 +479,9 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
     # 2. Visor
     rangos, rangos_base = _rangos(proyecto, programa), _rangos(proyecto, base)
     real = any(a.status != ActivityStatus.PLANNED for a in proyecto.activities)
+    # Con la simulación de abastecimiento, el estado de las partidas lo pone el motor al congelar el
+    # programa en el corte (reloj de la simulación), no un reporte de terreno.
+    simulado = real and getattr(svc, "auto_avance", False)
     ahora = _hora_de(proyecto, hoy)
     pisos_riesgo = {r.piso for r in riesgos if r.en_riesgo and r.piso is not None}
     motivos = [p.id for p in abiertas] + [p.id for _, p, _ in aprobaciones if p is not None]
@@ -498,8 +523,10 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
     visor = Visor(
         pisos=pisos, total_pisos=len(pisos), pisos_terminados=sum(p.avance_pct >= 100 for p in pisos),
         avance_pct=round(100 * hecho_total / peso_total, 1) if peso_total else 0.0,
-        tipo_avance="real" if real else "programado",
-        rotulo=("Avance real registrado" if real else
+        tipo_avance="simulado" if simulado else "real" if real else "programado",
+        rotulo=(f"Avance simulado al {fecha_larga(hoy)}: el motor lo congela en el corte de la simulación "
+                "de abastecimiento; la demo no registra avance real" if simulado else
+                "Avance real registrado" if real else
                 f"Avance programado al {fecha_larga(hoy)}: la demo no registra avance real"))
 
     # 4. Desviaciones: pisos que terminan después que en el plan base, con su causa
@@ -574,8 +601,7 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
             tipo="replanificacion", estado="aprobada", referencia=h["proposal"],
             titulo=f"{alt.label} (versión {h['version']})", detalle=_causa(p, respuestas.get(p.id)),
             impacto_dias=_dias(alt.makespan_h - p.baseline_makespan_h),
-            impacto_texto=f"Término {'+' if alt.makespan_h > p.baseline_makespan_h else ''}"
-                          f"{_texto_dias(_dias(alt.makespan_h - p.baseline_makespan_h))} frente al programa de entonces",
+            impacto_texto=texto_recuperacion(p, alt),
             costo_clp=alt.cost_clp, costo_texto=f"${alt.cost_clp:,}".replace(",", "."),
             aprueba=f"Aprobada por {h['user']}"))
 

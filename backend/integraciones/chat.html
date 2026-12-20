@@ -67,6 +67,8 @@
   }
   .reiniciar:hover { color: var(--texto); border-color: var(--tenue); }
   .altavoz { width: 40px; padding: 0; font-size: 16px; }
+  /* Celular angosto: «Reiniciar» queda solo con el ícono para que se lea el estado del agente. */
+  @media (max-width: 420px) { #reiniciar { min-width: 44px; } #reiniciar .txt { display: none; } }
 
   /* ---------- conversación ---------- */
   main {
@@ -261,7 +263,7 @@
       <span>Agente de obra · en línea</span>
     </div>
     <button class="reiniciar altavoz" id="altavoz" type="button" aria-pressed="true" title="Respuestas en voz alta">🔊</button>
-    <button class="reiniciar" id="reiniciar" type="button" title="Reiniciar la demo">↺ Reiniciar</button>
+    <button class="reiniciar" id="reiniciar" type="button" title="Reiniciar la demo" aria-label="Reiniciar la demo">↺<span class="txt"> Reiniciar</span></button>
   </header>
   <main id="log" aria-live="polite"></main>
   <div class="modo" id="modo" aria-live="polite">

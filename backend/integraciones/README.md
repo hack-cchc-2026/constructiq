@@ -22,6 +22,7 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `ajuste.py` | Condiciones del jefe de obra («no puedo gastar más de 800 mil», «sin horas extra») a `FeedbackConstraints`, con el monto leído por reglas propias |
 | `analisis.py` | Objeto del panel «Ver análisis del agente» ([contrato](../../docs/contrato_analisis.md)): actividad, restricciones, alternativas, Pareto, costos y riesgos, diagnóstico |
 | `gerencia.py`, `gerencia.html` | Vista de gerencia en `GET /terreno/gerencia`: estado del programa, visor de la torre, riesgos, desviaciones, acciones, presupuesto y caso real |
+| `portada.html` | Portada en `GET /`: dos botones, «Chat del jefe de obra» y «Gerencia» |
 | `static/visor3d.js`, `static/vendor/three/` | Visor 3D de la torre (Three.js r180 vendorizado, sin CDN), servido en `GET /terreno/gerencia/static/…` |
 
 ## Demo
@@ -32,11 +33,15 @@ Desde la raíz, con el motor y el agente instalados (`requirements.txt`) y las d
 .venv\Scripts\python.exe -m uvicorn backend.integraciones.api:crear_app_demo --factory --port 8732
 ```
 
-Abrir http://127.0.0.1:8732/terreno/chat (desde el celular, con la IP del computador en la misma red y `--host 0.0.0.0`). Es un solo archivo HTML, sin frameworks ni build: burbujas, botones grandes para aprobar, ejemplos de la demo con un toque y un botón para reiniciar. La fuente Mona Sans se carga desde Google Fonts y, sin internet, se usa la del sistema.
+Con GPU NVIDIA en Windows, `scripts\demo-gpu.ps1` hace lo mismo con la voz en la GPU (ver [Voz con GPU](#voz-con-gpu)).
 
-La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y la propuesta de la frase de la demo unos 5 s con recuperación rápida (ver [Tiempos de cálculo](#tiempos-de-cálculo)). `POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Acepta `{"fecha": "2027-03-06"}` para avanzar el reloj de abastecimiento. `GET /terreno/demo/lotes` muestra el estado de los lotes. Cada sesión registra un corte de bodega simulado del día en 0 kg (`SIM-BOD-DEMO`): sin corte, abastecimiento no propone atrasos de acero y pide el inventario (P0 de abastecimiento).
+Abrir http://127.0.0.1:8732/: la portada lleva al chat del jefe de obra (`/terreno/chat`) y a la vista de gerencia (`/terreno/gerencia`). Desde el celular, con la IP del computador en la misma red y `--host 0.0.0.0`. El chat es un solo archivo HTML, sin frameworks ni build: burbujas, botones grandes para aprobar, ejemplos de la demo con un toque y un botón para reiniciar. La fuente Mona Sans se carga desde Google Fonts y, sin internet, se usa la del sistema.
 
-**Caso 1: imprevisto con propuesta.** El reloj de la sesión es el 1 de marzo de 2027 y HO-P6 está comprometido para el 6 de agosto.
+La app parte con el caso base de 12 pisos y el programa verificado del motor. Calcular la línea base demora unos 12 s al iniciar y la propuesta de la frase de la demo unos 5 s con recuperación rápida (ver [Tiempos de cálculo](#tiempos-de-cálculo)). **Reloj de la demo.** El reloj de abastecimiento parte el **1 de julio de 2027**: los primeros pisos ya avanzan, así que la torre de gerencia no parte gris, y HO-P6 (6 de agosto) todavía no llega. Se cambia con `CONSTRUCTIQ_DEMO_FECHA=2027-05-03`, o `CONSTRUCTIQ_DEMO_FECHA=inicio` para partir con el reloj del caso (1 de marzo). La fecha por defecto es la del caso de 12 pisos: con otro número de pisos (`crear_app_demo(pisos=2)`, las pruebas) parte con el reloj del caso salvo que se declare la variable. El 1 de julio, «El hormigón del piso 6 viene atrasado 5 días» dio +7 → 0 días, $0 y 6 cambios en 5,0 s (una corrida, 19 dic 2026).
+
+`POST /terreno/demo/reiniciar` deja la sesión limpia, sin novedades ni riesgos abiertos, y no vuelve a calcular la línea base. Sin cuerpo (el botón «Reiniciar» del chat) vuelve a la fecha con que partió la demo. `{"fecha": "2027-07-06"}` avanza el reloj a otra fecha y `{"fecha": null}` vuelve al inicio del caso. Reiniciar también limpia la gerencia: versión 1, sin el rótulo «reprogramado» en el visor ni «Piso 6: motivó una propuesta del chat» (`test_demo.py`). `GET /terreno/demo/lotes` muestra el estado de los lotes. Cada sesión registra un corte de bodega simulado del día en 0 kg (`SIM-BOD-DEMO`): sin corte, abastecimiento no propone atrasos de acero y pide el inventario (P0 de abastecimiento).
+
+**Caso 1: imprevisto con propuesta.** El reloj de la sesión es el 1 de julio de 2027 y HO-P6 está comprometido para el 6 de agosto.
 
 ```json
 POST /terreno/mensaje
@@ -169,7 +174,7 @@ No lleva recursos ni asignaciones. Se escribe con `xml.etree` de la biblioteca e
 | 2. Visor de la obra | Torre 3D en alambre isométrico, un volumen por piso (ver [Visor 3D](#visor-3d)). Al lado, la barra de avance | Verde terminado, cian en ejecución, naranjo atrasado o con un imprevisto abierto (con pulso), líneas tenues pendiente |
 | 3. Principales riesgos de desviación | Lotes en riesgo y las próximas entregas, hasta 5, ordenados por impacto. La holgura sale de `Integracion.sensibilidad`: «HO-P7 puede atrasarse hasta el 12 de agosto sin mover el término» | Rojo si el lote ya mueve el término, ámbar si está en riesgo o tiene 2 días de holgura o menos |
 | 4. Principales desviaciones | Pisos que terminan después que en el plan base, con días y causa. El piso del lote lleva el aviso del chat. Los de arriba dicen «Arrastre de Hormigón de muros, piso 6». Los de abajo, si la reprogramación los movió, dicen «Reprogramación por…» | Rojo sobre 7 días |
-| 5. Propuestas de acción de mejora | Propuestas abiertas del motor, «pendiente de decisión», con las mismas opciones que el chat. Gestiones de abastecimiento para los lotes en riesgo (`logistica.informe`), con su responsable. Las últimas decisiones aprobadas. Cada una con impacto en días, costo y quién aprueba | — |
+| 5. Propuestas de acción de mejora | Propuestas abiertas del motor, «pendiente de decisión», con las mismas opciones que el chat. Gestiones de abastecimiento para los lotes en riesgo (`logistica.informe`), con su responsable. Las últimas decisiones aprobadas, con lo que recuperaron del atraso que dejaba no decidir: «Recupera los 7 días: el término no se mueve» o «Recupera 1 de 7 días (término +6 días)». Cada una con impacto en días, costo y quién aprueba | — |
 | 6. Presupuesto | Base contra costo estimado vigente, desviación en $ y %, y la suma de los cambios aprobados | Gris si falta un dato para valorizar, rojo sobre 5 % |
 
 ### Visor 3D
@@ -184,7 +189,7 @@ No lleva recursos ni asignaciones. Se escribe con `xml.etree` de la biblioteca e
 
 Se probó en Edge sin ventana (SwiftShader) con la demo de 12 pisos: torre, ficha, transición al aprobar HO-P6, movimiento reducido y respaldo sin WebGL. `test_el_visor_3d_se_sirve_sin_internet` comprueba que los módulos se sirvan como JavaScript y que no haya scripts desde internet.
 
-**Avance.** La demo no registra avance real: todas las actividades están `PLANNED`. El visor calcula el avance programado al día de la obra (reloj de abastecimiento), ponderado por duración, y lo rotula «Avance programado a la fecha». Si alguna actividad trae avance real, usa ese y lo rotula «Avance real».
+**Avance.** La demo no registra avance real: todas las actividades parten `PLANNED`. El visor calcula el avance programado al día de la obra (reloj de abastecimiento), ponderado por duración, y lo rotula «Avance programado a la fecha». Al calcular una propuesta, el motor congela el avance en el corte (`freeze_progress`): las partidas anteriores al reloj de la simulación quedan terminadas o en curso. Ese avance sale de la simulación de abastecimiento (`auto_avance`), no de un reporte de terreno, y se rotula «Avance simulado a la fecha». Solo sin la simulación se rotula «Avance real».
 
 **Lo que falta queda «Sin dato».** El caso base no trae presupuesto en pesos ni costo diario, y el agente no inventa datos. El equipo puede declarar dos supuestos:
 - `CONSTRUCTIQ_COSTO_DIARIO_CLP`, o `budget.daily_avoidable_cost_clp` en el proyecto, valoriza los días de atraso.
@@ -305,13 +310,28 @@ Los modelos se descargan la primera vez: Whisper `large-v3-turbo` (~1,6 GB) y `s
 
 En total, ~3,7 GB de RAM con los tres modelos cargados.
 
-- **El texto en vivo cuesta ~1,5 s al soltar en CPU:** el último parcial sigue ocupando núcleos cuando arranca el final. Con `CONSTRUCTIQ_VOZ_MODELO_PARCIAL=` (vacía) se desactiva: no hay texto mientras se habla y el final llega antes. Con GPU las dos cosas deberían bajar a menos de 1 s (no medido).
+- **El texto en vivo cuesta ~1,5 s al soltar en CPU:** el último parcial sigue ocupando núcleos cuando arranca el final. Con `CONSTRUCTIQ_VOZ_MODELO_PARCIAL=` (vacía) se desactiva: no hay texto mientras se habla y el final llega antes. Con GPU el texto final baja a menos de medio segundo (ver [Voz con GPU](#voz-con-gpu)); el texto en vivo con GPU no se midió.
 - **Calidad del texto en vivo:** `small` es solo una vista previa y se equivoca bastante con voz sintética («Hay que sustenderlo»); el texto que queda es el de turbo.
 - **turbo frente a large-v3:** turbo tarda la mitad (5,5 a 6,8 s contra 9,5 a 12 s por nota de 4 a 7 s) y usa la mitad de RAM (2,1 contra 4,1 GB), con la misma calidad en las notas de prueba. Whisper procesa siempre una ventana de 30 s, así que una nota corta cuesta casi lo mismo que una de 20 s; beam 1 no lo acelera.
 - **Falta probar con voces reales:** las notas de prueba son voz sintética (espeak-ng). Falta medir con grabaciones reales desde la obra.
 - **El micrófono del navegador exige HTTPS o `localhost`.** Desde el celular por la IP de la red local (`http://192.168…`) no hay micrófono: el botón abre el selector de archivos, donde se puede usar la grabadora del teléfono o una nota de voz de WhatsApp. Para pulsar y hablar desde el celular hace falta servir la demo con HTTPS (por ejemplo, un túnel).
 - **Licencias:** faster-whisper y los modelos Whisper son MIT; Kokoro es Apache 2.0 y kokoro-onnx MIT. Para el español, Kokoro usa phonemizer y espeak-ng, que son GPL-3.
 - **Pruebas con modelos reales:** `pytest backend/integraciones/test_voz.py -m benchmark -s` (necesita espeak-ng y ffmpeg). La voz de Kokoro se verifica pasándola de vuelta por Whisper.
+
+### Voz con GPU
+
+Con una GPU NVIDIA, Whisper corre en CUDA con float16. En Windows, CTranslate2 necesita las DLL de cuBLAS y cuDNN, que vienen en ruedas de pip:
+
+```powershell
+.venv\Scripts\python.exe -m pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"
+powershell -ExecutionPolicy Bypass -File scripts\demo-gpu.ps1          # agrega -Red para abrirla desde el celular
+```
+
+`scripts/demo-gpu.ps1` agrega al `PATH` `.venv\Lib\site-packages\nvidia\cublas\bin` y `\cudnn\bin` (relativos a la raíz del repo), pone `CONSTRUCTIQ_VOZ_PRECARGAR=1` y `CONSTRUCTIQ_VOZ_DISPOSITIVO=cuda` y levanta uvicorn en el puerto 8732.
+
+**Medición (Ignacio, RTX 4060 Laptop):** una nota de 3 s se transcribe en 0,42 a 0,46 s con large-v3-turbo (2,5 s la primera vez, al iniciar CUDA), frente a 5,5 a 6,3 s en CPU.
+
+**Si CUDA falla.** Con `CONSTRUCTIQ_VOZ_DISPOSITIVO=auto` (el valor por defecto), si hay GPU pero CUDA falla al cargar el modelo o al transcribir (por ejemplo, «Library cublas64_12.dll is not found or cannot be loaded», que aparece recién al decodificar la primera nota), el modelo se recarga en la CPU, se transcribe de nuevo la misma nota y queda una advertencia en el log. Los demás modelos (texto en vivo) cargan directo en la CPU desde entonces. El WebSocket no se corta: en el peor caso responde `{"tipo": "error"}` con un mensaje. Con `cuda` explícito (el script) no se cambia de dispositivo: si faltan las DLL, el error queda en el log y la nota responde que la GPU no pudo transcribirla y que se escriba el mensaje (503).
 
 ## Pendientes
 

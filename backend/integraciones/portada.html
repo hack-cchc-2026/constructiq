@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050607">
+<title>ConstructIQ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  :root { --fondo: #050607; --panel: #0c0f11; --borde: #1c2226; --texto: #eef1f3; --tenue: #8b959c;
+          --naranja: #FF6B1A; --naranja-hover: #ff8340; --cian: #43C6DB; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--fondo); color: var(--texto);
+    font-family: "Mona Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+    display: grid; place-items: center; min-height: 100dvh;
+    padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 36px; }
+  .marca { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 64px; height: 64px; border-radius: 18px; flex: none; display: grid; place-items: center;
+    background: var(--naranja); color: var(--fondo); font-weight: 800; font-size: 22px; letter-spacing: -0.02em;
+  }
+  h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+  .marca p { margin: 4px 0 0; color: var(--tenue); font-size: 15px; }
+  nav { display: flex; flex-direction: column; gap: 14px; }
+  a.boton {
+    display: flex; flex-direction: column; gap: 4px; justify-content: center;
+    min-height: 96px; padding: 18px 20px; border-radius: 18px; text-decoration: none;
+    color: var(--texto); border: 2px solid var(--naranja); background: transparent;
+  }
+  a.boton b { font-size: 22px; font-weight: 700; }
+  a.boton span { font-size: 15px; color: var(--tenue); }
+  a.boton.principal { background: var(--naranja); color: var(--fondo); }
+  a.boton.principal span { color: #3a1a06; }
+  a.boton:hover { border-color: var(--naranja-hover); }
+  a.boton.principal:hover { background: var(--naranja-hover); }
+  a.boton:active { transform: scale(.985); }
+  a.boton:focus-visible { outline: 3px solid var(--cian); outline-offset: 3px; }
+  footer { color: var(--tenue); font-size: 13px; }
+  @media (prefers-reduced-motion: reduce) { a.boton:active { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="marca">
+    <div class="logo" aria-hidden="true">CIQ</div>
+    <div>
+      <h1>ConstructIQ</h1>
+      <p>Replanificación de obra con el jefe de obra en el centro</p>
+    </div>
+  </div>
+  <nav>
+    <a class="boton principal" href="/terreno/chat">
+      <b>Chat del jefe de obra</b>
+      <span>Reportar un imprevisto y aprobar con un toque</span>
+    </a>
+    <a class="boton" href="/terreno/gerencia">
+      <b>Gerencia</b>
+      <span>Estado del programa, torre, riesgos y presupuesto</span>
+    </a>
+  </nav>
+  <footer>Hackathon CChC 2026 · demo local</footer>
+</main>
+</body>
+</html>
