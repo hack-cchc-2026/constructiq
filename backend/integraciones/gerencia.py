@@ -45,9 +45,9 @@ from backend.abastecimiento.logistica import informe
 from backend.abastecimiento.presupuesto import presupuesto, presupuesto_parcial
 from constructiq.domain.models import ActivityStatus, ApprovalStatus
 
-from .msproject import plan_aprobado
+from .msproject import fecha_termino, plan_aprobado
 from .nombres import presentar
-from .textos import con_resumen_chat
+from .textos import clp, con_resumen_chat, horas_en_dias, numero
 
 RAIZ = Path(__file__).resolve().parents[2]
 CASO_BASE = RAIZ / "data" / "caso_base.json"
@@ -138,7 +138,9 @@ class Desviacion(_Base):
 class Opcion(_Base):
     nombre: str
     dias: Optional[float] = Field(None, description="Atraso del término respecto del programa vigente")
-    costo_clp: Optional[int] = None
+    costo_clp: Optional[int] = Field(None, description="Costo extra (prima del motor)")
+    costo_texto: str = Field("", description="Costo total, el mismo texto del chat (textos.costo_opcion): "
+                                             "«$0 extra», «≈ $6,0 M por atraso», «costo extra sin dato»…")
     recomendada: bool = False
 
 
@@ -297,7 +299,7 @@ def _causa(propuesta, respuesta) -> str:
         return respuesta.resumen
     linea = next((l for l in propuesta.summary.splitlines()
                   if l.strip() and not l.startswith("Contingencias")), "")
-    return linea or f"Eventos {', '.join(propuesta.event_ids)}"
+    return linea or "Imprevisto reportado en terreno"
 
 
 # ---------------------------------------------------------------------- caso real
@@ -339,7 +341,7 @@ def _riesgo(fila: dict, curva: Optional[dict]) -> Riesgo:
                 disponible=fila["fecha_disponible_estimada"])
     if curva is None:
         return Riesgo(**base, semaforo="ambar" if fila["en_riesgo"] else "gris",
-                      texto=f"{fila['id']}: sin holgura calculada (sin partidas pendientes)")
+                      texto=f"{fila['id']}: sin margen calculado (no le quedan partidas pendientes)")
     impacto = curva["impacto_actual_h"]
     impacto_dias = None if impacto is None else _dias(impacto)
     limite, holgura = curva["fecha_limite_sin_impacto"], curva["holgura_dias"]
@@ -350,7 +352,7 @@ def _riesgo(fila: dict, curva: Optional[dict]) -> Riesgo:
         if limite:
             texto += f": tenía que llegar a más tardar el {fecha_larga(limite)}"
     elif limite is None:
-        semaforo, texto = "ambar", f"{lote} no tiene holgura: cualquier atraso mueve el término"
+        semaforo, texto = "ambar", f"{lote} no tiene margen: cualquier atraso mueve el término"
     elif holgura == 0:
         semaforo = "ambar"
         texto = f"{lote} no tiene margen: tiene que llegar a más tardar el {fecha_larga(limite)}"
@@ -378,27 +380,28 @@ def _presupuesto(proyecto, svc, primas: int, dias: float, diario: Optional[int],
         ref = presupuesto_parcial(svc, materiales, pisos_demo, tasa)
     if ref:
         base_clp = ref["total_clp"]
-        origen = "configurada" if valor_uf else "de referencia histórica"
-        base_fuente = f"Obra gruesa parcial · {pisos_demo} pisos · {ref['total_uf']} UF"
-        notas.extend([f"UF {origen} de {tasa} CLP. Precios del Anexo AB, p. 132. Moldajes estimados por piso.",
+        origen = "configurada" if valor_uf else "del contrato"
+        base_fuente = f"Obra gruesa parcial · {pisos_demo} pisos · {numero(ref['total_uf'], 2)} UF"
+        notas.extend([f"Valor de la UF {origen}: ${numero(tasa, 2)}. Precios del Anexo AB, p. 132. "
+                      "Moldajes estimados por piso.",
                       "Excluye fundaciones, escaleras, terminaciones, gastos generales, utilidad e IVA. "
-                      "Las primas del motor son supuestos de simulación."])
+                      "El costo extra de cada opción es una estimación de la simulación."])
         if diario is None:
             diario = escenario.diario_en_pesos(tasa)
-            notas.append(f"Atraso simulado con {escenario.evitable_pct} % de los gastos generales "
-                         f"de referencia ({round(diario)} CLP por día).")
+            notas.append(f"Cada día de atraso se valoriza en {clp(round(diario))} "
+                         f"(supuesto: {numero(escenario.evitable_pct, 4)} % de los gastos generales evitables).")
     elif proyecto.budget.limit_clp is not None:
-        base_clp, base_fuente = proyecto.budget.limit_clp, "Presupuesto de la obra (proyecto del motor)"
+        base_clp, base_fuente = proyecto.budget.limit_clp, "Presupuesto de la obra"
     elif pisos_demo:
         base_clp, base_fuente = None, "Sin referencia completa para los pisos seleccionados"
         notas.append("Revisar lotes, cantidades y precios de las seis partidas antes de valorizar.")
     elif base_uf is not None and valor_uf:
         base_clp = round(Decimal(base_uf) * valor_uf)
-        base_fuente = f"Materiales del alcance logístico a ${valor_uf:,} por UF (supuesto)".replace(",", ".")
+        base_fuente = f"Materiales de acero y hormigón a ${valor_uf:,} por UF (supuesto)".replace(",", ".")
     else:
         base_clp, base_fuente = None, "Sin dato: el proyecto no trae presupuesto base en pesos"
         if base_uf is not None:
-            notas.append("Los materiales del alcance logístico están en UF de 2012 (Anexo AB); sin valor UF "
+            notas.append("Los materiales de acero y hormigón están en UF de 2012 (Anexo AB); sin valor UF "
                          "no se suman a los pesos de los cambios")
     if dias > 0:
         atraso = (int((Decimal(str(dias)) * diario).to_integral_value(rounding=ROUND_HALF_UP))
@@ -455,8 +458,8 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
     titular = (f"Atrasado {_texto_dias(dias)}" if dias > 0 else
                f"Adelantado {_texto_dias(dias)}" if dias < 0 else "Al día")
     estado = Estado(semaforo="verde" if dias <= 0 else ("rojo" if dias > DESVIO_ROJO_DIAS else "ambar"),
-                    titular=titular, dias=dias, termino_vigente=en(programa.makespan_h).date(),
-                    termino_base=en(base.makespan_h).date(), pendiente_dias=pendiente or None)
+                    titular=titular, dias=dias, termino_vigente=fecha_termino(proyecto, programa.makespan_h),
+                    termino_base=fecha_termino(proyecto, base.makespan_h), pendiente_dias=pendiente or None)
 
     # 3. Riesgos (y datos de abastecimiento para el visor, acciones y presupuesto)
     with svc.lock:
@@ -525,8 +528,7 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
         pisos=pisos, total_pisos=len(pisos), pisos_terminados=sum(p.avance_pct >= 100 for p in pisos),
         avance_pct=round(100 * hecho_total / peso_total, 1) if peso_total else 0.0,
         tipo_avance="simulado" if simulado else "real" if real else "programado",
-        rotulo=(f"Avance simulado al {fecha_larga(hoy)}: el motor lo congela en el corte de la simulación "
-                "de abastecimiento; la demo no registra avance real" if simulado else
+        rotulo=(f"Avance simulado al {fecha_larga(hoy)}: la demo no registra avance real en terreno" if simulado else
                 "Avance real registrado" if real else
                 f"Avance programado al {fecha_larga(hoy)}: la demo no registra avance real"))
 
@@ -560,11 +562,16 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
     acciones = []
     for p in abiertas:
         r = respuestas.get(p.id)
+        # Costo de cada opción: el mismo costo total que el chat (prima + días de atraso × costo diario).
+        alts = {a.id: a for a in p.alternatives}
         if r is not None:
-            opciones = [Opcion(nombre=o.nombre, dias=o.dias_atraso, costo_clp=o.costo_clp, recomendada=o.recomendada)
+            opciones = [Opcion(nombre=o.nombre, dias=o.dias_atraso, costo_clp=o.costo_clp, recomendada=o.recomendada,
+                               costo_texto=o.costo_texto or (sesion.costo_alternativa(p, alts[o.alternativa_id])[1]
+                                                             if o.alternativa_id in alts else ""))
                         for o in r.alternativas]
         else:
-            opciones = [Opcion(nombre=a.label, dias=_dias(a.residual_delay_h or 0), costo_clp=a.cost_clp,
+            opciones = [Opcion(nombre=a.label, dias=_dias(max(0, a.makespan_h - p.baseline_makespan_h)),
+                               costo_clp=a.cost_clp, costo_texto=sesion.costo_alternativa(p, a)[1],
                                recomendada=a.id == p.recommended_id) for a in p.alternatives if a.approvable]
         visible = (next((o.alternativa_id for o in r.alternativas if o.recomendada), None)
                    if r is not None else p.recommended_id)
@@ -579,8 +586,7 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
                            f"Término +{_texto_dias(rec.dias)}, lo mismo que sin decidir" if rec.dias and rec.dias >= sin else
                            f"Término +{_texto_dias(rec.dias)} (sin decidir: +{_texto_dias(sin)})" if rec.dias else
                            f"Recupera todo el atraso (sin decidir: +{_texto_dias(sin)})"),
-            costo_clp=rec.costo_clp if rec else None,
-            costo_texto="" if rec is None or rec.costo_clp is None else f"${rec.costo_clp:,}".replace(",", "."),
+            costo_clp=rec.costo_clp if rec else None, costo_texto=rec.costo_texto if rec else "",
             aprueba=aprueba, opciones=opciones))
     for r in riesgos:
         t = gestiones.get(r.lote)
@@ -603,7 +609,7 @@ def resumen(sesion, costo_diario_clp: Optional[int] = None, valor_uf_clp: Option
             titulo=f"{alt.label} (versión {h['version']})", detalle=_causa(p, respuestas.get(p.id)),
             impacto_dias=_dias(alt.makespan_h - p.baseline_makespan_h),
             impacto_texto=texto_recuperacion(p, alt),
-            costo_clp=alt.cost_clp, costo_texto=f"${alt.cost_clp:,}".replace(",", "."),
+            costo_clp=alt.cost_clp, costo_texto=sesion.costo_alternativa(p, alt)[1],
             aprueba=f"Aprobada por {h['user']}"))
 
     return Resumen(obra=proyecto.name, hoy=hoy, version=plan.version, actualizado=datetime.now(),
@@ -639,7 +645,10 @@ def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = No
     @r.get("/gerencia/resumen", response_model=Resumen)
     def datos():
         try:
-            return presentar(resumen(sesion(), diario, uf, presupuesto_demo=presupuesto_demo).model_dump())
+            datos = presentar(resumen(sesion(), diario, uf, presupuesto_demo=presupuesto_demo).model_dump())
+            # Ninguna duración en horas en la pantalla. ``estimacion_gg`` queda idéntico al del chat (lo
+            # exige abastecimiento): lo que se ve de él, resumen_chat y detalle_chat, ya está en días.
+            return horas_en_dias(datos, conservar=frozenset({"estimacion_gg"}))
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 

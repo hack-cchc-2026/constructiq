@@ -257,6 +257,13 @@ def opciones(propuesta: Proposal, vetos: Optional[dict[str, list[dict]]] = None)
     return salida
 
 
+def _recupera_todo(propuesta: Proposal, alternativas: list[Opcion]) -> bool:
+    """¿La reprogramación (A1) mejora a mantener el programa y alguna opción ofrecida no atrasa el término?"""
+    a1 = next((a for a in propuesta.alternatives if a.id == "A1"), None)
+    return (a1 is not None and a1.makespan_h < propuesta.passive_makespan_h
+            and any(o.dias_atraso == 0 for o in alternativas))
+
+
 def nota_calculo(propuesta: Proposal) -> Optional[str]:
     """Lo que el chat debe decir sobre la calidad de la reprogramación (A1), desde la traza del motor.
 
@@ -605,15 +612,26 @@ class SesionTerreno:
         salida = []
         for o in alternativas:
             a = alts.get(o.alternativa_id)
-            atraso_h = max(0, a.makespan_h - propuesta.baseline_makespan_h) if a else o.dias_atraso * 24
-            atraso, texto = costo_opcion(None if a is not None and self._prima_desconocida(a) else o.costo_clp,
-                                         atraso_h, diario)
+            if a is not None:
+                atraso, texto = self.costo_alternativa(propuesta, a, diario)
+            else:
+                atraso, texto = costo_opcion(o.costo_clp, o.dias_atraso * 24, diario)
             salida.append(o.model_copy(update={
                 "costo_atraso_clp": atraso, "costo_texto": texto,
                 "cambios_texto": cambios_opcion(o.cambios, o.alternativa_id == ID_PASIVO)}))
         return salida
 
-    def _prima_desconocida(self, alternativa) -> bool:
+    _SIN_CALCULAR = object()
+
+    def costo_alternativa(self, propuesta: Proposal, alternativa, diario=_SIN_CALCULAR) -> tuple[Optional[int], str]:
+        """(costo del atraso, texto) de una alternativa: el mismo costo total que el chat y la gerencia
+        (``textos.costo_opcion``): prima (o «costo extra sin dato») + días de atraso × costo diario."""
+        if diario is SesionTerreno._SIN_CALCULAR:
+            diario = self.costo_diario()
+        prima = None if self.prima_desconocida(alternativa) else alternativa.cost_clp
+        return costo_opcion(prima, max(0, alternativa.makespan_h - propuesta.baseline_makespan_h), diario)
+
+    def prima_desconocida(self, alternativa) -> bool:
         """El motor la marcó sin cotizar (``cost_known``), o es una hipótesis en $0 sin costo horario de las
         cuadrillas (mismo criterio que la respuesta de las hipótesis: «costo sin dato»)."""
         if (getattr(alternativa, "economics", None) or {}).get("cost_known", True) is False:
@@ -692,7 +710,9 @@ class SesionTerreno:
         # (motivo, cadena crítica, alternativa no ofrecida), que va en el panel «Ver análisis del agente».
         if diag is not None:
             resto.append(diag.linea)
-        elif nota:
+        elif nota and not _recupera_todo(propuesta, alternativas):
+            # Si la reprogramación recupera todo el atraso, la nota técnica del cálculo queda solo en
+            # ``nota_calculo`` y en el panel: en el chat no aporta. Sin mejora, se sigue explicando.
             resto.append(nota)
         politica = politica_adaptativa(propuesta)
         sugerir = politica["sugerir"] and modo == "interactivo"

@@ -24,7 +24,7 @@ dependencias nuevas. Falta importar el XML del cliente y parchear solo las tarea
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Callable, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -414,6 +414,15 @@ class PlanAprobado(_Base):
     propuesta_id: Optional[str] = None
     alternativa: Optional[str] = None
     motivo: str = ""
+
+
+def fecha_termino(proyecto, horas: float) -> date:
+    """Fecha de término de un programa: inicio del proyecto + ``makespan_h``, en la zona del proyecto.
+
+    Una sola función para el encabezado del Gantt del chat («Plan versión N · término: …») y el término
+    vigente y base de la gerencia, así las dos pantallas no pueden mostrar fechas distintas.
+    """
+    return (proyecto.start + timedelta(hours=horas)).date()
 
 
 def plan_aprobado(sesion) -> PlanAprobado:

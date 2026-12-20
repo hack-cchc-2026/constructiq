@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from constructiq.domain.models import Project, Schedule
 
-from .msproject import plan_aprobado
+from .msproject import fecha_termino, plan_aprobado
 from .nombres import nombre, nombre_alternativa
 from .textos import etiqueta_dias, termino_texto
 
@@ -152,7 +152,8 @@ def gantt(proyecto: Project, antes: Schedule, nuevo: Schedule, hoy: date, **dato
             principal=s.activity_id in principales))
     incluidas = sum(f.movida for f in filas)
     return GanttPlan(
-        termino_antes=en(antes.makespan_h).date(), termino_nuevo=en(nuevo.makespan_h).date(),
+        termino_antes=fecha_termino(proyecto, antes.makespan_h),
+        termino_nuevo=fecha_termino(proyecto, nuevo.makespan_h),
         termino_dias=_dias(nuevo.makespan_h - antes.makespan_h),
         termino_texto=termino_texto(nuevo.makespan_h - antes.makespan_h), hoy=hoy, desde=desde,
         dias_ventana=VENTANA_DIAS, hoy_x=x(hoy_h), filas=filas, total_cambios=len(cambiadas),

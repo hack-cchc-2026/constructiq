@@ -249,7 +249,7 @@ def test_textos_y_semaforos_de_un_riesgo():
     assert _riesgo(fila, curva | dict(holgura_dias=2)).semaforo == "ambar"  # poca holgura
     assert _riesgo(fila, curva | dict(holgura_dias=0, fecha_limite_sin_impacto=date(2027, 8, 5))).texto == (
         "HO-P7 no tiene margen: tiene que llegar a más tardar el 5 de agosto")
-    assert "no tiene holgura" in _riesgo(fila, curva | dict(holgura_dias=0, fecha_limite_sin_impacto=None)).texto
+    assert "no tiene margen" in _riesgo(fila, curva | dict(holgura_dias=0, fecha_limite_sin_impacto=None)).texto
     mueve = _riesgo(fila | dict(en_riesgo=True), curva | dict(impacto_actual_h=168))
     assert mueve.semaforo == "rojo" and mueve.impacto_dias == 7
     assert mueve.texto == "HO-P7 ya mueve el término 7 días: tenía que llegar a más tardar el 12 de agosto"

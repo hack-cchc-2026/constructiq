@@ -16,7 +16,7 @@ from .canal import ID_PASIVO, NOMBRE_MANTENER, SesionTerreno, opciones
 from .gantt import etiqueta
 from .test_botones_hipotesis import PROYECTO, _recurso
 from .test_ho_p6 import _alt, _prog
-from .textos import (costo_opcion, detalle_ahorro, etiqueta_dias, millones, numero, parrafo_ahorro,
+from .textos import (dias_de_horas, horas_en_dias, costo_opcion, detalle_ahorro, etiqueta_dias, millones, numero, parrafo_ahorro,
                      termino_texto)
 
 BASE_H = 9000
@@ -34,7 +34,8 @@ def _sesion(escenario=EscenarioAhorro(), proyecto=PROYECTO):
                         motor=SimpleNamespace(ws=SimpleNamespace(project=proyecto)))
     s.costo_diario = lambda: SesionTerreno.costo_diario(s)
     s._hay_tarifas = lambda: SesionTerreno._hay_tarifas(s)
-    s._prima_desconocida = lambda a: SesionTerreno._prima_desconocida(s, a)
+    s.prima_desconocida = lambda a: SesionTerreno.prima_desconocida(s, a)
+    s.costo_alternativa = lambda p, a, *d: SesionTerreno.costo_alternativa(s, p, a, *d)
     return s
 
 
@@ -185,8 +186,9 @@ def test_parrafo_del_ahorro():
     assert "UF" not in texto and "prima" not in texto
     # El detalle en UF va en el panel.
     detalle = detalle_ahorro(e)
-    assert "269,67 UF ($6.017.190 CLP históricos) por 7 días" in detalle
-    assert "50 % de los gastos generales evitables" in detalle
+    assert detalle == ("Detalle: 7 días × 38,52 UF por día = 269,67 UF, unos $6.017.190 al valor de la UF del "
+                       "contrato ($22.313,43). Supuesto: se evita el 50 % de los gastos generales.")
+    assert "CLP" not in detalle and "histór" not in detalle
 
 
 def test_parrafo_del_ahorro_con_costo_diario_provisional_y_sobrecosto():
@@ -194,6 +196,12 @@ def test_parrafo_del_ahorro_con_costo_diario_provisional_y_sobrecosto():
     assert parrafo_ahorro(dict(e, provisional=True)) == (
         "Recuperar el 1 día ahorra unos $1,0 M en gastos generales (supuesto: $1.000.000 diarios). "
         "Estimación provisional.")
+    # Los motivos internos de abastecimiento no llegan al detalle que ve la gerencia.
+    motivos = ["H1 (Cuadrilla adicional) terminaría 24 h antes, pero falta cotizacion_subcontrato",
+               "AC-P1: entrega vencida; el motor la supuso recibida (8 consumo(s))"]
+    detalle = detalle_ahorro(dict(e, provisional=True, motivos_provisional=motivos))
+    assert detalle.endswith("Estimación provisional: quedan entregas o cotizaciones por confirmar.")
+    assert not re.search(r"\d h\b|motor|_|consumo", detalle)
     peor = EscenarioAhorro().estimar(0, 24, 72)
     assert parrafo_ahorro(peor).startswith("La opción atrasa 2 días más: suma unos $1,7 M en gastos generales")
 
@@ -218,3 +226,28 @@ def test_etiqueta_del_gantt_en_dias_redondeados(horas, texto):
 ])
 def test_resumen_del_encabezado_del_gantt(horas, texto):
     assert termino_texto(horas) == texto
+
+
+@pytest.mark.parametrize("horas,texto", [
+    (24, "1 día"), (36, "2 días"), (60, "3 días"), (168, "7 días"), (12, "1 día"), (11.9, "<1 día"), (4, "<1 día"),
+])
+def test_duracion_en_dias_redondeados(horas, texto):
+    assert dias_de_horas(horas) == texto
+
+
+@pytest.mark.parametrize("antes,despues", [
+    ("se mueve el término de obra en 24 h.", "se mueve el término de obra en 1 día."),
+    ("en 24.0 h", "en 1 día"), ("en 1,5 h", "en <1 día"), ("+36 h", "+2 días"), ("−60h", "−3 días"),
+    ("1.500 h", "63 días"), ("entre 12 h y 48 h", "entre 1 día y 2 días"),
+    ("lote A3h", "lote A3h"), ("12 horas", "12 horas"), ("HO-P6", "HO-P6"),
+])
+def test_cualquier_texto_en_horas_pasa_a_dias(antes, despues):
+    assert horas_en_dias(antes) == despues
+
+
+def test_horas_en_dias_recorre_dicts_y_listas_sin_tocar_claves_ni_numeros():
+    datos = {"24 h": ["atrasa 72 h", {"detalle": "6 h"}], "impacto_h": 24, "vacio": None}
+    assert horas_en_dias(datos) == {"24 h": ["atrasa 3 días", {"detalle": "<1 día"}], "impacto_h": 24, "vacio": None}
+    gg = {"resumen": "Ahorro de 30 h", "resumen_chat": "ahorra unos $1,1 M"}
+    assert horas_en_dias({"estimacion_gg": gg, "x": "30 h"}, conservar=frozenset({"estimacion_gg"})) == \
+        {"estimacion_gg": gg, "x": "1 día"}
