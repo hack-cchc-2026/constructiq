@@ -48,7 +48,8 @@ from .analisis import (NO_APLICA, Analisis, Diagnostico, construir, corte_h, dia
                        hipotesis_evaluadas, motivo_traza)
 
 from .config import ConfigTerreno
-from .normalizador import EstadoNormalizacion, Resultado, procesar
+from .entrada import AYUDA, FUERA, LIMITE, advertencia, responde, revisar_intencion
+from .normalizador import EstadoNormalizacion, Normalizador, Resultado
 from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, extraer, normalizar
 
 log = logging.getLogger(__name__)
@@ -322,7 +323,8 @@ class SesionTerreno:
                     raise Conflicto(f"El id {mensaje.mensaje_id} ya se usó con otro mensaje")
                 return respuesta.model_copy(update={"repetido": True})
             respuesta = self._procesar(mensaje)
-            self.mensajes[mensaje.mensaje_id] = (mensaje, respuesta)
+            if len(mensaje.texto) <= LIMITE:
+                self.mensajes[mensaje.mensaje_id] = (mensaje, respuesta)
             return respuesta
 
     def _combinar(self, mensaje: MensajeTerreno) -> Optional[str]:
@@ -331,27 +333,63 @@ class SesionTerreno:
         Un mensaje que por sí solo es un reporte (categoría y material reconocidos, o un imprevisto de
         equipos o clima) es un reporte nuevo.
         """
-        pendiente = self.pendientes.pop(mensaje.remitente, None)
+        pendiente = self.pendientes.get(mensaje.remitente)
         if pendiente is None:
             return None
-        solo = extraer(mensaje, self.svc.hoy, self.extractor)
-        if solo.categoria != Categoria.DESCONOCIDA and (solo.material is not None
-                                                        or solo.categoria in CATEGORIAS_EVENTO):
-            return None
         texto, falta = pendiente
+        if not responde(mensaje.texto, falta):
+            return None
         rotulo = ROTULOS.get(falta)
         if falta in ("inicio", "fin") and re.match(r"(hasta|desde|por|durante)\b", normalizar(mensaje.texto)):
             rotulo = None  # «hasta el viernes» ya dice qué responde
         return f"{texto.rstrip(' .')}. {rotulo + ' ' if rotulo else ''}{mensaje.texto.strip()}"
 
     def _procesar(self, mensaje: MensajeTerreno) -> RespuestaChat:
+        def aviso(motivo):
+            pendiente = self.pendientes.get(mensaje.remitente)
+            guia = AYUDA if not pendiente else (
+                f"Para continuar indica el dato pendiente ({pendiente[1]}) o escribe «cancelar» para descartarlo.")
+            return RespuestaChat(estado="falta_dato", mensaje_id=mensaje.mensaje_id,
+                                 resumen=motivo, preguntas=[guia], texto=motivo + "\n" + guia)
+
+        if len(mensaje.texto) > LIMITE:
+            return aviso(advertencia(mensaje.texto))
+        if normalizar(mensaje.texto) in {"cancelar", "olvidar", "cancelar reporte"}:
+            self.pendientes.pop(mensaje.remitente, None)
+            return aviso("No hay preguntas pendientes. El programa y las propuestas se mantienen.")
+        combinado = self._combinar(mensaje)
+        analizado = mensaje.model_copy(update={"texto": combinado}) if combinado else mensaje
+        motivo = advertencia(analizado.texto)
+        if motivo:
+            return aviso(motivo)
         with self.svc.lock:
-            combinado = self._combinar(mensaje)
-            analizado = mensaje.model_copy(update={"texto": combinado}) if combinado else mensaje
-            _, resultado = procesar(analizado, self.svc, self.extractor,
-                                    self.motor.ws.project, self.motor.ws.approved)
-            if resultado.estado == EstadoNormalizacion.falta_dato:
-                self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta)
+            hoy = self.svc.hoy
+        reporte = extraer(analizado, hoy, self.extractor)
+        if reporte.ambiguedades and reporte.categoria in CATEGORIAS_EVENTO:
+            return aviso("Hay datos contradictorios. Envía un solo incidente con fechas claras.")
+        if reporte.categoria == Categoria.DESCONOCIDA:
+            return aviso(FUERA)
+        if reporte.categoria not in CATEGORIAS_EVENTO and reporte.material is None:
+            if not reporte.ambiguedades and not re.search(
+                    r"\b(?:despacho|material|ensayo|certificado|lote|proveedor|planta|entrega)\b",
+                    normalizar(analizado.texto)):
+                return aviso(FUERA)
+            if not reporte.ambiguedades:
+                return aviso("Indica el material y el piso en un reporte completo. No registré cambios.")
+        # Nunca mantener el candado de abastecimiento durante una consulta externa.
+        if not reporte.ambiguedades:
+            motivo = revisar_intencion(analizado.texto, getattr(self.motor, "llm", None))
+            if motivo:
+                return aviso(motivo)
+        with self.svc.lock:
+            if self.svc.hoy != hoy:
+                return aviso("El día de obra cambió durante la consulta. Reenvía el reporte con la fecha actual.")
+            resultado = Normalizador(self.svc, self.motor.ws.project, self.motor.ws.approved).normalizar(reporte)
+            if resultado.estado == EstadoNormalizacion.falta_dato and resultado.falta in ROTULOS:
+                if not combinado or resultado.falta != self.pendientes[mensaje.remitente][1]:
+                    self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta)
+            elif resultado.estado != EstadoNormalizacion.falta_dato:
+                self.pendientes.pop(mensaje.remitente, None)
             if resultado.estado != EstadoNormalizacion.listo:
                 return self._sin_novedad(mensaje, resultado).model_copy(update={"interpretado": combinado})
             if resultado.evento is None:
@@ -597,6 +635,12 @@ class SesionTerreno:
 
     def _ajustar(self, solicitud: SolicitudAjuste) -> RespuestaChat:
         propuesta = self._vigente(solicitud.propuesta_id)
+        if advertencia(solicitud.texto) and not re.fullmatch(r"[\d$., ]+", solicitud.texto):
+            resumen = "No cambié la propuesta. Indica una condición concreta para recalcular."
+            return RespuestaChat(estado="falta_dato", mensaje_id=solicitud.mensaje_id,
+                                 propuesta_id=propuesta.id, resumen=resumen, preguntas=["Indica una restricción, " + EJEMPLO + "."],
+                                 condiciones=describir(self.condiciones.get(propuesta.id)),
+                                 texto=resumen + "\nIndica una restricción, " + EJEMPLO + ".")
         ajuste = interpretar(solicitud.texto)
         no_entendi = (" No entendí: " + "; ".join(f"«{t}»" for t in ajuste.no_entendido) + "."
                       if ajuste.no_entendido else "")

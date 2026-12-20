@@ -413,6 +413,13 @@ function ocupar(si) {
 async function enviar(texto, id = nuevoId(), reintento = false, propuestaId = ajuste, voz = false) {
   texto = texto.trim();
   if (!texto || ocupado) return;
+  if (Array.from(texto).length > 1000) {
+    entrada.value = texto;
+    entrada.dispatchEvent(new Event("input"));
+    burbuja("agente", "<p>El mensaje supera los 1000 caracteres. Acórtalo y envía un imprevisto por vez. No se registraron cambios.</p>");
+    entrada.focus();
+    return;
+  }
   if (!reintento) burbuja("usuario", `<p>${escapar(texto)}</p>`);
   ocupar(true);
   // Si el mensaje salió de la voz, el agente responde en voz alta: acusa recibo al instante y lee la

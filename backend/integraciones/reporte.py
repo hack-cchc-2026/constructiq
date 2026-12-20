@@ -35,7 +35,7 @@ class MensajeTerreno(_Base):
     """Mensaje tal como llega desde el chat. ``mensaje_id`` se procesa una sola vez."""
     mensaje_id: str = Field(min_length=1)
     remitente: str = Field(min_length=1)
-    texto: str = Field(min_length=1)
+    texto: str  # El canal devuelve ayuda también para texto vacío.
     recibido_en: Optional[datetime] = None
     audio_ref: Optional[str] = None
 
@@ -307,7 +307,7 @@ def _evento(t: str, hoy: date, datos: dict, frag: dict) -> Optional[Categoria]:
     if m and (f := _fecha(m.group(0), hoy)[0]) is not None:
         datos["fin"], frag["fin"] = f, m.group(0)
     m = re.search(r"\b(?:por|durante|unos|como)\s+" + _NUM + r"\s+dias?\b", t)
-    if m:
+    if m and _valor(m.group(1)):
         datos["duracion_dias"], frag["duracion_dias"] = _valor(m.group(1)), m.group(0)
 
     # Inicio: un día dicho fuera de "hasta" ("mañana se pronostica lluvia", "desde el lunes"),
@@ -347,7 +347,9 @@ class ExtractorReglas:
         for campo, patrones in (("material", MATERIALES), ("elemento", ELEMENTOS),
                                 ("piso", [(None, p) for p in PISOS])):
             valor, trozo = _unico(t, patrones, campo, amb)
-            if valor is not None:
+            if campo == "piso" and valor == 0:
+                amb.append("El piso debe ser mayor que cero.")
+            elif valor is not None:
                 datos[campo], frag[campo] = valor, trozo
 
         m = re.search(r"\bsector\s+(\d{1,2}|[a-c])\b", t)
