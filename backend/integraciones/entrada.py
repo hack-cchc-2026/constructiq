@@ -103,3 +103,62 @@ def revisar_intencion(texto, proveedor):
     if isinstance(etiqueta, str) and etiqueta.strip() == "REPORTE":
         return None
     return "No pude confirmar un único incidente de obra. Reformula el reporte. No registré cambios."
+
+
+# ----------------------------------------------------------------- respuestas a una pregunta
+AFIRMA = r"(?:si|sip|ese|esa|eso|ese mismo|esa misma|correcto|exacto|ok|dale|claro|asi es)"
+POSICIONES = {"primero": 0, "primera": 0, "primer": 0, "segundo": 1, "segunda": 1, "tercero": 2, "tercera": 2,
+              "tercer": 2}
+
+
+def elegir_opcion(texto: str, opciones: dict[str, dict]) -> str | None:
+    """La opción que elige el jefe de obra entre las que ofreció el chat, o None si no queda claro.
+
+    ``opciones``: id del lote → {"material", "piso", "elemento"} (en el orden en que se ofrecieron).
+    Acepta el código («HO-P6»), «sí, ese» cuando se ofreció una sola, «el segundo», o una descripción
+    que deje una sola opción («el de muros del 6», «el hormigón de losa»). Nunca elige entre dos.
+    """
+    from .reporte import ExtractorReglas, MensajeTerreno  # evita el ciclo reporte → entrada
+    from datetime import date
+
+    if not opciones:
+        return None
+    t = normalizar(texto).rstrip(".!")
+    ids = list(opciones)
+    compacto = re.sub(r"[\s\-]", "", t)
+    citados = [i for i in ids if re.sub(r"[\s\-]", "", i.lower()) in compacto]
+    if len(citados) == 1:
+        return citados[0]
+    if len(ids) == 1 and re.fullmatch(r"(?:" + AFIRMA + r"[ ,]*)+(?:es (?:ese|esa|el|la)\b.*)?", t):
+        return ids[0]
+    m = re.search(r"\b(?:el|la)\s+(" + "|".join(POSICIONES) + r"|ultim[oa])\b", t)
+    if m:
+        i = -1 if m.group(1).startswith("ultim") else POSICIONES[m.group(1)]
+        return ids[i] if -len(ids) <= i < len(ids) else None
+    r = ExtractorReglas().extraer(MensajeTerreno(mensaje_id="opcion", remitente="-", texto=texto), date.today())
+    dichos = {k: v for k, v in (("material", r.material), ("piso", r.piso), ("elemento", r.elemento))
+              if v is not None}
+    if not dichos or r.categoria.value != "DESCONOCIDA":  # un reporte completo es un reporte nuevo
+        return None
+    calzan = [i for i in ids if all(opciones[i].get(k) in (None, v) for k, v in dichos.items())]
+    return calzan[0] if len(calzan) == 1 else None
+
+
+def completa(texto: str, falta: str) -> bool:
+    """Una frase libre que trae el dato preguntado sin reportar un imprevisto nuevo.
+
+    «La entrega es el hormigón de muros del piso 6» responde «¿de qué piso es?».
+    """
+    from .reporte import Categoria, ExtractorReglas, MensajeTerreno
+    from datetime import date
+
+    r = ExtractorReglas().extraer(MensajeTerreno(mensaje_id="respuesta", remitente="-", texto=texto), date.today())
+    if r.ambiguedades:
+        return False
+    if falta == "fecha":
+        return (r.nueva_fecha_entrega is not None or r.dias_atraso is not None) and r.categoria in (
+            Categoria.DESCONOCIDA, Categoria.NUEVA_FECHA_ENTREGA, Categoria.ATRASO_DESPACHO) and r.material is None
+    if r.categoria != Categoria.DESCONOCIDA:
+        return False
+    return {"piso": r.piso is not None, "material": r.material is not None,
+            "lote": any(v is not None for v in (r.piso, r.material, r.elemento))}.get(falta, False)

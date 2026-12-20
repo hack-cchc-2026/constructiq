@@ -48,8 +48,9 @@ from .analisis import (NO_APLICA, Analisis, Diagnostico, construir, corte_h, dia
                        hipotesis_evaluadas, motivo_traza)
 
 from .config import ConfigTerreno
-from .entrada import AYUDA, FUERA, LIMITE, advertencia, responde, revisar_intencion
-from .normalizador import EstadoNormalizacion, Normalizador, Resultado
+from .entrada import AYUDA, FUERA, LIMITE, advertencia, completa, elegir_opcion, responde, revisar_intencion
+from .normalizador import (EstadoNormalizacion, Normalizador, Resultado, describir_lote, elemento_del_lote,
+                           piso_del_lote)
 from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, extraer, normalizar
 
 log = logging.getLogger(__name__)
@@ -61,7 +62,7 @@ ID_PASIVO = "A0"  # el orquestador siempre llama A0 a «Mantener orden vigente (
 NOMBRE_MANTENER = "Mantener el programa actual"
 MARGEN_HIPOTESIS_S = 1.5  # generate_baseline y verificación de cada hipótesis, sobre los solves
 # Rótulo con que se suma la respuesta del jefe de obra al mensaje que quedó con una pregunta.
-ROTULOS = {"piso": "Piso:", "material": "Material:", "fecha": "Nueva entrega:", "inicio": "Desde:",
+ROTULOS = {"piso": "Piso:", "material": "Material:", "lote": None, "fecha": "Nueva entrega:", "inicio": "Desde:",
            "fin": "Hasta:"}
 
 
@@ -292,7 +293,8 @@ class SesionTerreno:
         self._resultados: dict[str, Resultado] = {}  # propuesta -> reporte normalizado (análisis ampliado)
         self.aprobaciones: dict[str, RespuestaAprobacion] = {}
         # remitente -> (texto analizado, dato preguntado) del último mensaje que quedó con pregunta
-        self.pendientes: dict[str, tuple[str, Optional[str]]] = {}
+        # remitente → (texto analizado, dato que se preguntó, lotes ofrecidos en la pregunta)
+        self.pendientes: dict[str, tuple[str, Optional[str], list[str]]] = {}
         # Condiciones del jefe de obra por propuesta (las hereda la propuesta que la reemplaza).
         self.condiciones: dict[str, FeedbackConstraints] = {}
         # Ajustes e hipótesis: mensaje_id -> (clave de la solicitud, respuesta).
@@ -336,8 +338,17 @@ class SesionTerreno:
         pendiente = self.pendientes.get(mensaje.remitente)
         if pendiente is None:
             return None
-        texto, falta = pendiente
+        texto, falta, ofrecidos = pendiente
+        lotes = {i: self.svc.lotes[i] for i in ofrecidos if i in self.svc.lotes}
+        elegido = elegir_opcion(mensaje.texto, {
+            i: {"material": l.material, "piso": piso_del_lote(l), "elemento": elemento_del_lote(l)}
+            for i, l in lotes.items()})
+        if elegido:  # «el de muros del 6», «sí, ese»: se agrega el lote elegido, con su nombre, al texto
+            descripcion = describir_lote(lotes[elegido])
+            return f"{texto.rstrip(' .')}. Es el {descripcion} ({elegido}): {mensaje.texto.strip()}"
         if not responde(mensaje.texto, falta):
+            if completa(mensaje.texto, falta):  # frase libre con el dato: se suma tal cual
+                return f"{texto.rstrip(' .')}. {mensaje.texto.strip()}"
             return None
         rotulo = ROTULOS.get(falta)
         if falta in ("inicio", "fin") and re.match(r"(hasta|desde|por|durante)\b", normalizar(mensaje.texto)):
@@ -386,8 +397,9 @@ class SesionTerreno:
                 return aviso("El día de obra cambió durante la consulta. Reenvía el reporte con la fecha actual.")
             resultado = Normalizador(self.svc, self.motor.ws.project, self.motor.ws.approved).normalizar(reporte)
             if resultado.estado == EstadoNormalizacion.falta_dato and resultado.falta in ROTULOS:
-                if not combinado or resultado.falta != self.pendientes[mensaje.remitente][1]:
-                    self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta)
+                previo = self.pendientes.get(mensaje.remitente)
+                if not combinado or previo is None or resultado.falta != previo[1]:
+                    self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta, resultado.opciones)
             elif resultado.estado != EstadoNormalizacion.falta_dato:
                 self.pendientes.pop(mensaje.remitente, None)
             if resultado.estado != EstadoNormalizacion.listo:

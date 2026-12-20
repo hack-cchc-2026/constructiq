@@ -167,7 +167,7 @@ ELEMENTOS = [
     (Elemento.escalera, r"\bescaleras?\b"),
 ]
 PISOS = [
-    r"\bpiso:?\s+(?:el\s+|del\s+)?(?:n[o°]?\.?\s*)?" + _NUM + r"\b",
+    r"\bpiso:?\s+(?:el\s+|del\s+)?(?:(?:numero|nro\.?|n[o°]?\.?)\s*)?" + _NUM + r"\b",
     r"\bpiso:?\s+(?:el\s+|del\s+)?" + _ORD + r"\b",
     r"\b(\d{1,2})\s*(?:°|o|er|ro|do|to|vo|no|mo)?\s+piso\b",
     r"\b" + _ORD + r"\s+piso\b",
@@ -213,6 +213,21 @@ _DIA = (r"(pasado manana|manana|hoy|(?:el\s+)?(?:" + "|".join(DIAS_SEMANA) + r")
 ANCLA_ENTREGA = (r"\b(nueva entrega:?|llega|llegan|llegaria|llegarian|llegara|llegaran|viene|vienen|vendria|"
                  r"entregan|entregaran|entregarian|despachan|despacharan|reprogram\w*|"
                  r"queda para|quedo para|confirmaron para|confirmo para|para el)\b")
+
+
+# Números que nunca son fecha: «piso 6», «piso número 6», «sector 2», «número 3».
+NO_FECHA = r"\b(?:pisos?|sector(?:es)?|numero|nro\.?|nivel|torre|depto|departamento)\s*:?\s*(?:el\s+|del\s+)?(?:numero\s+)?\d{1,3}\b"
+
+
+def _tapar(texto: str, *trozos: str) -> str:
+    """El texto con los números que no son fecha tapados (misma longitud, para no mover posiciones)."""
+    t = re.sub(NO_FECHA, lambda m: "#" * len(m.group(0)), texto)
+    for p in PISOS:
+        t = re.sub(p, lambda m: "#" * len(m.group(0)), t)
+    for trozo in trozos:
+        if trozo:
+            t = t.replace(trozo, "#" * len(trozo))
+    return t
 
 
 def _valor(token: str) -> Optional[int]:
@@ -287,8 +302,12 @@ def _dia_del_mes(hoy: date, dia: int, mes: Optional[str]) -> date:
     return date(hoy.year + (hoy.month == 12), hoy.month % 12 + 1, dia)
 
 
-def _evento(t: str, hoy: date, datos: dict, frag: dict) -> Optional[Categoria]:
-    """Equipos y clima: categoría, recurso, fenómeno, inicio, fin y duración. Solo lo que se dice."""
+def _evento(t: str, hoy: date, datos: dict, frag: dict, t_fechas: Optional[str] = None) -> Optional[Categoria]:
+    """Equipos y clima: categoría, recurso, fenómeno, inicio, fin y duración. Solo lo que se dice.
+
+    ``t_fechas``: el texto con los números de piso o sector tapados, donde se buscan las fechas.
+    """
+    t_fechas = t if t_fechas is None else t_fechas
     fenomeno = next(((f, m) for f, patron in FENOMENOS if (m := re.search(patron, t))), None)
     grua = re.search(GRUA, t)
     detencion = re.search(DETENCION, t)
@@ -303,7 +322,7 @@ def _evento(t: str, hoy: date, datos: dict, frag: dict) -> Optional[Categoria]:
         datos["recurso"], frag["recurso"] = "grua", grua.group(0)
 
     # Fin: "hasta mañana", "hasta el jueves" (el día en que se vuelve a trabajar).
-    m = re.search(r"\bhasta:?\s+" + _DIA + r"\b", t)
+    m = re.search(r"\bhasta:?\s+" + _DIA + r"\b", t_fechas)
     if m and (f := _fecha(m.group(0), hoy)[0]) is not None:
         datos["fin"], frag["fin"] = f, m.group(0)
     m = re.search(r"\b(?:por|durante|unos|como)\s+" + _NUM + r"\s+dias?\b", t)
@@ -312,7 +331,7 @@ def _evento(t: str, hoy: date, datos: dict, frag: dict) -> Optional[Categoria]:
 
     # Inicio: un día dicho fuera de "hasta" ("mañana se pronostica lluvia", "desde el lunes"),
     # o el presente ("está parada", "se cayó", "llueve"), que es hoy.
-    sin_hasta = re.sub(r"\bhasta:?\s+" + _DIA + r"\b", " ", t)
+    sin_hasta = re.sub(r"\bhasta:?\s+" + _DIA + r"\b", " ", t_fechas)
     m = re.search(r"(?:\bdesde\s+)?\b" + _DIA + r"\b", sin_hasta)
     if m and (f := _fecha(m.group(0), hoy)[0]) is not None:
         datos["inicio"], frag["inicio"] = f, m.group(0)
@@ -370,8 +389,10 @@ class ExtractorReglas:
             else:  # «atrasado 0 días» no es un atraso: se pregunta, no se inventa uno ni se cae
                 amb.append(f"«{m.group(0)}» no indica un atraso; ¿cuántos días se atrasa o ya llegó?")
 
-        for ancla in re.finditer(ANCLA_ENTREGA, t):
-            ventana = t[ancla.start():ancla.end() + 40]
+        # «atrasado en 5 días» ya es el atraso: no se vuelve a leer como «llega en 5 días».
+        t_fechas = _tapar(t, frag.get("dias_atraso"))
+        for ancla in re.finditer(ANCLA_ENTREGA, t_fechas):
+            ventana = t_fechas[ancla.start():ancla.end() + 40]
             if "nueva_fecha_entrega" not in datos:
                 f, trozo = _fecha(ventana, hoy)
                 if f is not None:
@@ -385,7 +406,7 @@ class ExtractorReglas:
             categoria = Categoria.NUEVA_FECHA_ENTREGA
 
         if categoria == Categoria.DESCONOCIDA and "material" not in datos:
-            categoria = _evento(t, hoy, datos, frag) or categoria
+            categoria = _evento(t, hoy, datos, frag, _tapar(t)) or categoria
 
         certificado = {Categoria.ENSAYO_RECHAZADO: EstadoCertificado.RECHAZADO,
                        Categoria.CERTIFICADO_PENDIENTE: EstadoCertificado.PENDIENTE,
