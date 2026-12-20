@@ -121,6 +121,28 @@ def test_fecha_termino_en_la_zona_del_proyecto():
     assert fecha_termino(proyecto, horas).isoformat() == "2028-03-24"
 
 
+def test_ninguna_duracion_en_horas_aunque_otro_modulo_la_redacte_asi(cliente, monkeypatch):
+    """El borrador de abastecimiento dice «se mueve el término de obra en 24 h» cuando el lote ya mueve
+    el término (depende del programa base de cada máquina). La gerencia lo muestra en días."""
+    from . import gerencia
+    original = gerencia.informe
+
+    def con_horas(svc):
+        datos = original(svc)
+        for t in datos["tareas"]:
+            t["dato_pendiente"] = f"Desde el 3 de marzo se mueve el término de obra en 24 h. {t['dato_pendiente']}"
+            t["accion"] = f"{t['accion']} (holgura 36.0 h)"
+        return datos
+    monkeypatch.setattr(gerencia, "informe", con_horas)
+    r = cliente.get("/terreno/gerencia/resumen").json()
+    gestiones = [a for a in r["acciones"] if a["tipo"] == "abastecimiento"]
+    assert gestiones, "el caso debe tener al menos una gestión de abastecimiento"
+    for a in gestiones:
+        assert "se mueve el término de obra en 1 día." in a["detalle"]
+        assert "36.0 h" not in a["titulo"] and "2 días" in a["titulo"]
+    assert not re.search(r"\d ?h\b", _visible(r)), re.search(r"\d ?h\b", _visible(r))
+
+
 def test_la_pantalla_de_gerencia_usa_los_textos_del_chat(cliente):
     html = cliente.get("/terreno/gerencia").text
     for esperado in ("a.estimacion_gg.resumen_chat", "a.estimacion_gg.detalle_chat", "o.costo_texto"):

@@ -13,8 +13,9 @@ generales); aquí solo se suman y se redactan. El desglose va en el panel «Ver 
 """
 from __future__ import annotations
 
+import re
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Optional
+from typing import Any, Optional
 
 MEDIO_DIA_H = 12
 
@@ -158,3 +159,37 @@ def termino_texto(horas: float) -> str:
         return "<1 día"
     d = dias_enteros(horas)
     return f"{'+' if horas > 0 else '−'}{d} {'día' if d == 1 else 'días'}"
+
+
+# «24 h», «24.0 h», «1,5 h», «1.500 h», «36h»; no toca ids como «A3h» ni la palabra «horas».
+_HORAS = re.compile(r"(?<![\w.,])(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?) ?h\b")
+
+
+def _a_numero(texto: str) -> float:
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", texto):     # formato chileno: 1.500 o 1.500,5
+        texto = texto.replace(".", "")
+    return float(texto.replace(",", "."))
+
+
+def dias_de_horas(horas: float) -> str:
+    """Una duración en días redondeados: 24 h → «1 día», 60 h → «3 días»; bajo medio día, «<1 día»."""
+    if not horas:
+        return "0 días"
+    if abs(horas) < MEDIO_DIA_H:
+        return "<1 día"
+    d = dias_enteros(horas)
+    return f"{d} {'día' if d == 1 else 'días'}"
+
+
+def horas_en_dias(valor: Any, conservar: frozenset = frozenset()) -> Any:
+    """Pasa a días cualquier «N h» de un texto, o de todos los textos de un dict o lista (las claves
+    no se tocan, y tampoco lo que cuelga de las claves en ``conservar``). La gerencia lo aplica a todo
+    lo que muestra: ninguna duración llega en horas, aunque venga redactada por otro módulo (p. ej. el
+    borrador de abastecimiento)."""
+    if isinstance(valor, str):
+        return _HORAS.sub(lambda m: dias_de_horas(_a_numero(m.group(1))), valor)
+    if isinstance(valor, dict):
+        return {k: v if k in conservar else horas_en_dias(v, conservar) for k, v in valor.items()}
+    if isinstance(valor, (list, tuple)):
+        return [horas_en_dias(v, conservar) for v in valor]
+    return valor

@@ -16,7 +16,7 @@ from .canal import ID_PASIVO, NOMBRE_MANTENER, SesionTerreno, opciones
 from .gantt import etiqueta
 from .test_botones_hipotesis import PROYECTO, _recurso
 from .test_ho_p6 import _alt, _prog
-from .textos import (costo_opcion, detalle_ahorro, etiqueta_dias, millones, numero, parrafo_ahorro,
+from .textos import (dias_de_horas, horas_en_dias, costo_opcion, detalle_ahorro, etiqueta_dias, millones, numero, parrafo_ahorro,
                      termino_texto)
 
 BASE_H = 9000
@@ -220,3 +220,28 @@ def test_etiqueta_del_gantt_en_dias_redondeados(horas, texto):
 ])
 def test_resumen_del_encabezado_del_gantt(horas, texto):
     assert termino_texto(horas) == texto
+
+
+@pytest.mark.parametrize("horas,texto", [
+    (24, "1 día"), (36, "2 días"), (60, "3 días"), (168, "7 días"), (12, "1 día"), (11.9, "<1 día"), (4, "<1 día"),
+])
+def test_duracion_en_dias_redondeados(horas, texto):
+    assert dias_de_horas(horas) == texto
+
+
+@pytest.mark.parametrize("antes,despues", [
+    ("se mueve el término de obra en 24 h.", "se mueve el término de obra en 1 día."),
+    ("en 24.0 h", "en 1 día"), ("en 1,5 h", "en <1 día"), ("+36 h", "+2 días"), ("−60h", "−3 días"),
+    ("1.500 h", "63 días"), ("entre 12 h y 48 h", "entre 1 día y 2 días"),
+    ("lote A3h", "lote A3h"), ("12 horas", "12 horas"), ("HO-P6", "HO-P6"),
+])
+def test_cualquier_texto_en_horas_pasa_a_dias(antes, despues):
+    assert horas_en_dias(antes) == despues
+
+
+def test_horas_en_dias_recorre_dicts_y_listas_sin_tocar_claves_ni_numeros():
+    datos = {"24 h": ["atrasa 72 h", {"detalle": "6 h"}], "impacto_h": 24, "vacio": None}
+    assert horas_en_dias(datos) == {"24 h": ["atrasa 3 días", {"detalle": "<1 día"}], "impacto_h": 24, "vacio": None}
+    gg = {"resumen": "Ahorro de 30 h", "resumen_chat": "ahorra unos $1,1 M"}
+    assert horas_en_dias({"estimacion_gg": gg, "x": "30 h"}, conservar=frozenset({"estimacion_gg"})) == \
+        {"estimacion_gg": gg, "x": "1 día"}

@@ -47,7 +47,7 @@ from constructiq.domain.models import ActivityStatus, ApprovalStatus
 
 from .msproject import fecha_termino, plan_aprobado
 from .nombres import presentar
-from .textos import clp, con_resumen_chat, numero
+from .textos import clp, con_resumen_chat, horas_en_dias, numero
 
 RAIZ = Path(__file__).resolve().parents[2]
 CASO_BASE = RAIZ / "data" / "caso_base.json"
@@ -645,7 +645,10 @@ def crear_router_gerencia(sesion: Callable, costo_diario_clp: Optional[int] = No
     @r.get("/gerencia/resumen", response_model=Resumen)
     def datos():
         try:
-            return presentar(resumen(sesion(), diario, uf, presupuesto_demo=presupuesto_demo).model_dump())
+            datos = presentar(resumen(sesion(), diario, uf, presupuesto_demo=presupuesto_demo).model_dump())
+            # Ninguna duración en horas en la pantalla. ``estimacion_gg`` queda idéntico al del chat (lo
+            # exige abastecimiento): lo que se ve de él, resumen_chat y detalle_chat, ya está en días.
+            return horas_en_dias(datos, conservar=frozenset({"estimacion_gg"}))
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 
