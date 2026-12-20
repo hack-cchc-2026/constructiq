@@ -19,6 +19,7 @@ mensaje de texto → ReporteTerreno → normalizador → novedad de abastecimien
 | `config.py` | Remitentes autorizados y tiempos de cálculo |
 | `nombres.py` | Una sola traducción de códigos a nombres amigables (solo presentación, ver [Nombres amigables](#nombres-amigables)) |
 | `msproject.py` | Plan aprobado en XML de MS Project (MSPDI): exportar, leer y `GET /terreno/plan.xml` |
+| `textos.py` | Textos del chat para la demo: costo total de cada opción, párrafo del ahorro y días redondeados del Gantt (solo presentación, ver [Textos del chat](#textos-del-chat)) |
 | `gantt.py` | Mini Gantt de antes y después para el chat: `GET /terreno/plan/gantt` y `GET /terreno/propuesta/{id}/gantt` (ver [Ver el plan en el chat](#ver-el-plan-en-el-chat)) |
 | `ajuste.py` | Condiciones del jefe de obra («no puedo gastar más de 800 mil», «sin horas extra») a `FeedbackConstraints`, con el monto leído por reglas propias |
 | `analisis.py` | Objeto del panel «Ver análisis del agente» ([contrato](../../docs/contrato_analisis.md)): actividad, restricciones, alternativas, Pareto, costos y riesgos, diagnóstico |
@@ -51,12 +52,14 @@ POST /terreno/mensaje
 
 ```text
 HO-P6: entrega del 6 ago pasa al 11 ago (5 días de atraso). Sin reorganizar, el término se atrasa 7 días.
-1) Reprogramación verificada: 0 días de atraso, $0, 9 cambios (recomendada)
-2) Mantener orden vigente (pasivo): 7 días de atraso, $0, 222 cambios
+1) Reprogramación verificada: 0 días de atraso, $0 extra, 6 cambios (recomendada)
+2) Mantener el programa actual: 7 días de atraso, ≈ $6,0 M por atraso, 222 partidas se atrasan
 Toca una opción para aprobarla.
 ```
 
-La respuesta trae además `propuesta_id` y, para cada opción, `alternativa_id`, `dias_atraso`, `costo_clp` y `cambios`. El número de cambios puede variar entre ejecuciones porque CP-SAT calcula con tiempo límite. Aprobar es un toque:
+Encima de las opciones, el chat muestra el ahorro: «Recuperar los 7 días ahorra unos $6,0 M en gastos generales (supuesto: 50 % evitables).» (ver [Textos del chat](#textos-del-chat)).
+
+La respuesta trae además `propuesta_id` y, para cada opción, `alternativa_id`, `dias_atraso`, `costo_clp` (la prima adicional), `costo_atraso_clp`, `costo_texto`, `cambios` y `cambios_texto`. El número de cambios puede variar entre ejecuciones porque CP-SAT calcula con tiempo límite. Aprobar es un toque:
 
 ```json
 POST /terreno/aprobar
@@ -141,6 +144,17 @@ El impacto pasivo no cambió con más tiempo. Lo que cambia es si el motor alcan
 
 CP-SAT corre con límite de tiempo y varios hilos, así que no es determinista. No está demostrado que la configuración rápida encuentre siempre la recuperación; la encontró en 20 de 20 corridas. En un computador más lento conviene subir `CONSTRUCTIQ_TERRENO_CP_S` y `CONSTRUCTIQ_TERRENO_TIEMPO_S`, o volver a la referencia con `CONSTRUCTIQ_TERRENO_RECUPERACION_RAPIDA=0` y 10,5 / 7 / 2. `test_demo_ho_p6_con_doce_pisos` (slow, en CI) es funcional e independiente del hardware: impacto pasivo positivo, alternativa recuperadora, costo 0, verificación, aprobación, sin vetos e integridad del programa. La latencia se mide aparte: `pytest -m benchmark -s backend/integraciones/test_benchmark_demo.py`.
 
+## Textos del chat
+
+Solo presentación (`textos.py`): los montos salen de lo que ya calculan el motor (prima adicional de cada alternativa) y abastecimiento (`EscenarioAhorro`: costo diario evitable y ahorro en gastos generales). Aquí solo se suman y se redactan.
+
+- **Costo de cada opción.** Costo total = prima adicional + días de atraso × el costo diario evitable del párrafo del ahorro (el configurado con `CONSTRUCTIQ_COSTO_DIARIO_CLP` o el proyecto; sin él, el 50 % de los gastos generales de referencia, $859.599 por día). Con atraso: «≈ $6,0 M por atraso», más « + $X extra» si tiene prima. Sin atraso: «$0 extra» o «$X extra». Sin costo diario: «costo del atraso sin dato». Una prima desconocida (`cost_known` falso, o una hipótesis en $0 sin costo horario de las cuadrillas, como el turno extendido) dice «costo extra sin dato», nunca «$0». Una opción con días de atraso nunca muestra solo «$0».
+- **Cambios.** «Mantener el programa actual» dice «222 partidas se atrasan»; las demás, «6 cambios».
+- **Ahorro.** «Recuperar los 7 días ahorra unos $6,0 M en gastos generales (supuesto: 50 % evitables).» (`estimacion_gg.resumen_chat`). `estimacion_gg.resumen` conserva el texto de abastecimiento, que sigue usando gerencia.
+- **Desglose.** En «Ver análisis del agente», «Costos y riesgos»: prima, costo del atraso y total por alternativa, el costo diario con su fuente, y el ahorro en UF y pesos.
+- **Nombres.** «Menor perturbación (plazo <= óptimo + 72 h)» se muestra como «Mínimos cambios (hasta 3 días más que el óptimo)» (`nombres.py`).
+- Con HO-P6 (5 días, 12 pisos, 1 de julio) el texto mide 571 caracteres. Lo prueban `test_textos.py` (hormigón del piso 6, grúa con turno extendido, sin costo diario, ahorro y redondeo del Gantt) y `test_demo_de_punta_a_punta`.
+
 ## Ver el plan en el chat
 
 Después de aprobar, la burbuja de confirmación trae la tarjeta **«Ver plan»**: se despliega dentro del chat con un mini Gantt del plan anterior y el nuevo, y debajo queda el botón «Descargar plan para MS Project». Cada opción de una propuesta trae además un enlace chico **«Ver cambios»** con el mismo Gantt, el plan vigente contra esa alternativa, antes de aprobarla.
@@ -153,9 +167,9 @@ GET /terreno/propuesta/{id}/gantt?remitente=jefe_obra&alternativa=A1  plan vigen
 Los dos leen programas que la sesión ya tiene (`gantt.py`, sin llamar al motor): el vigente y la `original_schedule` de la propuesta aprobada, igual que `/terreno/plan/cambios`, o el programa guardado de cada alternativa. Solo remitentes autorizados (403); con `version`, 409 si el vigente ya es otro; propuesta o alternativa desconocida, 404.
 
 - **Qué filas van.** Solo lo que cambió y su vecindad: la ventana es de 6 semanas y parte una semana antes del primer cambio, donde nace el imprevisto (o en hoy, si está a menos de 3 semanas antes). Entran las partidas que cambiaron en la ventana y, para dar contexto, las que no cambiaron en los mismos pisos. Se ven 10 filas, primero las que cambiaron, y el resto (hasta 30) con «Ver N más». El encabezado dice cuántas partidas cambian y cuántas quedan fuera de la ventana (están en el XML).
-- **Cada fila.** Nombre corto de `nombres.py` en dos líneas («Hormigón muros» / «P6-S2 · +10 d»), para que el piso y el sector no se corten en el celular. La barra del plan anterior va en gris tenue y punteada, y la del plan nuevo encima: naranjo `#FF6B1A` con «+N d» o «−N d» (horas si es menos de un día) si se movió, cian `#43C6DB` si no. La línea vertical punteada es hoy (reloj de abastecimiento); si cae fuera de la ventana, una marca «← hoy 1 jul» en el encabezado.
-- **Encabezado.** «Plan versión 2 · término: 25 mar 2028 (sin cambios)» o «(+7 días)». En una opción: «Si apruebas esta opción · término: …».
-- **Celular y PC.** HTML y SVG dentro de `chat.html`, sin librerías. La burbuja pasa a ancho completo al abrir el Gantt; la columna de nombres queda fija y solo el Gantt se desliza en horizontal (al menos 8 px por día). En el PC la escala llena el ancho. Se revisó en Edge sin ventana a 390 × 844 y a 1280 × 900 con la demo de 12 pisos y HO-P6: sin scroll horizontal fuera del Gantt.
+- **Cada fila.** Nombre corto de `nombres.py` en dos líneas («Hormigón muros» / «Piso 6 · sector 2 · +10 d»; si el subtítulo no cabe en la columna, «P6 · S2 · +10 d»), para que el piso y el sector no se corten en el celular. La barra del plan anterior va en gris tenue y punteada, y la del plan nuevo encima: naranjo `#FF6B1A` con «+N d» o «−N d» en días redondeados, nunca horas ni decimales («<1 d» si es menos de medio día; el dato exacto va en `desplazamiento_h` y en las fechas de la fila) si se movió, cian `#43C6DB` si no. La línea vertical punteada es hoy (reloj de abastecimiento); si cae fuera de la ventana, una marca «← hoy 1 jul» en el encabezado.
+- **Encabezado.** «Plan versión 2 · término: 25 mar 2028 (sin cambios)» o «(+7 días)», en días redondeados (`termino_texto`; «<1 día» si es menos de medio día). En una opción: «Si apruebas esta opción · término: …».
+- **Celular y PC.** HTML y SVG dentro de `chat.html`, sin librerías. La burbuja pasa a ancho completo al abrir el Gantt; la columna de nombres queda fija y solo el Gantt se desliza en horizontal (al menos 8 px por día). En el PC la escala llena el ancho. La barra de scroll del Gantt es oscura (fondo `#0b0d0e`, pulgar `#2a2f33`, naranjo al pasar el mouse en Chrome y Edge; Firefox usa `scrollbar-color`, sin hover). Se revisó en Edge sin ventana a 390 × 844 y a 1280 × 900 con la demo de 12 pisos y HO-P6: sin scroll horizontal fuera del Gantt.
 - Lo prueban `test_gantt.py` (filas, ventana, término y etiquetas calculados aparte, sin calcular otra propuesta, errores) y `test_el_chat_dibuja_el_plan`.
 
 ## Plan aprobado para MS Project
@@ -247,7 +261,7 @@ Cada propuesta del chat trae dos controles más: **Ajustar** y **Ver análisis d
 |---|---|
 | `POST /terreno/ajustar` | `{mensaje_id, propuesta_id, remitente, texto}`: interpreta las condiciones y recalcula |
 | `POST /terreno/hipotesis` | `{mensaje_id, propuesta_id, remitente, tipo}`: recalcula probando un tipo de `HYPOTHESIS_KINDS` |
-| `GET /terreno/propuesta/{id}/analisis?remitente=…` | El panel. El costo del atraso usa `CONSTRUCTIQ_COSTO_DIARIO_CLP` o el presupuesto del proyecto; sin ninguno, «Sin dato» |
+| `GET /terreno/propuesta/{id}/analisis?remitente=…` | El panel. El costo del atraso usa `CONSTRUCTIQ_COSTO_DIARIO_CLP`, el presupuesto del proyecto o, sin ellos, el costo diario evitable de la simulación de gastos generales (el mismo del chat); sin escenario, «Sin dato» |
 
 **Ajustar.** El chat queda en modo ajuste y el próximo mensaje es una condición. `ajuste.interpretar` lee el tope de costo con reglas propias, porque `parse_feedback` (backend/agente) lee «800 mil» como 800 pesos y no reconoce «gastar más de» (pedido 8 del contrato). Entiende:
 

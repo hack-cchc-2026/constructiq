@@ -1,0 +1,150 @@
+"""Textos del chat para la demo: costo de cada opción, párrafo del ahorro y días del Gantt.
+
+Solo capa de presentación. Los montos salen de lo que ya calculan el motor (prima adicional de cada
+alternativa) y abastecimiento (``EscenarioAhorro``: costo diario evitable y ahorro en gastos
+generales); aquí solo se suman y se redactan. El desglose va en el panel «Ver análisis del agente».
+
+| Caso                         | Texto de la opción                     |
+|------------------------------|----------------------------------------|
+| Con atraso                   | «≈ $6,0 M por atraso» (+ «$X extra»)   |
+| Con atraso, sin costo diario | «costo del atraso sin dato»            |
+| Sin atraso                   | «$0 extra» o «$X extra»                |
+| Prima desconocida            | «costo extra sin dato» (nunca «$0»)    |
+"""
+from __future__ import annotations
+
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Optional
+
+MEDIO_DIA_H = 12
+
+
+def clp(monto: int) -> str:
+    """$1.250.000"""
+    return "$" + f"{monto:,}".replace(",", ".")
+
+
+def numero(valor, decimales: int = 0) -> str:
+    """Formato chileno: 42.453,25; sin decimales sobrantes (50, no 50,0000)."""
+    d = Decimal(str(valor)).quantize(Decimal(1).scaleb(-decimales), rounding=ROUND_HALF_UP)
+    entero, _, frac = f"{d:,.{decimales}f}".partition(".")
+    frac = frac.rstrip("0")
+    return entero.replace(",", ".") + ("," + frac if frac else "")
+
+
+def millones(monto: int) -> str:
+    """$6,0 M (un decimal)."""
+    m = (Decimal(monto) / 1_000_000).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return f"${m} M".replace(".", ",")
+
+
+def monto_corto(monto: int) -> str:
+    """Millones con un decimal desde $1 M; bajo eso, el monto completo ($800.000)."""
+    return millones(monto) if abs(monto) >= 1_000_000 else clp(monto)
+
+
+def costo_atraso(atraso_h: float, diario: Optional[Decimal]) -> Optional[int]:
+    """Días de atraso × costo diario evitable, en pesos enteros. ``None`` si no hay costo diario."""
+    if diario is None:
+        return None
+    return int((Decimal(diario) * Decimal(str(max(0, atraso_h))) / 24).to_integral_value(rounding=ROUND_HALF_UP))
+
+
+def costo_opcion(prima_clp: Optional[int], atraso_h: float, diario: Optional[Decimal]) -> tuple[Optional[int], str]:
+    """(costo del atraso, texto) de una opción: costo total = prima adicional + costo del atraso.
+
+    ``prima_clp`` None: prima desconocida (sin cotizar o sin tarifa); nunca se muestra como «$0».
+    Una opción con atraso siempre muestra su costo del atraso, o que falta el dato: nunca solo «$0».
+    """
+    extra = "costo extra sin dato" if prima_clp is None else f"{monto_corto(prima_clp)} extra"
+    if atraso_h <= 0:
+        return 0, extra
+    atraso = costo_atraso(atraso_h, diario)
+    texto = "costo del atraso sin dato" if atraso is None else f"≈ {millones(atraso)} por atraso"
+    return atraso, texto + (f" + {extra}" if prima_clp != 0 else "")
+
+
+def cambios_opcion(cambios: Optional[int], pasivo: bool) -> Optional[str]:
+    """«222 partidas se atrasan» al mantener el programa; «9 cambios» en las demás."""
+    if cambios is None:
+        return None
+    if pasivo:
+        return "1 partida se atrasa" if cambios == 1 else f"{cambios} partidas se atrasan"
+    return "1 cambio" if cambios == 1 else f"{cambios} cambios"
+
+
+def parrafo_ahorro(estimacion: dict) -> str:
+    """«Recuperar los 7 días ahorra unos $6,0 M en gastos generales (supuesto: 50 % evitables).»
+
+    ``estimacion``: la de ``EscenarioAhorro.estimar`` (con ``Integracion.estimacion_vigente``). Si
+    trae un costo diario configurado, el supuesto es ese monto; si la opción atrasa más que mantener
+    el programa, lo dice como sobrecosto. El detalle en UF queda en el panel de análisis.
+    """
+    horas = estimacion["horas_evitadas"]
+    pesos = abs(estimacion["ahorro_bruto_clp_historico"])
+    parametros = estimacion["parametros"]
+    diario = parametros.get("costo_diario_clp")
+    supuesto = (f"{clp(diario)} diarios" if diario is not None
+                else f"{numero(parametros['evitable_pct'], 4)} % evitables")
+    duracion = _duracion(abs(horas))
+    if horas < 0:
+        texto = f"La opción atrasa {duracion} más: suma unos {millones(pesos)} en gastos generales"
+    else:
+        texto = f"Recuperar {'el' if duracion == '1 día' else 'los'} {duracion} ahorra unos {millones(pesos)} en gastos generales"
+    nota = f"{texto} (supuesto: {supuesto})."
+    if estimacion.get("provisional"):
+        nota += " Estimación provisional."
+    return nota
+
+
+def detalle_ahorro(estimacion: dict) -> str:
+    """Para el panel: el ahorro en UF y en pesos, el costo diario y el supuesto."""
+    horas = estimacion["horas_evitadas"]
+    parametros = estimacion["parametros"]
+    uf = numero(str(estimacion["ahorro_bruto_uf"]).lstrip("-"), 2)
+    diario_uf = numero(estimacion["diario_evitable_uf"], 2)
+    moneda = "CLP de referencia" if parametros.get("uf_configurada") else "CLP históricos"
+    concepto = "Sobrecosto en gastos generales" if horas < 0 else "Ahorro en gastos generales"
+    if parametros.get("costo_diario_clp") is not None:
+        supuesto = f"costo diario configurado de {clp(parametros['costo_diario_clp'])}"
+    else:
+        supuesto = f"{numero(parametros['evitable_pct'], 4)} % de los gastos generales evitables (simulación)"
+    texto = (f"{concepto} de la recomendada frente a mantener el programa: {uf} UF "
+             f"({clp(abs(estimacion['ahorro_bruto_clp_historico']))} {moneda}) por {_duracion(abs(horas))}. "
+             f"Costo diario evitable: {diario_uf} UF ({clp(estimacion['diario_evitable_clp_historico'])}), "
+             f"con {supuesto}.")
+    if estimacion.get("provisional"):
+        texto += " Estimación provisional: " + " ".join(estimacion.get("motivos_provisional") or [])
+    return texto.strip()
+
+
+def _duracion(horas: float) -> str:
+    if horas % 24:
+        return f"{horas:g} h"
+    d = int(horas // 24)
+    return "1 día" if d == 1 else f"{d} días"
+
+
+# ---------------------------------------------------------------------- Gantt
+def dias_enteros(horas: float) -> int:
+    """Días redondeados (medio día sube): 12 h → 1, 36 h → 2."""
+    return int((Decimal(str(abs(horas))) / 24).to_integral_value(rounding=ROUND_HALF_UP))
+
+
+def etiqueta_dias(horas: float) -> str:
+    """«+4 d», «−2 d»; menos de medio día, «<1 d». Nunca horas ni decimales."""
+    if not horas:
+        return ""
+    if abs(horas) < MEDIO_DIA_H:
+        return "<1 d"
+    return f"{'+' if horas > 0 else '−'}{dias_enteros(horas)} d"
+
+
+def termino_texto(horas: float) -> str:
+    """Resumen del término en el encabezado del Gantt: «sin cambios», «+7 días», «−1 día», «<1 día»."""
+    if not horas:
+        return "sin cambios"
+    if abs(horas) < MEDIO_DIA_H:
+        return "<1 día"
+    d = dias_enteros(horas)
+    return f"{'+' if horas > 0 else '−'}{d} {'día' if d == 1 else 'días'}"

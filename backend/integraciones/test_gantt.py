@@ -55,6 +55,7 @@ def revisar(g, proyecto, antes, nuevo, hoy):
     for f in filas:
         assert min(f["antes"][0], f["nuevo"][0]) < VENTANA_DIAS and max(f["antes"][1], f["nuevo"][1]) > 0
         assert bool(f["etiqueta"]) == f["movida"]
+        assert " h" not in f["etiqueta"] and "," not in f["etiqueta"]  # días redondeados
         assert f["nombre"] and not f["nombre"].startswith("P0")  # nombre amigable, no el código
     assert [f["inicio_nuevo"] for f in filas] == sorted(f["inicio_nuevo"] for f in filas)
     # Primero las que cambiaron: si hay más cambios en la ventana que filas visibles, todas las
@@ -91,6 +92,7 @@ def test_cada_opcion_de_la_propuesta_sin_recalcular(cliente):
 def test_plan_aprobado(cliente):
     sin_aprobar = cliente.get("/terreno/plan/gantt", params=JEFE).json()
     assert sin_aprobar["version"] == 1 and sin_aprobar["total_cambios"] == 0 and sin_aprobar["termino_dias"] == 0
+    assert sin_aprobar["termino_texto"] == "sin cambios"
     assert all(not f["movida"] for f in sin_aprobar["filas"])
 
     chat = proponer(cliente)
@@ -120,8 +122,8 @@ def test_errores(cliente):
 
 
 @pytest.mark.parametrize("horas, modo, texto", [
-    (120, False, "+5 d"), (-48, False, "−2 d"), (36, False, "+1,5 d"), (3, False, "+3 h"), (-8, False, "−8 h"),
-    (0, True, "modo"), (0, False, ""),
+    (120, False, "+5 d"), (-48, False, "−2 d"), (36, False, "+2 d"), (3, False, "<1 d"), (-8, False, "<1 d"),
+    (0, True, "modo"), (0, False, ""), (3, True, "<1 d"),
 ])
 def test_etiqueta(horas, modo, texto):
     assert etiqueta(horas, modo) == texto
@@ -130,5 +132,7 @@ def test_etiqueta(horas, modo, texto):
 def test_el_chat_dibuja_el_plan(cliente):
     html = cliente.get("/terreno/chat").text
     for esperado in ("/terreno/plan/gantt", "/gantt?remitente=", "Ver plan", "Ver cambios", "Ver ${extra} más",
-                     "Descargar plan para MS Project", "Plan versión ${g.version}", "sin cambios", '"hoy"'):
+                     "Descargar plan para MS Project", "Plan versión ${g.version}", "g.termino_texto", '"hoy"',
+                     "Piso ${p}", "sector ${s}", "data-corto", "::-webkit-scrollbar-thumb:hover",
+                     "scrollbar-color: #2a2f33 #0b0d0e", "o.costo_texto", "o.cambios_texto", "resumen_chat"):
         assert esperado in html

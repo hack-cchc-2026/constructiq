@@ -27,6 +27,7 @@ from constructiq.domain.models import Project, Schedule
 
 from .msproject import plan_aprobado
 from .nombres import nombre, nombre_alternativa
+from .textos import etiqueta_dias, termino_texto
 
 VENTANA_DIAS = 42       # 6 semanas
 ANTES_DIAS = 7          # la ventana parte una semana antes del primer cambio
@@ -52,7 +53,8 @@ class FilaGantt(_Base):
     movida: bool
     desplazamiento_h: float = Field(description="Cuánto se movió el inicio (o el fin, si el inicio no cambió), "
                                                 "en horas corridas; + es más tarde")
-    etiqueta: str = Field(description="«+5 d», «−2 d», «+3 h», «modo» o vacío")
+    etiqueta: str = Field(description="Días redondeados: «+5 d», «−2 d», «<1 d» (menos de medio día), "
+                                      "«modo» o vacío")
     principal: bool = Field(description="Va entre las primeras filas; el resto, con «ver más»")
 
 
@@ -65,6 +67,8 @@ class GanttPlan(_Base):
     termino_antes: date
     termino_nuevo: date
     termino_dias: float = Field(description="Término nuevo menos el anterior, en días (+ es atraso)")
+    termino_texto: str = Field(description="Para el encabezado, en días redondeados: «+7 días», «<1 día», "
+                                           "«sin cambios»")
     hoy: date
     desde: date
     dias_ventana: int
@@ -81,13 +85,11 @@ def _dias(horas: float) -> float:
 
 
 def etiqueta(desplazamiento_h: float, cambia_modo: bool = False) -> str:
-    """«+5 d», «−2 d», «+1,5 d» o, si es menos de un día, «+3 h»."""
+    """«+5 d», «−2 d» en días redondeados; menos de medio día, «<1 d». Nunca horas ni decimales:
+    el dato exacto va en ``desplazamiento_h`` y en las fechas de la fila."""
     if not desplazamiento_h:
         return "modo" if cambia_modo else ""
-    signo = "+" if desplazamiento_h > 0 else "−"
-    if abs(desplazamiento_h) < 24:
-        return f"{signo}{abs(desplazamiento_h):g} h"
-    return f"{signo}{abs(_dias(desplazamiento_h)):g} d".replace(".", ",")
+    return etiqueta_dias(desplazamiento_h)
 
 
 def _nombres(proyecto: Project, actividad_id: str) -> tuple[str, str]:
@@ -151,7 +153,8 @@ def gantt(proyecto: Project, antes: Schedule, nuevo: Schedule, hoy: date, **dato
     incluidas = sum(f.movida for f in filas)
     return GanttPlan(
         termino_antes=en(antes.makespan_h).date(), termino_nuevo=en(nuevo.makespan_h).date(),
-        termino_dias=_dias(nuevo.makespan_h - antes.makespan_h), hoy=hoy, desde=desde,
+        termino_dias=_dias(nuevo.makespan_h - antes.makespan_h),
+        termino_texto=termino_texto(nuevo.makespan_h - antes.makespan_h), hoy=hoy, desde=desde,
         dias_ventana=VENTANA_DIAS, hoy_x=x(hoy_h), filas=filas, total_cambios=len(cambiadas),
         cambios_fuera=len(cambiadas) - incluidas, **datos)
 
