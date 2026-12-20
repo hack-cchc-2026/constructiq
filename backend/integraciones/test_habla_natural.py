@@ -87,3 +87,46 @@ def test_elige_la_losa_entre_las_opciones_ofrecidas():
     p, r = conversar("el hormigón viene atrasado en 5 días", "el de losa del piso 1")
     assert "HL-P1" in p.preguntas[0]  # la losa del piso 1 está entre las opciones ofrecidas
     assert r.lote_id == "HL-P1" and "(5 días de atraso)" in r.resumen
+
+
+# ------------------------------------------------------------------ nunca afirmar algo falso
+FRASE_13_AGO = "El hormigón del piso 6 llega con unos días de atraso y llegaría el 13 de agosto"
+
+
+def test_fecha_con_mes_no_se_trunca():
+    # Antes la ventana de 40 caracteres cortaba «el 13 de agosto» en «el 1» (y el chat decía «1 jul»).
+    r = extraer(FRASE_13_AGO)
+    assert r.nueva_fecha_entrega == date(2027, 8, 13) and r.fragmentos["nueva_fecha_entrega"] == "el 13 de agosto"
+
+
+@pytest.mark.parametrize("texto", ["llega con unos días de atraso", "viene con algunos días de atraso",
+                                   "trae varios días de atraso", "se atrasa un par de días",
+                                   "viene con pocos días de atraso"])
+def test_cantidad_vaga_no_es_un_numero(texto):
+    r = extraer("el hormigón del piso 6 " + texto)
+    assert r.dias_atraso is None and r.nueva_fecha_entrega is None
+
+
+def test_la_fecha_explicita_gana_sobre_la_primera_ancla():
+    r = extraer("el acero llega mañana, no, perdón, llega el 20 de marzo")
+    assert r.nueva_fecha_entrega == date(2027, 3, 20)
+
+
+@pytest.mark.slow
+def test_caso_13_de_agosto_nunca_dice_no_hay_atraso():
+    (r,) = conversar(FRASE_13_AGO)
+    assert "no hay atraso" not in r.texto
+    assert r.estado == "falta_dato" or "13 ago" in r.resumen
+
+
+@pytest.mark.slow
+def test_atraso_con_fecha_anterior_a_lo_comprometido_pregunta():
+    s = nueva_sesion(baseline_s=5, time_budget_s=2)
+    comprometida = s.svc.lotes["HO-P6"].fecha_entrega
+    antes = comprometida.replace(day=1) if comprometida.day > 1 else comprometida
+    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+             "octubre", "noviembre", "diciembre"]
+    texto = f"el hormigón del piso 6 viene atrasado, llega el {antes.day} de {meses[antes.month - 1]}"
+    r = s.recibir(MensajeTerreno(mensaje_id="c1", remitente="jefe_obra", texto=texto))
+    assert r.estado == "falta_dato" and "no hay atraso" not in r.texto
+    assert "¿Cuál es la nueva fecha?" in r.texto and not r.novedad_registrada

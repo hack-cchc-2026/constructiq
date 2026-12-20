@@ -272,9 +272,15 @@ def _hora(m: re.Match, h_grupo: int, min_grupo: int, calificador: Optional[str])
 _HORA = r"las\s+(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:hrs?\.?|horas))?(?:\s+de la (manana|tarde|noche))?"
 
 
-def _fecha(ventana: str, hoy: date) -> tuple[Optional[date], Optional[str]]:
-    """Fecha de entrega dicha en el texto, resuelta contra ``hoy``."""
+def _fecha(ventana: str, hoy: date, max_inicio: Optional[int] = None) -> tuple[Optional[date], Optional[str]]:
+    """Fecha de entrega dicha en el texto, resuelta contra ``hoy``.
+
+    ``max_inicio``: la fecha debe empezar dentro de esos caracteres, pero se lee completa. Cortar el
+    texto a una longitud fija partía «el 13 de agosto» en «el 1» y el chat afirmaba una fecha falsa.
+    Una fecha con mes explícito («13 de agosto») gana sobre las relativas.
+    """
     patrones = [
+        (r"\b(?:el\s+)?(\d{1,2})\s+de\s+" + _MES + r"\b", lambda m: _dia_del_mes(hoy, int(m.group(1)), m.group(2))),
         (r"\bpasado manana\b", lambda m: hoy + timedelta(days=2)),
         (r"(?<!la )\bmanana\b", lambda m: hoy + timedelta(days=1)),
         (r"\b(?:hoy|esta tarde)\b", lambda m: hoy),
@@ -284,7 +290,8 @@ def _fecha(ventana: str, hoy: date) -> tuple[Optional[date], Optional[str]]:
          lambda m: _dia_del_mes(hoy, int(m.group(1)), m.group(2))),
     ]
     for patron, resolver in patrones:
-        m = re.search(patron, ventana)
+        m = next((m for m in re.finditer(patron, ventana)
+                  if max_inicio is None or m.start() <= max_inicio), None)
         if m:
             try:
                 return resolver(m), m.group(0)
@@ -396,16 +403,20 @@ class ExtractorReglas:
 
         # «atrasado en 5 días» ya es el atraso: no se vuelve a leer como «llega en 5 días».
         t_fechas = _tapar(t, frag.get("dias_atraso"))
+        candidatas = []
         for ancla in re.finditer(ANCLA_ENTREGA, t_fechas):
             ventana = t_fechas[ancla.start():ancla.end() + 40]
-            if "nueva_fecha_entrega" not in datos:
-                f, trozo = _fecha(ventana, hoy)
-                if f is not None:
-                    datos["nueva_fecha_entrega"], frag["nueva_fecha_entrega"] = f, trozo
+            desde = t_fechas[ancla.start():]
+            f, trozo = _fecha(desde, hoy, max_inicio=ancla.end() - ancla.start() + 40)
+            if f is not None:
+                candidatas.append((f, trozo))
             if "nueva_hora_entrega" not in datos:
                 m = re.search(r"\b(?:a|como a|tipo|a eso de)\s+" + _HORA, ventana)
                 if m and (h := _hora(m, 1, 2, m.group(3))):
                     datos["nueva_hora_entrega"], frag["nueva_hora_entrega"] = h, m.group(0)
+        if candidatas:  # la fecha con mes explícito gana; si no, la primera dicha
+            con_mes = [c for c in candidatas if re.search(r"\bde\s+" + _MES + r"\b", c[1])]
+            datos["nueva_fecha_entrega"], frag["nueva_fecha_entrega"] = (con_mes or candidatas)[0]
 
         if categoria == Categoria.DESCONOCIDA and "nueva_fecha_entrega" in datos:
             categoria = Categoria.NUEVA_FECHA_ENTREGA
