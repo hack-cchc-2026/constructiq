@@ -102,6 +102,7 @@ class ReporteTerreno(_Base):
     fin: Optional[date] = Field(None, description="Día en que se vuelve a trabajar")
     duracion_dias: Optional[int] = Field(None, gt=0, description="«por 2 días», sin fecha de término")
     texto_original: str
+    turnos_anteriores: tuple[str, ...] = ()
     audio_ref: Optional[str] = None
     reportado_por: str
     recibido_en: Optional[datetime] = None
@@ -118,12 +119,12 @@ class ReporteTerreno(_Base):
 
     @model_validator(mode="after")
     def _respaldado_por_el_texto(self):
-        texto = normalizar(self.texto_original)
+        textos = [normalizar(t) for t in (*self.turnos_anteriores, self.texto_original)]
         for campo in CAMPOS_EXTRAIDOS:
             if getattr(self, campo) is not None and campo not in self.fragmentos:
                 raise ValueError(f"{campo} no tiene respaldo en el texto")
         for campo, trozo in self.fragmentos.items():
-            if normalizar(trozo) not in texto:
+            if not normalizar(trozo) or not any(normalizar(trozo) in t for t in textos):
                 raise ValueError(f"el fragmento de {campo} no aparece en el texto: {trozo!r}")
         return self
 

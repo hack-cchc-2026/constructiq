@@ -111,6 +111,14 @@ POSICIONES = {"primero": 0, "primera": 0, "primer": 0, "segundo": 1, "segunda": 
               "tercer": 2}
 
 
+CODIGO = r"\b(?:ho|hl|ac)[ -]?p\d+\b"
+
+
+def seleccion_incierta(texto: str) -> bool:
+    return bool(re.search(r"[¿?]|\b(?:no|ni|tampoco|excepto|menos|quizas|descarta|o|ningun[oa])\b",
+                          normalizar(texto)))
+
+
 def elegir_opcion(texto: str, opciones: dict[str, dict]) -> str | None:
     """La opción que elige el jefe de obra entre las que ofreció el chat, o None si no queda claro.
 
@@ -125,20 +133,24 @@ def elegir_opcion(texto: str, opciones: dict[str, dict]) -> str | None:
         return None
     t = normalizar(texto).rstrip(".!")
     ids = list(opciones)
-    compacto = re.sub(r"[\s\-]", "", t)
-    citados = [i for i in ids if re.sub(r"[\s\-]", "", i.lower()) in compacto]
-    if len(citados) == 1:
-        return citados[0]
-    if len(ids) == 1 and re.fullmatch(r"(?:" + AFIRMA + r"[ ,]*)+(?:es (?:ese|esa|el|la)\b.*)?", t):
+    if seleccion_incierta(t):
+        return None
+    codigo = re.fullmatch(r"(?:es )?(?:el |la )?((?:ho|hl|ac)[ -]?p\d+)", t)
+    if codigo:
+        clave = re.sub(r"[ -]", "", codigo[1])
+        return next((i for i in ids if i.lower().replace("-", "") == clave), None)
+    if re.search(CODIGO, t):
+        return None
+    if len(ids) == 1 and re.fullmatch(r"(?:" + AFIRMA + r"[ ,]*)+", t):
         return ids[0]
-    m = re.search(r"\b(?:el|la)\s+(" + "|".join(POSICIONES) + r"|ultim[oa])\b", t)
+    m = re.fullmatch(r"(?:es )?(?:el|la) (" + "|".join(POSICIONES) + r"|ultim[oa])", t)
     if m:
-        i = -1 if m.group(1).startswith("ultim") else POSICIONES[m.group(1)]
+        i = -1 if m[1].startswith("ultim") else POSICIONES[m[1]]
         return ids[i] if -len(ids) <= i < len(ids) else None
     r = ExtractorReglas().extraer(MensajeTerreno(mensaje_id="opcion", remitente="-", texto=texto), date.today())
     dichos = {k: v for k, v in (("material", r.material), ("piso", r.piso), ("elemento", r.elemento))
               if v is not None}
-    if not dichos or r.categoria.value != "DESCONOCIDA":  # un reporte completo es un reporte nuevo
+    if r.ambiguedades or not dichos or r.categoria.value != "DESCONOCIDA":  # un reporte completo es un reporte nuevo
         return None
     calzan = [i for i in ids if all(opciones[i].get(k) in (None, v) for k, v in dichos.items())]
     return calzan[0] if len(calzan) == 1 else None

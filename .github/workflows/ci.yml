@@ -28,6 +28,8 @@ jobs:
           pip check
       - name: Demo integrada de 12 pisos
         run: python -m pytest -q -s -m slow backend/integraciones/test_api.py
+      - name: Conversaciones de voz y extracción con proveedor simulado
+        run: python -m pytest -q -m slow backend/integraciones/test_habla_natural.py backend/integraciones/test_extractor_llm.py
       - name: Pruebas (sin las de escala)
         if: ${{ !cancelled() }}
         run: python -m pytest -ra -q

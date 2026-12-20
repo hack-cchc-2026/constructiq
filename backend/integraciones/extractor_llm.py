@@ -27,6 +27,9 @@ Backends:
 from __future__ import annotations
 
 import json
+import math
+from concurrent.futures import Future
+from threading import BoundedSemaphore, Thread
 import logging
 import os
 import re
@@ -37,8 +40,9 @@ from typing import Any, Callable, Optional
 
 from backend.abastecimiento.modelos import TipoMaterial
 
-from .reporte import (NO_FECHA, NUMEROS, ORDINALES, Categoria, Elemento, EstadoCertificado, ExtractorReglas,
-                      Fenomeno, MensajeTerreno, ReporteTerreno, _fecha, normalizar)
+from .entrada import CODIGO, elegir_opcion, seleccion_incierta
+from .reporte import (GRUA, MATERIALES, ELEMENTOS, FENOMENOS, _NUM, _valor, _tapar, Categoria, Elemento, EstadoCertificado, ExtractorReglas,
+                      Fenomeno, MensajeTerreno, ReporteTerreno, normalizar)
 
 log = logging.getLogger(__name__)
 
@@ -196,29 +200,26 @@ def backend_desde_entorno() -> Optional[Any]:
 
 
 # ------------------------------------------------------------------ validación del JSON
-def _numero_en(fragmento: str, valor: int, sin_pisos: bool = False) -> bool:
-    """El número está escrito en el fragmento («5», «cinco», «quinto»).
-
-    ``sin_pisos``: para días, el número de «piso 6», «sector 2» o «número 3» no cuenta.
-    """
-    t = normalizar(fragmento)
-    if sin_pisos:
-        t = re.sub(NO_FECHA, " ", t)
-    if re.search(rf"(?<!\d){valor}(?!\d)", t):
-        return True
-    palabras = {k for k, v in {**NUMEROS, **ORDINALES}.items() if v == valor}
-    return any(re.search(rf"\b{p}\b", t) for p in palabras)
-
-
-def _fecha_en(fragmento: str, valor: date, hoy: date) -> bool:
-    """La fecha sale del fragmento: si las reglas la resuelven, deben coincidir; si no, debe haber un día dicho."""
-    t = normalizar(fragmento)
-    if re.search(r"\b(?:piso|sector|nivel|numero)\s+\d", t) and not re.search(r"\bde\s+[a-z]+\b", t):
+def _coincide(texto: str, trozo: str, ancla: str) -> bool:
+    """Debe citar una frase que contenga el dato, o estar dentro de su ancla verificada."""
+    if not trozo or not ancla:
         return False
-    resuelta, _ = _fecha(t, hoy)
-    if resuelta is not None:
-        return resuelta == valor
-    return bool(re.search(r"\d|manana|hoy|lunes|martes|miercoles|jueves|viernes|sabado|domingo|semana|mes", t))
+    def tramos(cadena):
+        return [m.span() for m in re.finditer(r"(?<!\w)" + re.escape(cadena) + r"(?!\w)", texto)]
+    return any((a <= c and d <= b) or (c <= a and b <= d)
+               for a, b in tramos(trozo) for c, d in tramos(ancla))
+
+
+def _semantica(patrones, valor, trozo):
+    return {v for v, patron in patrones if re.search(patron, trozo)} == {valor}
+
+
+def _dias(texto, trozo, valor):
+    # El fragmento debe incluir la unidad y no puede quedar bajo un rótulo de piso o sector.
+    for m in re.finditer(r"\b" + _NUM + r"\s+dias?\b", _tapar(texto)):
+        if _valor(m[1]) == valor and m[0] in trozo and _coincide(texto, trozo, m[0]):
+            return True
+    return False
 
 
 @dataclass
@@ -231,19 +232,25 @@ class _Traduccion:
 def _traducir_json(js: dict, texto: str, hoy: date, lotes: dict[str, dict]) -> _Traduccion:
     """De la salida del LLM a datos de ``ReporteTerreno``, descartando lo que no está respaldado."""
     t = normalizar(texto)
+    reglas = ExtractorReglas().extraer(MensajeTerreno(mensaje_id="control", remitente="control", texto=texto), hoy)
     datos: dict = {}
     frag: dict = {}
     descartes: list[str] = []
 
     def tomar(clave: str, campo: str, convertir: Callable[[Any], Any], revisar: Callable[[Any, str], bool]):
         d = js.get(clave)
-        if not isinstance(d, dict) or d.get("valor") is None:
+        if d is None:
             return
-        trozo = str(d.get("fragmento") or "")
-        if not trozo or normalizar(trozo) not in t:
+        if not isinstance(d, dict) or d.get("valor") is None or not isinstance(d.get("fragmento"), str):
+            descartes.append(f"{campo}: estructura no válida")
+            return
+        trozo = normalizar(d["fragmento"])
+        if not trozo or not re.search(r"(?<!\w)" + re.escape(trozo) + r"(?!\w)", t):
             descartes.append(f"{campo}: el fragmento no está en el texto")
             return
         try:
+            if convertir is int and type(d["valor"]) is not int:
+                raise ValueError("se requiere un entero")
             valor = convertir(d["valor"])
         except (TypeError, ValueError):
             descartes.append(f"{campo}: valor no válido")
@@ -253,27 +260,68 @@ def _traducir_json(js: dict, texto: str, hoy: date, lotes: dict[str, dict]) -> _
             return
         datos[campo], frag[campo] = valor, normalizar(trozo)
 
-    siempre = lambda v, f: True  # noqa: E731
-    tomar("material", "material", TipoMaterial, siempre)
-    tomar("elemento", "elemento", Elemento, siempre)
-    tomar("piso", "piso", int, lambda v, f: v >= 1 and _numero_en(f, v))
-    tomar("dias_atraso", "dias_atraso", int, lambda v, f: v > 0 and _numero_en(f, v, sin_pisos=True))
-    tomar("nueva_fecha", "nueva_fecha_entrega", date.fromisoformat, lambda v, f: _fecha_en(f, v, hoy))
-    tomar("fenomeno", "fenomeno", Fenomeno, siempre)
-    tomar("inicio", "inicio", date.fromisoformat, lambda v, f: _fecha_en(f, v, hoy) or v == hoy)
-    tomar("fin", "fin", date.fromisoformat, lambda v, f: _fecha_en(f, v, hoy))
-    tomar("duracion_dias", "duracion_dias", int, lambda v, f: v > 0 and _numero_en(f, v, sin_pisos=True))
-    # El lote elegido entre las opciones: debe existir; sus datos completan material, piso y elemento.
+    def anclado(campo):
+        return lambda v, f: (getattr(reglas, campo) == v and
+                             _coincide(t, f, reglas.fragmentos.get(campo, "")))
+
+    tomar("material", "material", TipoMaterial, lambda v, f: _semantica(MATERIALES, v, f))
+    tomar("elemento", "elemento", Elemento, lambda v, f: _semantica(ELEMENTOS, v, f))
+    tomar("fenomeno", "fenomeno", Fenomeno, lambda v, f: _semantica(FENOMENOS, v, f))
+    tomar("piso", "piso", int, lambda v, f: anclado("piso")(v, f) and bool(
+        re.search(r"(?<!\d)" + str(v) + r"(?!\d)", f) or reglas.fragmentos["piso"] in f))
+    for campo in ("dias_atraso", "duracion_dias"):
+        tomar(campo, campo, int, lambda v, f: v > 0 and _dias(t, f, v))
+    for clave, campo in (("nueva_fecha", "nueva_fecha_entrega"), ("inicio", "inicio"), ("fin", "fin")):
+        tomar(clave, campo, date.fromisoformat, anclado(campo))
+
     d = js.get("lote_id")
-    if isinstance(d, dict) and d.get("valor"):
-        lote = lotes.get(str(d["valor"]).upper())
-        if lote is None:
-            descartes.append(f"lote_id: {d['valor']} no está en el catálogo")
+    if d is not None:
+        codigo = str(d.get("valor", "")).upper() if isinstance(d, dict) else ""
+        literal = normalizar(str(d.get("fragmento") or "")) if isinstance(d, dict) else ""
+        lote = lotes.get(codigo)
+        # La mera existencia en el catálogo no identifica un lote. Exigir código exacto
+        # o una descripción respaldada por material, piso y elemento en el mensaje.
+        citados = re.findall(CODIGO, t)
+        explicito = (len(citados) == 1 and elegir_opcion(literal, lotes) == codigo
+                     and normalizar(citados[0]) in literal)
+        descrito = (not citados and reglas.material is not None and reglas.piso is not None
+                    and (reglas.elemento is not None or reglas.material == TipoMaterial.acero)
+                    and elegir_opcion(literal, lotes) == codigo)
+        if not lote:
+            descartes.append(f"lote_id: {codigo} no está en el catálogo")
+        elif (not literal or not _coincide(t, literal, literal) or seleccion_incierta(literal)
+              or not (explicito or descrito) or reglas.ambiguedades):
+            descartes.append("lote_id: selección sin respaldo inequívoco")
+        elif any(v is not None and v != lote.get(campo)
+                 for campo in ("material", "piso", "elemento")
+                 for v in (datos.get(campo), getattr(reglas, campo))):
+            descartes.append("lote_id: datos contradictorios")
         else:
             for campo in ("material", "piso", "elemento"):
-                if lote.get(campo) is not None and campo in datos and datos[campo] != lote[campo]:
-                    descartes.append(f"{campo}: el texto dice {datos[campo]} y el lote es {lote[campo]}")
-            datos["_lote"] = lote
+                if campo not in datos and lote.get(campo) is not None:
+                    datos[campo] = lote[campo]
+                    frag[campo] = reglas.fragmentos.get(campo, literal)
+    descartes.extend(reglas.ambiguedades)
+    tipo = js.get("tipo")
+    if tipo == "SUPPLY_DELAY":
+        if js.get("no_llego") and reglas.categoria != Categoria.ENTREGA_NO_RECIBIDA:
+            descartes.append("Falta evidencia de entrega no recibida")
+        if "dias_atraso" in datos and not re.search(
+                r"\b(?:atras\w*|demor\w*|retras\w*|tarde|desfas\w*|se corrio|se corre|se posterga)\b", t):
+            descartes.append("Falta evidencia de atraso")
+    if tipo in ("CERTIFICATE_RECEIVED", "CERTIFICATE_MISSING"):
+        esperado = Categoria.CERTIFICADO_EMITIDO if tipo == "CERTIFICATE_RECEIVED" else Categoria.CERTIFICADO_PENDIENTE
+        if reglas.categoria != esperado:
+            descartes.append("No se confirmó el estado del certificado")
+    if tipo == "RESOURCE_UNAVAILABLE" and reglas.categoria != Categoria.EQUIPO_DETENIDO:
+        descartes.append("No se confirmó la detención de la grúa")
+    for campo in ("material", "elemento", "piso", "fenomeno", "dias_atraso", "duracion_dias"):
+        if campo in datos and getattr(reglas, campo) not in (None, datos[campo]):
+            descartes.append(f"{campo}: conflicto con el texto")
+    if tipo == "SUPPLY_DELAY":
+        for campo in ("material", "elemento", "piso"):
+            if getattr(reglas, campo) is not None and campo not in datos and not descartes:
+                descartes.append(f"{campo}: dato explícito omitido por el modelo")
     return _Traduccion(datos, frag, descartes)
 
 
@@ -286,7 +334,10 @@ class ExtractorLLM:
                  timeout_s: float = TIMEOUT_S, respaldo: Optional[Any] = None):
         self.backend = backend
         self.catalogo = catalogo or (lambda: [])
+        if not math.isfinite(timeout_s) or timeout_s <= 0:
+            raise ValueError("El plazo del extractor debe ser positivo y finito")
         self.timeout_s = timeout_s
+        self._cupo = BoundedSemaphore(1)
         self.respaldo = respaldo or ExtractorReglas()
         self.nombre = f"llm-{getattr(backend, 'nombre', 'backend')}"
         self.ultimo_ms: Optional[int] = None
@@ -300,17 +351,34 @@ class ExtractorLLM:
             ctx.catalogo = self.catalogo()
         inicio = reloj.monotonic()
         try:
-            js = self.backend.traducir(_prompt(mensaje.texto, hoy, ctx), self.timeout_s)
-            self.ultimo_ms = int((reloj.monotonic() - inicio) * 1000)
-            if self.ultimo_ms > self.timeout_s * 1000 * 1.2:
-                raise TimeoutError(f"{self.ultimo_ms} ms")
+            prompt = _prompt(mensaje.texto, hoy, ctx)
+            if not self._cupo.acquire(blocking=False):
+                raise TimeoutError("consulta anterior en curso")
+            salida = Future()
+
+            def consultar():
+                try:
+                    salida.set_result(self.backend.traducir(prompt, self.timeout_s))
+                except Exception as exc:
+                    salida.set_exception(exc)
+                finally:
+                    self._cupo.release()
+
+            try:
+                Thread(target=consultar, daemon=True).start()
+            except Exception:
+                self._cupo.release()
+                raise
+            js = salida.result(timeout=max(0, self.timeout_s - (reloj.monotonic() - inicio)))
             reporte = self._reporte(js, mensaje, hoy, ctx)
             self.ultimo_error = None
             return reporte
         except Exception as error:  # sin key, sin red, lento o JSON inválido: las reglas de siempre
-            self.ultimo_error = f"{type(error).__name__}: {error}"
+            self.ultimo_error = type(error).__name__
             log.warning("Extractor LLM no disponible (%s): se usan las reglas", self.ultimo_error)
             return self.respaldo.extraer(respaldo or mensaje, hoy)
+        finally:
+            self.ultimo_ms = int((reloj.monotonic() - inicio) * 1000)
 
     def _reporte(self, js: dict, mensaje: MensajeTerreno, hoy: date, ctx: Contexto) -> ReporteTerreno:
         tipo = js.get("tipo")
@@ -319,19 +387,6 @@ class ExtractorLLM:
         lotes = {l["lote_id"].upper(): l for l in ctx.catalogo}
         tr = _traducir_json(js, mensaje.texto, hoy, lotes)
         datos, frag = tr.datos, tr.fragmentos
-        lote = datos.pop("_lote", None)
-        if lote is not None:  # «el de muros del 6»: el lote elegido aporta los datos que el texto no repite
-            nombre_lote = f"{lote['nombre']} ({lote['lote_id']})"
-            for campo in ("material", "piso", "elemento"):
-                if campo not in datos and lote.get(campo) is not None:
-                    datos[campo] = lote[campo]
-                    frag[campo] = None  # se completa abajo con el texto agregado
-            texto = f"{mensaje.texto.rstrip(' .')}. Es el {nombre_lote}."
-            for campo, v in frag.items():
-                if v is None:
-                    frag[campo] = normalizar(nombre_lote)
-            mensaje = mensaje.model_copy(update={"texto": texto})
-
         categoria, no_conectado = Categoria.DESCONOCIDA, None
         estado = EstadoCertificado.DESCONOCIDO
         recurso = js.get("recurso") if isinstance(js.get("recurso"), dict) else None
@@ -353,7 +408,8 @@ class ExtractorLLM:
         elif tipo == "RESOURCE_UNAVAILABLE":
             nombre_recurso = normalizar(str((recurso or {}).get("valor") or ""))
             trozo = str((recurso or {}).get("fragmento") or "")
-            if "grua" in nombre_recurso and trozo and normalizar(trozo) in normalizar(mensaje.texto):
+            if (re.fullmatch(GRUA, nombre_recurso) and re.search(GRUA, normalizar(trozo))
+                    and normalizar(trozo) in normalizar(mensaje.texto)):
                 categoria = Categoria.EQUIPO_DETENIDO
                 datos["recurso"], frag["recurso"] = "grua", normalizar(trozo)
             else:

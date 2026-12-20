@@ -12,7 +12,7 @@ from backend.abastecimiento.modelos import TipoMaterial
 
 from .api import nueva_sesion
 from .extractor_llm import ESQUEMA, MODELO_HAIKU, BackendAnthropic, Contexto, ExtractorLLM, catalogo_de
-from .reporte import Categoria, Elemento, MensajeTerreno
+from .reporte import Categoria, Elemento, MensajeTerreno, normalizar
 
 HOY = date(2027, 3, 1)
 FRASE_VOZ = "Oye, mira, lo que pasa es que el hormigón del piso número 6 viene atrasado en 5 días."
@@ -105,7 +105,7 @@ def test_lote_elegido_debe_existir_y_completa_los_datos():
     js = vacio(tipo="SUPPLY_DELAY", lote_id=d("HO-P6", "el de muros del 6"), dias_atraso=d(5, "atrasado en 5 días"))
     r = ExtractorLLM(Doble([("muros", js)]), lambda: catalogo).extraer(msg(texto), HOY)
     assert (r.material, r.piso, r.elemento, r.dias_atraso) == (TipoMaterial.hormigon, 6, Elemento.muros, 5)
-    assert "HO-P6" in r.texto_original  # el lote elegido queda escrito en el texto analizado
+    assert r.texto_original == texto and all(f in normalizar(texto) for f in r.fragmentos.values())
     js["lote_id"] = d("XX-P9", "el de muros del 6")
     r = ExtractorLLM(Doble([("muros", js)]), lambda: catalogo).extraer(msg(texto), HOY)
     assert r.piso is None and any("XX-P9" in x for x in r.descartes_llm)
@@ -164,7 +164,7 @@ def test_canal_conserva_el_atraso_y_toma_la_opcion_elegida():
     ])
     p, r = conversar(doble, primero, "sí, el de muros del 6")
     assert p.estado == "falta_dato" and "piso" in p.preguntas[0]
-    assert "Pregunta pendiente" in doble.prompts[-1]
+    assert doble.prompts == []  # los dos turnos se resolvieron por reglas
     assert r.lote_id == "HO-P6" and "(5 días de atraso)" in r.resumen
 
 

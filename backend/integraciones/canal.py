@@ -48,7 +48,8 @@ from .analisis import (NO_APLICA, Analisis, Diagnostico, construir, corte_h, dia
                        hipotesis_evaluadas, motivo_traza)
 
 from .config import ConfigTerreno
-from .entrada import AYUDA, FUERA, LIMITE, advertencia, completa, elegir_opcion, responde, revisar_intencion
+from .entrada import (AYUDA, CODIGO, FUERA, LIMITE, advertencia, completa, elegir_opcion,
+                      responde, revisar_intencion, seleccion_incierta)
 from .normalizador import (EstadoNormalizacion, Normalizador, Resultado, describir_lote, elemento_del_lote,
                            piso_del_lote)
 from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, extraer, normalizar
@@ -295,7 +296,7 @@ class SesionTerreno:
         # remitente -> (texto analizado, dato preguntado) del último mensaje que quedó con pregunta
         # remitente → (texto analizado, dato que se preguntó, lotes ofrecidos en la pregunta)
         self.pendientes: dict[str, tuple[str, Optional[str], list[str]]] = {}
-        self.preguntas: dict[str, str] = {}  # remitente → última pregunta del chat (contexto del extractor LLM)
+        self.turnos: dict[str, tuple[str, ...]] = {}
         # Condiciones del jefe de obra por propuesta (las hereda la propuesta que la reemplaza).
         self.condiciones: dict[str, FeedbackConstraints] = {}
         # Ajustes e hipótesis: mensaje_id -> (clave de la solicitud, respuesta).
@@ -340,6 +341,8 @@ class SesionTerreno:
         if pendiente is None:
             return None
         texto, falta, ofrecidos = pendiente
+        if seleccion_incierta(mensaje.texto):
+            return None
         lotes = {i: self.svc.lotes[i] for i in ofrecidos if i in self.svc.lotes}
         elegido = elegir_opcion(mensaje.texto, {
             i: {"material": l.material, "piso": piso_del_lote(l), "elemento": elemento_del_lote(l)}
@@ -347,6 +350,8 @@ class SesionTerreno:
         if elegido:  # «el de muros del 6», «sí, ese»: se agrega el lote elegido, con su nombre, al texto
             descripcion = describir_lote(lotes[elegido])
             return f"{texto.rstrip(' .')}. Es el {descripcion} ({elegido}): {mensaje.texto.strip()}"
+        if re.search(CODIGO, normalizar(mensaje.texto)):
+            return None
         if not responde(mensaje.texto, falta):
             if completa(mensaje.texto, falta):  # frase libre con el dato: se suma tal cual
                 return f"{texto.rstrip(' .')}. {mensaje.texto.strip()}"
@@ -356,33 +361,20 @@ class SesionTerreno:
             rotulo = None  # «hasta el viernes» ya dice qué responde
         return f"{texto.rstrip(' .')}. {rotulo + ' ' if rotulo else ''}{mensaje.texto.strip()}"
 
-    def _extraer(self, mensaje: MensajeTerreno, analizado: MensajeTerreno, combinado: Optional[str], hoy):
-        """(reporte, mensaje analizado, texto combinado). Con extractor LLM, este ve la pregunta pendiente.
-
-        Si hay una pregunta pendiente y las reglas no supieron combinar la respuesta, el LLM recibe el
-        mensaje anterior más el nuevo (los fragmentos pueden venir de cualquiera de los dos). Si el LLM no
-        está, las reglas analizan el mensaje como siempre.
-        """
+    def _extraer(self, mensaje, analizado, combinado, hoy):
+        """Las reglas resuelven los reportes reconocidos. El LLM solo intenta lo desconocido."""
         if not getattr(self.extractor, "acepta_contexto", False):
-            return extraer(analizado, hoy, self.extractor), analizado, combinado
-        from .extractor_llm import Contexto
-        pendiente = self.pendientes.get(mensaje.remitente)
-        ctx, entrada = Contexto(), analizado
-        if pendiente is not None:
-            ctx = Contexto(pregunta=self.preguntas.get(mensaje.remitente), opciones=list(pendiente[2]),
-                           texto_anterior=pendiente[0])
-            if not combinado:
-                entrada = mensaje.model_copy(update={"texto": f"{pendiente[0].rstrip(' .')}. {mensaje.texto.strip()}"})
-        reporte = self.extractor.extraer(entrada, hoy, ctx, respaldo=analizado)
-        if reporte.texto_original == analizado.texto:  # reglas de respaldo o sin pregunta pendiente
-            return reporte, analizado, combinado
-        nuevo = normalizar(mensaje.texto)
-        if entrada is not analizado and reporte.fragmentos and all(f in nuevo for f in reporte.fragmentos.values()):
-            # Todo sale del mensaje nuevo: es un reporte nuevo, no la respuesta a la pregunta.
-            return (reporte.model_validate({**reporte.model_dump(), "texto_original": mensaje.texto}),
-                    mensaje, None)
-        analizado = mensaje.model_copy(update={"texto": reporte.texto_original})
-        return reporte, analizado, reporte.texto_original
+            return extraer(analizado, hoy, self.extractor), False
+        reglas = extraer(analizado, hoy)
+        if reglas.categoria != Categoria.DESCONOCIDA or reglas.ambiguedades or combinado:
+            return reglas, False
+        # No entregar al modelo una pregunta anterior si la respuesta no eligió nada.
+        # Un saludo o un «no» nunca heredan el atraso del turno anterior.
+        return self.extractor.extraer(mensaje, hoy), True
+
+    def _olvidar_pregunta(self, remitente):
+        self.pendientes.pop(remitente, None)
+        self.turnos.pop(remitente, None)
 
     def _procesar(self, mensaje: MensajeTerreno) -> RespuestaChat:
         def aviso(motivo):
@@ -395,16 +387,33 @@ class SesionTerreno:
         if len(mensaje.texto) > LIMITE:
             return aviso(advertencia(mensaje.texto))
         if normalizar(mensaje.texto) in {"cancelar", "olvidar", "cancelar reporte"}:
-            self.pendientes.pop(mensaje.remitente, None)
+            self._olvidar_pregunta(mensaje.remitente)
             return aviso("No hay preguntas pendientes. El programa y las propuestas se mantienen.")
+        if mensaje.remitente in self.pendientes:
+            t = normalizar(mensaje.texto)
+            if seleccion_incierta(t) and (re.search(CODIGO, t) or
+                                           extraer(mensaje, self.svc.hoy).categoria == Categoria.DESCONOCIDA):
+                return aviso("No seleccioné una opción. Confirma una sola alternativa sin negaciones.")
         combinado = self._combinar(mensaje)
+        if not combinado and mensaje.remitente in self.pendientes and re.search(CODIGO, normalizar(mensaje.texto)):
+            return aviso("Indica un único código exacto de las opciones ofrecidas.")
         analizado = mensaje.model_copy(update={"texto": combinado}) if combinado else mensaje
         motivo = advertencia(analizado.texto)
         if motivo:
             return aviso(motivo)
         with self.svc.lock:
             hoy = self.svc.hoy
-        reporte, analizado, combinado = self._extraer(mensaje, analizado, combinado, hoy)
+        reporte, consultado = self._extraer(mensaje, analizado, combinado, hoy)
+        if reporte.descartes_llm:
+            return aviso("Hay datos que no pude verificar en tu mensaje. No registré cambios.")
+        anteriores = self.turnos.get(mensaje.remitente, ()) if combinado else ()
+        if combinado:
+            # El rótulo o el nombre del catálogo son interpretación, nunca una cita literal.
+            fuentes = (*anteriores, mensaje.texto)
+            fragmentos = {k: v if any(v in normalizar(t) for t in fuentes) else mensaje.texto
+                          for k, v in reporte.fragmentos.items()}
+            reporte = reporte.model_validate({**reporte.model_dump(), "texto_original": mensaje.texto,
+                                               "turnos_anteriores": anteriores, "fragmentos": fragmentos})
         if reporte.evento_no_conectado and reporte.categoria == Categoria.DESCONOCIDA:
             que = reporte.evento_no_conectado.split(": ", 1)[-1]
             return aviso(f"Entendí que informas {que}. Todavía no puedo reprogramar ese tipo de novedad "
@@ -421,7 +430,7 @@ class SesionTerreno:
             if not reporte.ambiguedades:
                 return aviso("Indica el material y el piso en un reporte completo. No registré cambios.")
         # Nunca mantener el candado de abastecimiento durante una consulta externa.
-        if not reporte.ambiguedades:
+        if not consultado and not reporte.ambiguedades:
             motivo = revisar_intencion(analizado.texto, getattr(self.motor, "llm", None))
             if motivo:
                 return aviso(motivo)
@@ -432,10 +441,10 @@ class SesionTerreno:
             if resultado.estado == EstadoNormalizacion.falta_dato and resultado.falta in ROTULOS:
                 previo = self.pendientes.get(mensaje.remitente)
                 if not combinado or previo is None or resultado.falta != previo[1]:
+                    self.turnos[mensaje.remitente] = (*anteriores, mensaje.texto)
                     self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta, resultado.opciones)
-                self.preguntas[mensaje.remitente] = " ".join(resultado.preguntas)
             elif resultado.estado != EstadoNormalizacion.falta_dato:
-                self.pendientes.pop(mensaje.remitente, None)
+                self._olvidar_pregunta(mensaje.remitente)
             if resultado.estado != EstadoNormalizacion.listo:
                 return self._sin_novedad(mensaje, resultado).model_copy(update={"interpretado": combinado})
             if resultado.evento is None:

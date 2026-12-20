@@ -383,7 +383,8 @@ class Normalizador:
     # ------------------------------------------------------------------ salidas
     @staticmethod
     def _nota(r: ReporteTerreno) -> str:
-        return f"terreno {r.reporte_id} ({r.reportado_por}): {r.texto_original}"
+        literal = " | ".join((*r.turnos_anteriores, r.texto_original))
+        return f"terreno {r.reporte_id} ({r.reportado_por}): {literal}"
 
     @staticmethod
     def _listo(r, evidencia, novedad, resumen) -> Resultado:

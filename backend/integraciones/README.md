@@ -315,25 +315,25 @@ En total, ~3,7 GB de RAM con los tres modelos cargados.
 
 ## Extractor con LLM (habla natural)
 
-`extractor_llm.py` traduce lo que dice el jefe de obra, como lo diga, a uno de los `EventType` del
-motor. Implementa el mismo protocolo `Extractor` que `ExtractorReglas`. El LLM solo traduce; no
-decide nada.
+El canal intenta primero resolver el aviso con reglas locales. Una pregunta pendiente se resuelve
+localmente con una opción exacta o un dato compatible. Un código parcial, una negación o varias
+opciones no autorizan una selección. La evidencia separa el texto original de los turnos anteriores
+y de la interpretación mostrada en el chat.
 
-- **Entrada**: el mensaje, la pregunta pendiente con las opciones que ofreció el chat, y el catálogo
-  de lotes con nombre amigable.
-- **Salida**: JSON con esquema fijo. Trae el tipo (SUPPLY_DELAY, RESOURCE_UNAVAILABLE, WEATHER,
-  ACTIVITY_DELAY, DURATION_CHANGE, CERTIFICATE_*, PROGRESS_UPDATE o NINGUNO) y, para cada dato,
-  el fragmento literal del texto que lo respalda.
-- **Validación**: se descarta todo dato cuyo fragmento no esté en el texto, o cuyo número o fecha
-  no salga de ese fragmento (el 6 de «piso 6» no respalda 6 días). También se descarta el lote que
-  no esté en el catálogo. Después, el normalizador y `validate_event` revisan como siempre; si falta
-  algo, el chat pregunta.
-- **Conversación**: si hay una pregunta pendiente, el LLM ve el mensaje anterior. Así, «sí, el de
-  muros del 6» elige la opción y conserva el atraso del primer mensaje.
-- **Tipos no conectados** (ACTIVITY_DELAY, DURATION_CHANGE, PROGRESS_UPDATE, un recurso distinto de
-  la grúa): el chat dice que lo entendió y que aún no lo reprograma. No registra nada.
-- **Respaldo**: sin key, sin red, con error o si tarda más de 3 s
-  (`CONSTRUCTIQ_EXTRACTOR_TIMEOUT_S`), se usa `ExtractorReglas`.
+Cuando las reglas desconocen el tipo, el extractor configurado puede recibir el mensaje actual y
+el catálogo de lotes, incluidos sus nombres y fechas. El canal no adjunta el historial de una
+pregunta pendiente a un mensaje sin relación. Usa la configuración de reglas si los datos no
+están autorizados para salir del servidor. Si se consulta al extractor, se omite la segunda
+consulta de intención para ese turno. El clasificador opcional sigue disponible en la ruta de reglas.
+
+Los datos se validan contra el texto, sus unidades y el catálogo. Si existen descartes, se pide
+aclaración antes de registrar. ACTIVITY_DELAY, DURATION_CHANGE y PROGRESS_UPDATE se reconocen
+sin crear novedades. La interpretación de otros recursos distintos de la grúa tampoco los programa.
+
+El canal espera hasta CONSTRUCTIQ_EXTRACTOR_TIMEOUT_S (3 segundos por defecto) por la traducción.
+Si vence, se usan las reglas. La petición de red puede continuar en segundo plano hasta que termine
+el cliente HTTP. Su respuesta tardía se ignora y el extractor ocupa como máximo una consulta a la vez.
+El plazo no incluye CP-SAT ni la generación de la explicación.
 
 Configuración en `CONSTRUCTIQ_EXTRACTOR`. El valor por defecto es `auto`:
 
