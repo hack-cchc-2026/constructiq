@@ -125,7 +125,8 @@ def detalle_ahorro(estimacion: dict) -> str:
     texto = (f"{concepto}: {_duracion(abs(horas))} × {diario_uf} UF por día = {uf} UF, unos "
              f"{clp(abs(estimacion['ahorro_bruto_clp_historico']))} {valor_uf}. Supuesto: {supuesto}.")
     if estimacion.get("provisional"):
-        texto += " Estimación provisional: " + " ".join(estimacion.get("motivos_provisional") or [])
+        # Los motivos de abastecimiento son internos (horas, ids, campos): en pantalla va una frase simple.
+        texto += " Estimación provisional: quedan entregas o cotizaciones por confirmar."
     return texto.strip()
 
 

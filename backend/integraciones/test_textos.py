@@ -196,6 +196,12 @@ def test_parrafo_del_ahorro_con_costo_diario_provisional_y_sobrecosto():
     assert parrafo_ahorro(dict(e, provisional=True)) == (
         "Recuperar el 1 día ahorra unos $1,0 M en gastos generales (supuesto: $1.000.000 diarios). "
         "Estimación provisional.")
+    # Los motivos internos de abastecimiento no llegan al detalle que ve la gerencia.
+    motivos = ["H1 (Cuadrilla adicional) terminaría 24 h antes, pero falta cotizacion_subcontrato",
+               "AC-P1: entrega vencida; el motor la supuso recibida (8 consumo(s))"]
+    detalle = detalle_ahorro(dict(e, provisional=True, motivos_provisional=motivos))
+    assert detalle.endswith("Estimación provisional: quedan entregas o cotizaciones por confirmar.")
+    assert not re.search(r"\d h\b|motor|_|consumo", detalle)
     peor = EscenarioAhorro().estimar(0, 24, 72)
     assert parrafo_ahorro(peor).startswith("La opción atrasa 2 días más: suma unos $1,7 M en gastos generales")
 
