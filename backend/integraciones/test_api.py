@@ -8,6 +8,7 @@ tiempo (con el CPU cargado cambia el programa). Por eso las pruebas leen las fec
 en vez de suponerlas.
 """
 import json
+import re
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -79,6 +80,23 @@ def test_demo_de_punta_a_punta(cliente):
     assert primera["opcion"] == 1 and primera is opcion_a_aprobar(chat)
     assert all({"dias_atraso", "costo_clp", "alternativa_id"} <= set(o) for o in chat["alternativas"])
     assert len(chat["texto"]) < 600 and "Toca una opción" in chat["texto"]
+    # Costo total de cada opción (prima + atraso valorizado): con días de atraso, nunca solo «$0».
+    for o in chat["alternativas"]:
+        if o["dias_atraso"] > 0:
+            assert "por atraso" in o["costo_texto"] and o["costo_atraso_clp"] > 0, o
+        else:
+            assert o["costo_texto"].endswith("extra"), o
+        if o["alternativa_id"] == "A0":
+            assert o["cambios_texto"].endswith(("partidas se atrasan", "partida se atrasa")), o
+        assert f", {o['costo_texto']}" in chat["texto"]
+    assert not any(re.search(r"días?( de atraso)?, \$0(,|$| \()", l) for l in chat["texto"].splitlines())
+    if chat["estimacion_gg"]:
+        assert chat["estimacion_gg"]["resumen_chat"].startswith("Recuperar ")
+        assert "UF" not in chat["estimacion_gg"]["resumen_chat"]
+    panel = cliente.get(f"/terreno/propuesta/{chat['propuesta_id']}/analisis",
+                        params={"remitente": "jefe_obra"}).json()
+    assert panel["costo_diario_clp"] and any(s.startswith("Costo de cada opción en el chat") for s in panel["supuestos"])
+    assert all(c["costo_atraso_clp"] is not None for c in panel["costos"])
 
     # Reintento del mismo mensaje: misma respuesta, sin registrar otra novedad.
     otra = enviar(cliente, FRASE_PROPUESTA).json()

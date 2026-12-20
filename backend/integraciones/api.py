@@ -42,6 +42,7 @@ from .gerencia import costo_diario_desde_entorno, crear_router_gerencia, valor_u
 from .msproject import crear_router_msproject
 from .nombres import presentar, presentar_chat
 from .reporte import MensajeTerreno
+from .textos import con_resumen_chat
 from .extractor_llm import extractor_desde_entorno
 from .voz import (ConfigVoz, Locutor, Transcriptor, locutor_por_defecto, precargar_todo,
                   transcriptor_parcial_por_defecto, transcriptor_por_defecto)
@@ -78,7 +79,8 @@ def crear_router(sesion: Callable[[], SesionTerreno], costo_diario_clp: Optional
             if respuesta.estado == "propuesta":
                 # La respuesta base se conserva sin montos. Un reintento vuelve a comprobar la vigencia.
                 visible = next((o.alternativa_id for o in respuesta.alternativas if o.recomendada), None)
-                gg = actual.integracion.estimacion_vigente(respuesta.propuesta_id, visible)
+                # El párrafo corto del chat (el detalle en UF va en el panel); la gerencia usa la misma función.
+                gg = con_resumen_chat(actual.integracion.estimacion_vigente(respuesta.propuesta_id, visible))
                 respuesta = respuesta.model_copy(update={"estimacion_gg": gg})
             return presentar_chat(respuesta.model_dump())
         except NoAutorizado as error:

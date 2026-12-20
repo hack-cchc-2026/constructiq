@@ -223,8 +223,18 @@ def test_tabla_de_costos_y_riesgos(cliente, monkeypatch):
     sin = analisis(cliente, pid).json()
     assert [c["id"] for c in sin["costos"]] == [a.id for a in propuesta.alternatives]  # pasivo incluido
     assert sin["costos"][0]["id"] == "A0"
-    assert all(c["costo_atraso_clp"] is None and c["costo_total_clp"] is None for c in sin["costos"])
-    assert sin["costo_diario_clp"] is None and any("Sin dato" in s for s in sin["supuestos"])
+    # Sin la variable, el mismo costo diario que el chat y el párrafo del ahorro: la simulación de gastos
+    # generales de abastecimiento (50 % evitable de la referencia), con su fuente a la vista.
+    escenario = sesion_de(cliente).integracion.abastecimiento.escenario_ahorro
+    assert sin["costo_diario_clp"] == round(escenario.diario_en_pesos())
+    assert sin["costo_diario_fuente"].startswith("simulación: 50 % evitable")
+    assert all(c["costo_atraso_clp"] is not None for c in sin["costos"])
+    # Sin escenario ni variable, el costo del atraso queda «Sin dato».
+    monkeypatch.setattr(sesion_de(cliente).integracion.abastecimiento, "escenario_ahorro", None)
+    nada = analisis(cliente, pid).json()
+    assert all(c["costo_atraso_clp"] is None and c["costo_total_clp"] is None for c in nada["costos"])
+    assert nada["costo_diario_clp"] is None and any("Sin dato" in s for s in nada["supuestos"])
+    monkeypatch.undo()
 
     monkeypatch.setenv("CONSTRUCTIQ_COSTO_DIARIO_CLP", "1.000.000")
     con = analisis(cliente, pid).json()

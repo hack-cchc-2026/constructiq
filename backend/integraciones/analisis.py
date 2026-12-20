@@ -34,6 +34,7 @@ from constructiq.domain.models import ApprovalStatus, Proposal
 log = logging.getLogger(__name__)
 
 from .ajuste import NOMBRES_HIPOTESIS, clp, describir, tipo_hipotesis
+from .textos import costo_atraso as costo_atraso_clp, detalle_ahorro, numero
 
 # Nivel de riesgo logístico según la holgura mínima de la alternativa (criterio del equipo, a la vista).
 CRITERIO_RIESGO = ("Holgura = inicio de la partida − disponibilidad del lote, en días. "
@@ -585,7 +586,7 @@ def _verificaciones(propuesta: Proposal) -> list[Verificacion]:
 # ---------------------------------------------------------------------- objeto completo
 def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos: dict[str, str],
               condiciones: Optional[FeedbackConstraints], aplicables: Optional[set[str]] = None,
-              costo_diario_clp: Optional[int]) -> Analisis:
+              costo_diario_clp: Optional[int], ahorro: Optional[dict] = None) -> Analisis:
     """``ofrecidas`` y ``motivos`` los decide el canal (veto, ficha, condiciones): aquí solo se muestran."""
     svc = integracion.abastecimiento
     proyecto = integracion.motor.ws.project
@@ -596,10 +597,17 @@ def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos
     base_h = propuesta.baseline_makespan_h
 
     alternativas, costos, holguras = [], [], {}
+    escenario = getattr(svc, "escenario_ahorro", None)
     if costo_diario_clp is not None:
         diario, fuente = costo_diario_clp, "CONSTRUCTIQ_COSTO_DIARIO_CLP (supuesto del equipo)"
     elif proyecto.budget.daily_avoidable_cost_clp is not None:
         diario, fuente = proyecto.budget.daily_avoidable_cost_clp, "presupuesto del proyecto"
+    elif escenario is not None:
+        # El mismo costo diario evitable que usan el chat y el párrafo del ahorro (abastecimiento).
+        diario = escenario.diario_en_pesos()
+        fuente = (f"simulación: {numero(escenario.evitable_pct)} % evitable de los gastos generales de referencia, "
+                  f"{numero(escenario.gastos_uf, 2)} UF en {escenario.plazo_dias} días a "
+                  f"${numero(escenario.uf_base_clp, 2)} por UF")
     else:
         diario, fuente = None, None
     with svc.lock:
@@ -620,7 +628,7 @@ def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos
             solver=Solver(metodo=s.method, estado=s.solver_status.value if s.solver_status else None,
                           tiempo_s=s.solve_time_s, brecha=s.gap, cota_inferior_h=s.lower_bound_h)))
         atraso = dias(max(0, a.makespan_h - base_h))
-        costo_atraso = None if diario is None else round(max(0, a.makespan_h - base_h) / 24 * diario)
+        costo_atraso = costo_atraso_clp(max(0, a.makespan_h - base_h), diario)
         sobrecosto = a.cost_clp if conocido else None
         costos.append(Costo(
             id=a.id, nombre=a.label, atraso_residual_dias=atraso, sobrecosto_clp=sobrecosto,
@@ -658,7 +666,12 @@ def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos
 
     supuestos = []
     if fuente:
-        supuestos.append(f"Costo diario del atraso: {clp(diario)} ({fuente}).")
+        supuestos.append(f"Costo diario del atraso: {clp(round(diario))} ({fuente}).")
+        supuestos.append("Costo de cada opción en el chat: prima adicional del motor + días de atraso × costo "
+                         "diario del atraso (tabla de arriba). Una prima sin cotizar se muestra como «costo extra "
+                         "sin dato», nunca como $0.")
+        if ahorro:
+            supuestos.append(detalle_ahorro(ahorro))
     else:
         supuestos.append("Sin costo diario del atraso (CONSTRUCTIQ_COSTO_DIARIO_CLP): el costo del atraso queda Sin dato.")
     if any(a.economics.get("cost_known", True) is False for a in propuesta.alternatives):
@@ -678,7 +691,7 @@ def construir(propuesta: Proposal, integracion, *, ofrecidas: list[str], motivos
         origen="abastecimiento" if material else "evento_directo", ruta=list(metricas.get("path") or []),
         pasos=_pasos(propuesta), decisiones=_decisiones_agrupadas(propuesta), restricciones=restricciones,
         verificaciones=_verificaciones(propuesta), alternativas=alternativas,
-        hipotesis=hipotesis_evaluadas(propuesta), costos=costos, costo_diario_clp=diario,
+        hipotesis=hipotesis_evaluadas(propuesta), costos=costos, costo_diario_clp=None if diario is None else round(diario),
         costo_diario_fuente=fuente, dependencias=dependencias, supuestos=supuestos, evidencia_pendiente=pendiente,
         condiciones=describir(condiciones),
         diagnostico=diagnostico(propuesta, proyecto, condiciones, ofrecidas, motivos, aplicables=aplicables),

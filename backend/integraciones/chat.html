@@ -269,18 +269,28 @@
   details.plan.chico[open] { border: 1px solid var(--borde); border-radius: 12px; background: var(--fondo); }
   .gantt-cab { padding: 10px 12px 2px; font-size: 15px; font-weight: 700; }
   .gantt-sub { padding: 0 12px 6px; font-size: 13px; color: var(--tenue); }
-  .gantt { display: grid; grid-template-columns: minmax(118px, 34%) minmax(0, 1fr); border-top: 1px solid var(--borde); }
+  .gantt { display: grid; grid-template-columns: minmax(136px, 34%) minmax(0, 1fr); border-top: 1px solid var(--borde); }
   .gantt .nombres { border-right: 1px solid var(--borde); min-width: 0; }
   .gantt .nombres div {
     height: 34px; padding: 3px 8px 0 12px; font-size: 12px; line-height: 15px;
     display: flex; flex-direction: column; justify-content: center;
   }
   .gantt .nombres div span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .gantt .nombres div small { font-size: 11px; color: var(--tenue); font-weight: 600; }
+  .gantt .nombres div small { font-size: 11px; color: var(--tenue); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gantt .nombres div.mov span { color: var(--texto); font-weight: 600; }
   .gantt .nombres div.mov small { color: var(--naranja); }
   .gantt .nombres div.quieta span { color: var(--tenue); }
   .gantt .lienzo { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; min-width: 0; }
+  /* Barra de scroll oscura. Chrome/Edge: ::-webkit-scrollbar (con hover naranjo). Firefox no tiene esos
+     pseudo-elementos y usa scrollbar-color; se aplica solo allí porque en Chrome 121+ scrollbar-color
+     anula ::-webkit-scrollbar y se perdería el hover. */
+  .gantt .lienzo::-webkit-scrollbar { height: 8px; }
+  .gantt .lienzo::-webkit-scrollbar-track { background: #0b0d0e; }
+  .gantt .lienzo::-webkit-scrollbar-thumb { background: #2a2f33; border-radius: 4px; }
+  .gantt .lienzo::-webkit-scrollbar-thumb:hover { background: #FF6B1A; }
+  @supports not selector(::-webkit-scrollbar) {
+    .gantt .lienzo { scrollbar-color: #2a2f33 #0b0d0e; scrollbar-width: thin; }
+  }
   .gantt svg { display: block; }
   .gantt-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px 10px; font-size: 12px; color: var(--tenue); }
   .gantt-pie i { display: inline-block; width: 16px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
@@ -489,7 +499,8 @@ function respuesta(r) {
   if (r.repetido) html += '<p class="tenue">Este mensaje ya se había procesado.</p>';
   if (r.interpretado) html += `<p class="tenue">Entendí: «${escapar(r.interpretado)}»</p>`;
   html += `<p>${resaltar(r.resumen, r.codigos)}</p>`;
-  if (r.estimacion_gg) html += `<p>${escapar(r.estimacion_gg.resumen)}</p>`;
+  // El párrafo corto del ahorro (textos.parrafo_ahorro); el detalle en UF va en «Ver análisis del agente».
+  if (r.estimacion_gg) html += `<p>${escapar(r.estimacion_gg.resumen_chat || r.estimacion_gg.resumen)}</p>`;
   for (const p of r.preguntas || []) html += `<p class="pregunta">${resaltar(p, r.codigos)}</p>`;
   for (const d of r.descartadas || []) html += `<p class="aviso">No se ofrece ${resaltar(d, r.codigos)}.</p>`;
   if (r.condiciones && r.condiciones.length) html += `<p class="condiciones">Tus condiciones: ${escapar(r.condiciones.join(" · "))}</p>`;
@@ -519,12 +530,13 @@ function opcion(propuestaId, o, grupo) {
   const boton = document.createElement("button");
   boton.type = "button";
   boton.className = "opcion" + (o.recomendada ? " recomendada" : "");
-  const cambios = o.cambios != null ? ` · ${o.cambios} cambios` : "";
+  // Costo total (prima + atraso valorizado) y cambios: los textos vienen del servidor (textos.py).
+  const cambios = o.cambios_texto ? ` · ${escapar(o.cambios_texto)}` : "";
   boton.innerHTML =
     (o.recomendada ? '<span class="etiqueta">Recomendada</span>' : "") +
     `<span class="nombre">${o.opcion}. ${escapar(o.nombre)}</span>` +
     `<span class="cifras"><span class="dato">${dias(o.dias_atraso)}</span> de atraso · ` +
-    `<span class="dato">${clp(o.costo_clp)}</span>${cambios}</span>` +
+    `<span class="dato">${escapar(o.costo_texto || clp(o.costo_clp))}</span>${cambios}</span>` +
     '<span class="estado"></span>';
   boton.onclick = () => aprobar(propuestaId, o, grupo, boton);
   if (!propuestaId || !o.alternativa_id) return boton;
@@ -577,10 +589,12 @@ function fechaCorta(iso) {
   const [, m, d] = String(iso).slice(0, 10).split("-");
   return `${Number(d)} ${MESES.split("|")[Number(m) - 1]}`;
 }
-function textoTermino(g) {
-  const d = g.termino_dias;
-  return `término: ${fechaCorta(g.termino_nuevo)} ${g.termino_nuevo.slice(0, 4)} (${d === 0 ? "sin cambios" : `${d > 0 ? "+" : "−"}${dias(Math.abs(d))}`})`;
+function textoTermino(g) {  // días redondeados (textos.termino_texto): «+7 días», «<1 día», «sin cambios»
+  return `término: ${fechaCorta(g.termino_nuevo)} ${g.termino_nuevo.slice(0, 4)} (${g.termino_texto})`;
 }
+// «P6-S4» → «Piso 6 · sector 4» (y, si no cabe, «P6 · S4»); «P6» → «Piso 6».
+function lugarLargo(l) { return l.replace(/^P(\d+)(?:-S(\d+))?$/, (_, p, s) => `Piso ${p}` + (s ? ` · sector ${s}` : "")); }
+function lugarCorto(l) { return l.replace(/^P(\d+)(?:-S(\d+))?$/, (_, p, s) => `P${p}` + (s ? ` · S${s}` : "")); }
 // Tarjeta desplegable: carga el Gantt la primera vez que se abre. ``chico``: el enlace de cada opción.
 function tarjetaPlan(url, titulo, nota = "", chico = false) {
   const d = document.createElement("details");
@@ -660,13 +674,19 @@ function pintarGantt(cuerpo, g) {
   function dibujar() {
     const filas = todas ? g.filas : g.filas.filter(f => f.principal);
     const alto = ESCALA_G + filas.length * FILA_G;
-    // Dos líneas: la partida y, debajo, el piso y sector («Hormigón muros» / «P6-S2»), que no se corta.
+    // Dos líneas: la partida y, debajo, el piso y sector («Hormigón muros» / «Piso 6 · sector 2 · +4 d»).
+    // Si el subtítulo no cabe en la columna (celular), pasa a «P6 · S2 · +4 d».
     nombres.innerHTML = `<div style="height:${ESCALA_G}px;padding:0"></div>` + filas.map(f => {
       const m = /^(.*) (P\d+(?:-S\d+)?)$/.exec(f.nombre);
       const [partida, lugar] = m ? [m[1], m[2]] : [f.nombre, f.piso ? `P${f.piso}` : ""];
+      const cola = f.etiqueta ? ` · ${f.etiqueta}` : "";
       return `<div class="${f.movida ? "mov" : "quieta"}" title="${escapar(f.nombre_completo)}">` +
-        `<span>${escapar(partida)}</span>${lugar ? `<small>${escapar(lugar)}${f.etiqueta ? ` · ${escapar(f.etiqueta)}` : ""}</small>` : ""}</div>`;
+        `<span>${escapar(partida)}</span>${lugar ? `<small data-corto="${escapar(lugarCorto(lugar) + cola)}">` +
+        `${escapar(lugarLargo(lugar) + cola)}</small>` : ""}</div>`;
     }).join("");
+    nombres.querySelectorAll("small[data-corto]").forEach(e => {
+      if (e.scrollWidth > e.clientWidth + 1) e.textContent = e.dataset.corto;
+    });
     const svg = nodo("svg", {width: ancho, height: alto, viewBox: `0 0 ${ancho} ${alto}`, role: "img",
       "aria-label": `Gantt de ${filas.length} partidas, plan anterior y nuevo`});
     // Semanas desde «desde»: línea y fecha.
@@ -1412,13 +1432,20 @@ function detenerVoz() {
 
 function conPunto(t) { t = String(t).trim(); return /[.!?:]$/.test(t) ? t : t + "."; }
 
+// «≈ $6,0 M por atraso + $800.000 extra» → «unos 6,0 millones de pesos por atraso, más $800.000 extra».
+function costoHablado(t) {
+  if (t === "$0 extra") return "sin costo extra";
+  return t.replace(/≈ \$(\d+(?:,\d+)?) M/g, "unos $1 millones de pesos")
+    .replace(/\$(\d+(?:,\d+)?) M/g, "$1 millones de pesos").replace(" + ", ", más ");
+}
+
 function textoHablado(r) {
   const partes = [];
   if (r.repetido) partes.push("Este mensaje ya se había procesado.");
   partes.push(conPunto(r.resumen));
   for (const p of r.preguntas || []) partes.push(conPunto(p));
   for (const o of r.alternativas || []) {
-    const costo = o.costo_clp ? clp(o.costo_clp) : "sin costo";
+    const costo = o.costo_texto ? costoHablado(o.costo_texto) : (o.costo_clp ? clp(o.costo_clp) : "sin costo");
     partes.push(`Opción ${o.opcion}${o.recomendada ? ", recomendada" : ""}: ${conPunto(o.nombre)} ` +
       `${dias(o.dias_atraso)} de atraso, ${costo}.`);
   }

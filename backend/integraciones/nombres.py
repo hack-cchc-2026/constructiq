@@ -91,6 +91,13 @@ def _traducir(m: re.Match, corto: bool) -> Optional[str]:
     return None
 
 
+def _dias_sobre(horas: str) -> str:
+    """Holgura de «Menor perturbación» en días: 24 → «1 día», 72 → «3 días», 36 → «1,5 días»."""
+    d = round(float(horas.replace(",", ".")) / 24, 1)
+    texto = f"{d:g}".replace(".", ",")
+    return f"{texto} {'día' if d == 1 else 'días'}"
+
+
 def nombre_alternativa(etiqueta: str) -> str:
     """«Mantener orden vigente (pasivo)» → «Mantener el programa actual». Lo que no conoce vuelve igual."""
     return humanizar(etiqueta)
@@ -109,7 +116,7 @@ def humanizar(texto: str, *, corto: bool = False, codigo: bool = False,
     def cambiar(m: re.Match) -> str:
         if m.group("menor"):
             horas = re.fullmatch(_MENOR, m.group("menor")).group(1)
-            return f"Menor perturbación (plazo hasta {horas} h sobre el óptimo)"
+            return f"Mínimos cambios (hasta {_dias_sobre(horas)} más que el óptimo)"
         amigable = _traducir(m, corto)
         if amigable is None:
             return m.group(0)

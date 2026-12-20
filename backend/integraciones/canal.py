@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import logging
 import re
+from decimal import Decimal
 from threading import Lock
 from typing import Literal, Optional
 
@@ -53,6 +54,8 @@ from .entrada import (AYUDA, CODIGO, FUERA, LIMITE, advertencia, completa, elegi
 from .normalizador import (EstadoNormalizacion, Normalizador, Resultado, describir_lote, elemento_del_lote,
                            piso_del_lote)
 from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, extraer, normalizar
+from .nombres import texto_chat
+from .textos import cambios_opcion, costo_opcion
 
 log = logging.getLogger(__name__)
 MAX_OPCIONES = 3
@@ -84,8 +87,14 @@ class Opcion(_Base):
     alternativa_id: str
     nombre: str
     dias_atraso: float = Field(description="Atraso del término respecto del programa vigente, en días")
-    costo_clp: int = Field(description="Costo incremental")
+    costo_clp: int = Field(description="Costo incremental (prima adicional del motor)")
     cambios: Optional[int] = None
+    costo_atraso_clp: Optional[int] = Field(
+        None, description="Días de atraso × costo diario evitable (el del párrafo del ahorro); None sin costo diario")
+    costo_texto: str = Field("", description="Costo total para el chat: «≈ $6,0 M por atraso», «$0 extra»… "
+                                             "(textos.costo_opcion)")
+    cambios_texto: Optional[str] = Field(None, description="«9 cambios» o, al mantener el programa, "
+                                                           "«222 partidas se atrasan»")
     recomendada: bool = False
     perturbacion_h: Optional[int] = Field(None, description="Perturbación respecto del programa vigente")
     huella: Optional[str] = Field(None, description="Inicio de la huella SHA-256 del programa")
@@ -189,6 +198,33 @@ def _texto_dias(d: float) -> str:
 
 def _clp(monto: int) -> str:
     return "$" + f"{monto:,}".replace(",", ".")
+
+
+def _lineas_opciones(alternativas: list[Opcion], nivel: int = 0) -> list[str]:
+    """Una línea por opción: «2) Mantener el programa actual: 7 días de atraso, ≈ $6,0 M por atraso,
+    222 partidas se atrasan». Si el texto no cabe en ``MAX_TEXTO_CHAT``: nivel 1 quita «de atraso» tras
+    los días (el costo ya dice «por atraso»); nivel 2 quita además «(otra secuencia)», que queda en
+    ``huella`` y ``perturbacion_h`` de la opción y en el panel. Las tarjetas del chat no cambian."""
+    iguales = {}
+    for o in alternativas:
+        iguales.setdefault((o.dias_atraso, o.costo_clp, o.cambios), []).append(o)
+    lineas = []
+    for o in alternativas:
+        cambios = f", {o.cambios_texto}" if o.cambios_texto else ""
+        if nivel < 2 and len(iguales[(o.dias_atraso, o.costo_clp, o.cambios)]) > 1:
+            # Mismo plazo, costo y cambios, otro programa (#23). En el chat basta con señalarlo: las
+            # horas de perturbación van en perturbacion_h de la opción y en el panel.
+            cambios += " (otra secuencia)"
+        marca = " (recomendada)" if o.recomendada else ""
+        atraso = "" if nivel >= 1 else " de atraso"
+        lineas.append(f"{o.opcion}) {o.nombre}: {_texto_dias(o.dias_atraso)}{atraso}, {o.costo_texto}{cambios}{marca}")
+    return lineas
+
+
+def _largo_chat(lineas: list[str]) -> int:
+    """Largo del texto como lo verá el chat: con nombres amigables (abreviados si no caben, ver
+    ``nombres.texto_chat``), no con los códigos internos."""
+    return len(texto_chat("\n".join(lineas))[0])
 
 
 def opciones(propuesta: Proposal, vetos: Optional[dict[str, list[dict]]] = None) -> list[Opcion]:
@@ -517,7 +553,7 @@ class SesionTerreno:
             motivos[aid] = "no es ejecutable según la ficha de abastecimiento"
         for aid, razones in fuera.items():
             motivos.setdefault(aid, "no cumple tus condiciones: " + "; ".join(razones))
-        alternativas = self._sin_repetir_el_pasivo(alternativas, motivos)
+        alternativas = self._con_costos(propuesta, self._sin_repetir_el_pasivo(alternativas, motivos))
         ofrecidas = {o.alternativa_id for o in alternativas}
         # Misma regla que opciones(): duplicada = mismo programa (huella), no mismo plazo, costo y cambios.
         huellas = {schedule_hash(a.schedule): a.id for a in propuesta.alternatives if a.id in ofrecidas}
@@ -554,6 +590,36 @@ class SesionTerreno:
                 motivos[o.alternativa_id] = "mismo atraso que mantener el programa actual"
         mantener = pasivo.model_copy(update={"nombre": NOMBRE_MANTENER, "recomendada": False})
         return [o.model_copy(update={"opcion": i}) for i, o in enumerate([*mejores, mantener], start=1)]
+
+    def costo_diario(self) -> Optional[Decimal]:
+        """El costo diario evitable que usa el párrafo del ahorro (``EscenarioAhorro`` de abastecimiento):
+        el configurado (``CONSTRUCTIQ_COSTO_DIARIO_CLP`` o el proyecto) o, sin él, el 50 % de los gastos
+        generales de referencia. None si la sesión no tiene escenario."""
+        escenario = getattr(self.integracion.abastecimiento, "escenario_ahorro", None)
+        return None if escenario is None else escenario.diario_en_pesos()
+
+    def _con_costos(self, propuesta: Proposal, alternativas: list[Opcion]) -> list[Opcion]:
+        """Textos de cada opción: costo total (prima + atraso valorizado) y cambios. Solo presentación."""
+        diario = self.costo_diario()
+        alts = {a.id: a for a in propuesta.alternatives}
+        salida = []
+        for o in alternativas:
+            a = alts.get(o.alternativa_id)
+            atraso_h = max(0, a.makespan_h - propuesta.baseline_makespan_h) if a else o.dias_atraso * 24
+            atraso, texto = costo_opcion(None if a is not None and self._prima_desconocida(a) else o.costo_clp,
+                                         atraso_h, diario)
+            salida.append(o.model_copy(update={
+                "costo_atraso_clp": atraso, "costo_texto": texto,
+                "cambios_texto": cambios_opcion(o.cambios, o.alternativa_id == ID_PASIVO)}))
+        return salida
+
+    def _prima_desconocida(self, alternativa) -> bool:
+        """El motor la marcó sin cotizar (``cost_known``), o es una hipótesis en $0 sin costo horario de las
+        cuadrillas (mismo criterio que la respuesta de las hipótesis: «costo sin dato»)."""
+        if (getattr(alternativa, "economics", None) or {}).get("cost_known", True) is False:
+            return True
+        return (bool(getattr(alternativa, "hypothesis_id", None)) and not alternativa.cost_clp
+                and not self._hay_tarifas())
 
     def _aplicables(self, propuesta: Proposal) -> set[str]:
         return hipotesis_aplicables(propuesta, self.motor.ws.project, self.motor.cfg)
@@ -621,31 +687,23 @@ class SesionTerreno:
                         else " Ninguna alternativa cumple las condiciones.")
             return RespuestaChat(estado="sin_propuesta", resumen=resumen, descartadas=descartadas,
                                  texto="\n".join([resumen, *no_ofrecidas]), **base)
-        lineas = [resumen]
-        iguales = {}
-        for o in alternativas:
-            iguales.setdefault((o.dias_atraso, o.costo_clp, o.cambios), []).append(o)
-        for o in alternativas:
-            cambios = f", {o.cambios} cambios" if o.cambios is not None else ""
-            if len(iguales[(o.dias_atraso, o.costo_clp, o.cambios)]) > 1:
-                # Mismo plazo, costo y cambios, otro programa (#23). En el chat basta con señalarlo: las
-                # horas de perturbación van en perturbacion_h de la opción y en el panel.
-                cambios += " (otra secuencia)"
-            marca = " (recomendada)" if o.recomendada else ""
-            lineas.append(f"{o.opcion}) {o.nombre}: {_texto_dias(o.dias_atraso)} de atraso, "
-                          f"{_clp(o.costo_clp)}{cambios}{marca}")
-        lineas += no_ofrecidas
+        resto = list(no_ofrecidas)
         # Una sola línea de diagnóstico: la nota de cálculo y, si queda atraso, dónde ver el detalle
         # (motivo, cadena crítica, alternativa no ofrecida), que va en el panel «Ver análisis del agente».
         if diag is not None:
-            lineas.append(diag.linea)
+            resto.append(diag.linea)
         elif nota:
-            lineas.append(nota)
+            resto.append(nota)
         politica = politica_adaptativa(propuesta)
         sugerir = politica["sugerir"] and modo == "interactivo"
         if mejora_de:
-            lineas.append(f"Análisis ampliado de la propuesta {mejora_de}: no la reemplaza; aprueba la que prefieras.")
+            resto.append(f"Análisis ampliado de la propuesta {mejora_de}: no la reemplaza; aprueba la que prefieras.")
         cierre = "Toca una opción para aprobarla."
+        # Las líneas de las opciones se compactan solo si el texto, ya con los nombres del chat, no cabe.
+        for nivel in range(3):
+            lineas = [resumen, *_lineas_opciones(alternativas, nivel), *resto]
+            if _largo_chat([*lineas, cierre]) < MAX_TEXTO_CHAT:
+                break
         sugerencia = "Puedes pedir un análisis ampliado (más tiempo de cálculo); no reemplaza esta propuesta."
         # la sugerencia va en el texto solo si cabe; siempre va en analisis_ampliado_sugerido y motivos_ampliado
         if sugerir and len("\n".join([*lineas, sugerencia, cierre])) < MAX_TEXTO_CHAT:
@@ -852,7 +910,8 @@ class SesionTerreno:
         alternativas, motivos, _, _ = self._clasificar(propuesta)
         return construir(propuesta, self.integracion, ofrecidas=[o.alternativa_id for o in alternativas],
                          motivos=motivos, condiciones=self.condiciones.get(propuesta.id),
-                         aplicables=self._aplicables(propuesta), costo_diario_clp=costo_diario_clp)
+                         aplicables=self._aplicables(propuesta), costo_diario_clp=costo_diario_clp,
+                         ahorro=self.integracion.estimacion_vigente(propuesta.id, propuesta.recommended_id))
 
     # ------------------------------------------------------------------ análisis ampliado
     def analisis_ampliado(self, solicitud: SolicitudAmpliado) -> RespuestaChat:
