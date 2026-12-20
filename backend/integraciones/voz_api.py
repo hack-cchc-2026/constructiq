@@ -1,15 +1,15 @@
 """Endpoints de voz del canal de terreno (ver voz.py).
 
     POST /terreno/audio         archivo de audio -> transcripción para revisar
-    WS   /terreno/voz/vivo      pulsar para hablar: PCM de 16 kHz -> texto parcial y final
+    WS   /terreno/voz/vivo      grabación en curso: PCM de 16 kHz -> texto parcial y final
     POST /terreno/voz/hablar    texto de la respuesta -> WAV con la voz del agente
 
 Ninguno procesa un reporte ni aprueba nada: transcriben o leen en voz alta. Reportar sigue siendo
 ``POST /terreno/mensaje`` con el texto que el jefe de obra revisó, y aprobar, un toque.
 
-Protocolo del WebSocket (una conexión por cada vez que se aprieta el botón):
+Protocolo del WebSocket (una conexión por cada nota de voz):
     cliente -> ?remitente=<id> en la URL; luego trozos binarios de PCM 16 bits mono 16 kHz
-               y el texto "fin" al soltar el botón
+               y el texto "fin" al terminar la grabación
     servidor -> {"tipo": "parcial", "texto": ...}   cada ~1,5 s mientras llega audio nuevo
                 {"tipo": "final", "texto", "duracion_s", "proceso_s", "modelo"}
                 {"tipo": "error", "detalle": ...}

@@ -1,4 +1,4 @@
-"""Voz del canal de terreno: pulsar para hablar, texto en vivo y respuesta hablada.
+"""Voz del canal de terreno: notas de voz con texto en vivo y respuesta hablada.
 
 Voz a texto. El audio solo se transcribe: no se procesa como reporte. El chat muestra la
 transcripción, el jefe de obra la corrige si hace falta y la envía como un mensaje normal

@@ -868,15 +868,19 @@ botonEnviar.addEventListener("click", () => {
 document.getElementById("reiniciar").addEventListener("click", reiniciar);
 
 // ------------------------------------------------------------------ voz
-// Pulsar para hablar: mientras el botón está apretado el audio va al servidor por WebSocket y el
-// texto parcial aparece en la caja; al soltar queda el texto final (Whisper turbo) para revisarlo y
-// enviarlo. Así un error del reconocimiento («piso nos» por «piso dos») se corrige antes de que llegue
+// Grabar como en WhatsApp: un toque empieza y otro termina; también se puede mantener apretado y
+// soltar al terminar. Mientras graba, el audio va al servidor por WebSocket y el texto parcial aparece
+// en la caja; al terminar queda el texto final (Whisper turbo) para revisarlo y enviarlo. Así un error del reconocimiento («piso nos» por «piso dos») se corrige antes de que llegue
 // al agente. Si el mensaje salió de la voz, el agente responde también en voz alta.
 const botonMic = document.getElementById("microfono");
 const archivoAudio = document.getElementById("archivoAudio");
 const botonAltavoz = document.getElementById("altavoz");
 const MAX_GRABACION_S = 60;
 const MIN_GRABACION_MS = 400;
+// Un toque más corto que esto deja la grabación andando hasta el próximo toque (como en WhatsApp);
+// si se mantiene apretado más tiempo, al soltar termina.
+const UMBRAL_TOQUE_MS = 350;
+const LISTO_PARA_GRABAR = "Toca para grabar (o mantén apretado y suelta al terminar)";
 const ACUSE = "Recibido. Estoy evaluando alternativas.";
 // El micrófono del navegador exige HTTPS o localhost. Desde el celular por la IP de la red local no
 // está disponible: el botón abre el selector de archivos (grabadora del teléfono o una nota de WhatsApp).
@@ -933,7 +937,8 @@ function estadoMic(clase, etiqueta) {
 async function empezar() {
   if (toma || ocupado) return;
   detenerVoz();  // apretar el botón corta la voz del agente
-  const t = toma = {soltado: false, inicio: 0, pendiente: [], partes: [], texto0: entrada.value.trim(), listo: false};
+  const t = toma = {soltado: false, inicio: 0, presion: Date.now(), bloqueado: false, pendiente: [], partes: [],
+                    texto0: entrada.value.trim(), placeholder0: entrada.placeholder, listo: false};
   estadoMic("abriendo", "Abriendo el micrófono…");
   try {
     const c = audioCtx();
@@ -944,11 +949,11 @@ async function empezar() {
       {audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
   } catch (e) {
     toma = null;
-    estadoMic("", "Mantén apretado para hablar");
+    estadoMic("", LISTO_PARA_GRABAR);
     error("No hay acceso al micrófono. Revisa el permiso del navegador o escribe el mensaje.");
     return;
   }
-  if (t.soltado) { cerrarToma(t); toma = null; estadoMic("", "Mantén apretado para hablar"); return; }
+  if (t.soltado) { cerrarToma(t); toma = null; estadoMic("", LISTO_PARA_GRABAR); return; }
 
   const c = ctx;
   const ws = t.ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}` +
@@ -1000,7 +1005,7 @@ async function empezar() {
   t.fuente = fuente;
 
   t.inicio = Date.now();
-  estadoMic("grabando", "Suelta para transcribir");
+  estadoGrabando(t);
   entrada.classList.add("dictando");
   const tiempo = botonMic.querySelector(".tiempo");
   t.reloj = setInterval(() => {
@@ -1010,8 +1015,36 @@ async function empezar() {
   }, 250);
 }
 
+function estadoGrabando(t) {
+  if (t.bloqueado) {
+    estadoMic("grabando", "Grabando. Toca para terminar");
+    entrada.placeholder = "Toca para parar";
+  } else {
+    estadoMic("grabando", "Grabando. Suelta para terminar");
+  }
+}
+
+// Apretar: empieza a grabar, o termina si la grabación quedó andando tras un toque.
+function presionar() {
+  if (toma && toma.bloqueado) { soltar(); return; }
+  empezar();
+}
+
+// Levantar el dedo: tras un toque corto la grabación sigue; tras mantener apretado, termina.
+function levantar() {
+  const t = toma;
+  if (!t || t.soltado || t.bloqueado) return;
+  if (Date.now() - t.presion < UMBRAL_TOQUE_MS) {
+    t.bloqueado = true;
+    if (t.inicio) estadoGrabando(t);  // si el micrófono aún se está abriendo, empezar() lo aplica
+  } else {
+    soltar();
+  }
+}
+
 function cerrarToma(t) {
   clearInterval(t.reloj);
+  entrada.placeholder = t.placeholder0;
   if (t.fuente) t.fuente.disconnect();
   if (t.nodo) { t.nodo.port.onmessage = null; t.nodo.disconnect(); }
   if (t.flujo) t.flujo.getTracks().forEach(x => x.stop());
@@ -1030,8 +1063,8 @@ function soltar() {
     toma = null;
     entrada.value = t.texto0;
     entrada.classList.remove("dictando");
-    estadoMic("", "Mantén apretado para hablar");
-    error("Mantén apretado el botón mientras hablas y suéltalo al terminar.");
+    estadoMic("", LISTO_PARA_GRABAR);
+    error("La grabación fue muy corta. Toca el micrófono, habla y vuelve a tocarlo para terminar.");
     return;
   }
   t.enviarLote();
@@ -1054,7 +1087,7 @@ function terminar(t, accion) {
   if (t.ws && t.ws.readyState <= WebSocket.OPEN) t.ws.close();
   toma = null;
   botonMic.disabled = false;
-  estadoMic("", "Mantén apretado para hablar");
+  estadoMic("", LISTO_PARA_GRABAR);
   entrada.focus();
 }
 
@@ -1090,20 +1123,20 @@ async function transcribirArchivo(archivo) {
 }
 
 if (puedeGrabar) {
-  botonMic.setAttribute("aria-label", "Mantén apretado para hablar");
-  botonMic.title = "Mantén apretado para hablar";
+  botonMic.setAttribute("aria-label", LISTO_PARA_GRABAR);
+  botonMic.title = LISTO_PARA_GRABAR;
   botonMic.addEventListener("pointerdown", e => {
     if (e.button !== 0) return;
     e.preventDefault();
     botonMic.setPointerCapture(e.pointerId);  // si el dedo se corre fuera del botón, sigue grabando
-    empezar();
+    presionar();
   });
-  botonMic.addEventListener("pointerup", soltar);
-  botonMic.addEventListener("pointercancel", soltar);
+  botonMic.addEventListener("pointerup", levantar);
+  botonMic.addEventListener("pointercancel", levantar);
   botonMic.addEventListener("keydown", e => {
-    if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); empezar(); }
+    if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); presionar(); }
   });
-  botonMic.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") soltar(); });
+  botonMic.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") levantar(); });
   botonMic.addEventListener("contextmenu", e => e.preventDefault());
 } else {
   botonMic.addEventListener("click", () => { if (!ocupado) archivoAudio.click(); });
