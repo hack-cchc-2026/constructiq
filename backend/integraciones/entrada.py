@@ -16,7 +16,9 @@ RESPUESTAS = {
     "material": r"(?:el )?(?:acero|fierros?|hormigon|concreto|enfierradura)",
     "inicio": r"(?:desde )?" + DIA,
     "fin": r"(?:(?:hasta )?" + DIA + r"|(?:por|durante) " + NUM + r" dias?)",
-    "fecha": r"(?:(?:llega |para )?" + DIA + r"|(?:llega )?en " + NUM + r" dias?)",
+    "fecha": (r"(?:(?:llega |para )?" + DIA + r"|(?:llega )?en " + NUM + r" dias?(?: mas)?"
+              r"|(?:son |serian |seria )?" + NUM + r" dias? (?:mas|de atraso|tarde)"
+              r"|(?:llega )?en (?:una|un|dos|tres|\d) semanas?|(?:una|un|dos|tres|\d) semanas? (?:mas|de atraso))"),
 }
 
 

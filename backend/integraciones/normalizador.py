@@ -277,6 +277,17 @@ class Normalizador:
                                    f"Dices {r.dias_atraso} días de atraso, pero llegar el "
                                    f"{fecha_corta(r.nueva_fecha_entrega)} son {dias} días respecto del "
                                    f"{fecha_corta(comprometida)}. ¿Cuál es la fecha correcta?", lote=lote)
+            if r.nueva_fecha_entrega < hoy:
+                return self._falta(r, evidencia, "La nueva fecha ya pasó.",
+                                   f"El {fecha_corta(r.nueva_fecha_entrega)} ya pasó. ¿Cuál es la nueva fecha de "
+                                   f"entrega de {lote.id}?", lote=lote, falta="fecha")
+            if dias <= 0 and r.categoria in (Categoria.ATRASO_DESPACHO, Categoria.ENTREGA_NO_RECIBIDA):
+                # El mensaje dice atraso y la fecha dice lo contrario: se pregunta, nunca «no hay atraso».
+                relacion = "igual a" if dias == 0 else "antes de"
+                return self._falta(r, evidencia, "La fecha y el atraso no cuadran.",
+                                   f"Dices que viene con atraso, pero el {fecha_corta(r.nueva_fecha_entrega)} es "
+                                   f"{relacion} la entrega comprometida del {fecha_corta(comprometida)}. "
+                                   f"¿Cuál es la nueva fecha?", lote=lote, falta="fecha")
             if dias <= 0:
                 motivo = ("la fecha que ya tiene abastecimiento" if dias == 0
                           else f"antes de lo comprometido ({fecha_corta(comprometida)})")
