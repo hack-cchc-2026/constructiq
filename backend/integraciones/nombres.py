@@ -116,7 +116,7 @@ def humanizar(texto: str, *, corto: bool = False, codigo: bool = False,
     def cambiar(m: re.Match) -> str:
         if m.group("menor"):
             horas = re.fullmatch(_MENOR, m.group("menor")).group(1)
-            return f"Mínimos cambios (hasta {_dias_sobre(horas)} más que el óptimo)"
+            return f"Ajuste más suave (margen de {_dias_sobre(horas)})"
         amigable = _traducir(m, corto)
         if amigable is None:
             return m.group(0)

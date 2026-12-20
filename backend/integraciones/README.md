@@ -153,7 +153,7 @@ Solo presentación (`textos.py`): los montos salen de lo que ya calculan el moto
 - **Ahorro.** «Recuperar los 7 días ahorra unos $6,0 M en gastos generales (supuesto: 50 % evitables).» (`estimacion_gg.resumen_chat`), y debajo, en chico, el detalle en UF (`detalle_chat`): «Detalle: 7 días × 38,52 UF por día = 269,67 UF, unos $6.017.190 al valor de la UF del contrato ($22.313,43). Supuesto: se evita el 50 % de los gastos generales.» Chat y gerencia arman el mismo objeto con `textos.con_resumen_chat`. `estimacion_gg.resumen` conserva el texto de abastecimiento, que ya no se muestra.
 - **Desglose.** En «Ver análisis del agente», «Costos y riesgos»: prima, costo del atraso y total por alternativa, el costo diario con su fuente, y el ahorro en UF y pesos.
 - **Duraciones en la gerencia.** `/terreno/gerencia/resumen` pasa por `textos.horas_en_dias` todo lo que entrega: cualquier «N h», aunque lo redacte otro módulo (p. ej. «se mueve el término de obra en 24 h» del borrador de abastecimiento), se muestra en días redondeados («1 día», «3 días»; bajo medio día, «<1 día»). Solo `estimacion_gg` queda igual al del chat; lo que se ve de él ya está en días.
-- **Nombres.** «Menor perturbación (plazo <= óptimo + 72 h)» se muestra como «Mínimos cambios (hasta 3 días más que el óptimo)» (`nombres.py`).
+- **Nombres.** «Menor perturbación (plazo <= óptimo + 72 h)» se muestra como «Ajuste más suave (margen de 3 días)» (`nombres.py`).
 - Con HO-P6 (5 días, 12 pisos, 1 de julio) el texto mide 571 caracteres. Lo prueban `test_textos.py` (hormigón del piso 6, grúa con turno extendido, sin costo diario, ahorro y redondeo del Gantt) y `test_demo_de_punta_a_punta`.
 
 ## Ver el plan en el chat

@@ -31,12 +31,12 @@ def test_lo_que_no_reconoce_vuelve_igual():
 def test_alternativas_con_tildes_y_claras():
     assert humanizar("Mantener orden vigente (pasivo)") == "Mantener el programa actual"
     assert humanizar("Reprogramación verificada") == "Reprogramación verificada"
-    assert humanizar("Menor perturbacion (plazo <= optimo + 24 h)") == "Mínimos cambios (hasta 1 día más que el óptimo)"
-    assert humanizar("Menor perturbacion (plazo <= optimo + 72 h)") == "Mínimos cambios (hasta 3 días más que el óptimo)"
-    assert humanizar("Menor perturbacion (plazo <= optimo + 36 h)") == "Mínimos cambios (hasta 1,5 días más que el óptimo)"
+    assert humanizar("Menor perturbacion (plazo <= optimo + 24 h)") == "Ajuste más suave (margen de 1 día)"
+    assert humanizar("Menor perturbacion (plazo <= optimo + 72 h)") == "Ajuste más suave (margen de 3 días)"
+    assert humanizar("Menor perturbacion (plazo <= optimo + 36 h)") == "Ajuste más suave (margen de 1,5 días)"
     # Una sola pasada: el nombre amigable no se vuelve a traducir.
     assert humanizar(humanizar("Menor perturbacion (plazo <= optimo + 72 h)")) == \
-        "Mínimos cambios (hasta 3 días más que el óptimo)"
+        "Ajuste más suave (margen de 3 días)"
     assert humanizar("Hormigon de alta resistencia inicial") == "Hormigón de alta resistencia inicial"
     assert humanizar("Adelantar despacho del lote HL-P2") == "Adelantar despacho del lote Hormigón de losa, piso 2"
 

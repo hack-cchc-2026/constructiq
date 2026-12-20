@@ -257,6 +257,13 @@ def opciones(propuesta: Proposal, vetos: Optional[dict[str, list[dict]]] = None)
     return salida
 
 
+def _recupera_todo(propuesta: Proposal, alternativas: list[Opcion]) -> bool:
+    """¿La reprogramación (A1) mejora a mantener el programa y alguna opción ofrecida no atrasa el término?"""
+    a1 = next((a for a in propuesta.alternatives if a.id == "A1"), None)
+    return (a1 is not None and a1.makespan_h < propuesta.passive_makespan_h
+            and any(o.dias_atraso == 0 for o in alternativas))
+
+
 def nota_calculo(propuesta: Proposal) -> Optional[str]:
     """Lo que el chat debe decir sobre la calidad de la reprogramación (A1), desde la traza del motor.
 
@@ -703,7 +710,9 @@ class SesionTerreno:
         # (motivo, cadena crítica, alternativa no ofrecida), que va en el panel «Ver análisis del agente».
         if diag is not None:
             resto.append(diag.linea)
-        elif nota:
+        elif nota and not _recupera_todo(propuesta, alternativas):
+            # Si la reprogramación recupera todo el atraso, la nota técnica del cálculo queda solo en
+            # ``nota_calculo`` y en el panel: en el chat no aporta. Sin mejora, se sigue explicando.
             resto.append(nota)
         politica = politica_adaptativa(propuesta)
         sugerir = politica["sugerir"] and modo == "interactivo"
