@@ -73,8 +73,10 @@ class Resultado(BaseModel):
     novedad: Optional[Annotated[Novedad, Field(discriminator="tipo")]] = None
     evento: Optional[DisruptionEvent] = None
     preguntas: list[str] = Field(default_factory=list)
-    falta: Optional[Literal["piso", "material", "fecha", "inicio", "fin"]] = Field(
+    falta: Optional[Literal["piso", "material", "lote", "fecha", "inicio", "fin"]] = Field(
         None, description="Dato que se preguntó, para combinar la respuesta del jefe de obra")
+    opciones: list[str] = Field(default_factory=list,
+                                description="Lotes ofrecidos en la pregunta, para aceptar «el de muros» o «sí, ese»")
     evidencia: list[str] = Field(default_factory=list,
                                  description="Fuente de cada dato: el mensaje y lo consultado")
 
@@ -90,6 +92,21 @@ def nombre(material: TipoMaterial) -> str:
 def piso_del_lote(lote: Lote) -> int:
     # Misma convención que abastecimiento.integracion.desde_programa: AC-P6, HO-P6.
     return int(lote.id.split("P")[-1])
+
+
+# Prefijo del lote → elemento que abastece (HO-P6: muros; HL-P6: losa). El acero no distingue elemento.
+ELEMENTO_DEL_LOTE = {"HO": Elemento.muros, "HL": Elemento.losa}
+
+
+def elemento_del_lote(lote: Lote) -> Optional[Elemento]:
+    return ELEMENTO_DEL_LOTE.get(lote.id.split("-")[0])
+
+
+def describir_lote(lote: Lote) -> str:
+    """«hormigón de muros del piso 6»: el nombre con que el jefe de obra elige una opción."""
+    elemento = elemento_del_lote(lote)
+    de = f" de {elemento.value}" if elemento else ""
+    return f"{nombre(lote.material)}{de} del piso {piso_del_lote(lote)}"
 
 
 def _texto_dias(n: int) -> str:
@@ -123,29 +140,45 @@ class Normalizador:
         if r.ambiguedades:
             return self._falta(r, base, "El mensaje tiene datos contradictorios.",
                                *[f"Aclara: {a}." for a in r.ambiguedades])
-        if r.material == TipoMaterial.hormigon and r.elemento not in (None, Elemento.muros):
+        if r.material == TipoMaterial.hormigon and r.elemento is not None and not any(
+                elemento_del_lote(l) == r.elemento for l in self.svc.lotes.values()):
             return self._falta(r, base, f"Abastecimiento no tiene lote de hormigón para {r.elemento.value}.",
                                f"Hoy solo se controla el hormigón de muros. ¿Es el hormigón de muros "
                                f"del piso {r.piso or '?'}?")
-        lote, consulta, pregunta = self._lote(r)
+        lote, consulta, pregunta, ofrecidos = self._lote(r)
         if lote is None:
-            falta = "material" if r.material is None and r.piso is not None else "piso"
-            return self._falta(r, base, "Falta identificar el lote.", pregunta, falta=falta)
+            if r.material is not None and r.piso is not None and len(ofrecidos) > 1:
+                falta = "lote"
+            else:
+                falta = "material" if r.material is None and r.piso is not None else "piso"
+            res = self._falta(r, base, "Falta identificar el lote.", pregunta, falta=falta)
+            return res.model_copy(update={"opciones": [l.id for l in ofrecidos]})
         evidencia = base + consulta
         return self._por_categoria(r, lote, evidencia)
 
     # ------------------------------------------------------------------ lote
-    def _lote(self, r: ReporteTerreno) -> tuple[Optional[Lote], list[str], Optional[str]]:
-        """(lote, consultas que lo respaldan, pregunta si no se pudo identificar)."""
+    def _lote(self, r: ReporteTerreno) -> tuple[Optional[Lote], list[str], Optional[str], list[Lote]]:
+        """(lote, consultas que lo respaldan, pregunta si no se pudo identificar, lotes ofrecidos)."""
         svc = self.svc
         lotes = [l for l in svc.lotes.values()
                  if (r.material is None or l.material == r.material)
-                 and (r.piso is None or piso_del_lote(l) == r.piso)]
+                 and (r.piso is None or piso_del_lote(l) == r.piso)
+                 and (r.elemento is None or elemento_del_lote(l) in (None, r.elemento))]
         if r.material is not None and r.piso is not None:
             if not lotes:
                 return None, [], (f"No encontré {nombre(r.material)} "
-                                  f"para el piso {r.piso} en abastecimiento. ¿Qué piso es?")
-            return lotes[0], [f"abastecimiento:{lotes[0].id}"], None
+                                  f"para el piso {r.piso} en abastecimiento. ¿Qué piso es?"), []
+            muros = [l for l in lotes if elemento_del_lote(l) == Elemento.muros]
+            if len(lotes) > 1 and r.elemento is None and len(muros) == 1:
+                # Convención del canal desde el inicio: «el hormigón del piso 6» es el de muros (HO-P6).
+                # Queda escrito en la evidencia; para la losa hay que decir «losa».
+                return muros[0], [f"abastecimiento:{muros[0].id}",
+                                  f"«hormigón» sin elemento: hormigón de muros ({muros[0].id})"], None, []
+            if len(lotes) > 1:  # dos lotes posibles y nada en el mensaje que elija: se pregunta
+                lotes = sorted(lotes, key=lambda l: l.id, reverse=True)
+                lista = " o ".join(f"el {describir_lote(l)} ({l.id})" for l in lotes)
+                return None, [], f"¿Cuál entrega es: {lista}?", lotes
+            return lotes[0], [f"abastecimiento:{lotes[0].id}"], None, []
         # Falta material o piso: buscar entre los lotes que aún no se liberan.
         pendientes = [l for l in lotes if reglas.estado(l, svc.hoy) != EstadoLote.liberado]
         if r.piso is None:
@@ -155,19 +188,20 @@ class Normalizador:
             if len(cercanas) == 1:
                 l = cercanas[0]
                 return l, [f"abastecimiento:{l.id} es la única entrega de "
-                           f"{nombre(l.material)} en tránsito"], None
+                           f"{nombre(l.material)} en tránsito"], None, []
             opciones = sorted(cercanas or pendientes, key=lambda l: (l.fecha_entrega, l.id))[:3]
             if opciones:
                 lista = ", ".join(f"piso {piso_del_lote(l)} ({l.id}, entrega {fecha_corta(l.fecha_entrega)})"
                                   for l in opciones)
-                return None, [], f"¿De qué piso es? Las próximas entregas son: {lista}."
-            return None, [], "¿De qué piso es?"
+                return None, [], f"¿De qué piso es? Las próximas entregas son: {lista}.", opciones
+            return None, [], "¿De qué piso es?", []
         if len(pendientes) == 1:
             l = pendientes[0]
-            return l, [f"abastecimiento:{l.id} es el único lote pendiente del piso {r.piso}"], None
-        opciones = " o ".join(f"{nombre(l.material)} ({l.id})"
-                              for l in (pendientes or lotes))
-        return None, [], f"¿Qué material del piso {r.piso}: {opciones}?" if opciones else "¿Qué material es?"
+            return l, [f"abastecimiento:{l.id} es el único lote pendiente del piso {r.piso}"], None, []
+        ofrecidos = pendientes or lotes
+        opciones = " o ".join(f"{nombre(l.material)} ({l.id})" for l in ofrecidos)
+        return (None, [], f"¿Qué material del piso {r.piso}: {opciones}?" if opciones else "¿Qué material es?",
+                ofrecidos)
 
     # ------------------------------------------------------------------ categorías
     def _por_categoria(self, r: ReporteTerreno, lote: Lote, evidencia: list[str]) -> Resultado:
@@ -349,7 +383,8 @@ class Normalizador:
     # ------------------------------------------------------------------ salidas
     @staticmethod
     def _nota(r: ReporteTerreno) -> str:
-        return f"terreno {r.reporte_id} ({r.reportado_por}): {r.texto_original}"
+        literal = " | ".join((*r.turnos_anteriores, r.texto_original))
+        return f"terreno {r.reporte_id} ({r.reportado_por}): {literal}"
 
     @staticmethod
     def _listo(r, evidencia, novedad, resumen) -> Resultado:
