@@ -346,6 +346,17 @@ def _evento(t: str, hoy: date, datos: dict, frag: dict, t_fechas: Optional[str] 
     elif (m := re.search(r"\b(?:por|durante|como)\s+" + _SEM + r"\b", t)) and _valor(m.group(1)):
         datos["duracion_dias"], frag["duracion_dias"] = 7 * _valor(m.group(1)), m.group(0)
 
+    # Dos días de la semana como rango: «lunes y martes», «del lunes al miércoles». Cuenta ambos días.
+    semana = "|".join(DIAS_SEMANA)
+    m = re.search(r"\b(?:el\s+|del\s+|los\s+dias\s+)?(" + semana + r")\s+(?:y|al|hasta el)\s+(?:el\s+)?("
+                  + semana + r")\b", t_fechas)
+    if m and "fin" not in datos and "duracion_dias" not in datos:
+        f1 = _proximo(hoy, DIAS_SEMANA[m.group(1)])
+        f2 = f1 + timedelta(days=(DIAS_SEMANA[m.group(2)] - DIAS_SEMANA[m.group(1)]) % 7)
+        datos["inicio"], frag["inicio"] = f1, m.group(0)
+        datos["fin"], frag["fin"] = f2 + timedelta(days=1), m.group(0)
+        return categoria
+
     # Inicio: un día dicho fuera de "hasta" ("mañana se pronostica lluvia", "desde el lunes"),
     # o el presente ("está parada", "se cayó", "llueve"), que es hoy.
     sin_hasta = re.sub(r"\bhasta:?\s+" + _DIA + r"\b", " ", t_fechas)
@@ -431,6 +442,8 @@ class ExtractorReglas:
 
         if categoria == Categoria.DESCONOCIDA and "nueva_fecha_entrega" in datos:
             categoria = Categoria.NUEVA_FECHA_ENTREGA
+        if categoria == Categoria.DESCONOCIDA and "dias_atraso" in datos:  # «7 días más»: días de atraso dichos
+            categoria = Categoria.ATRASO_DESPACHO
 
         if categoria == Categoria.DESCONOCIDA and "material" not in datos:
             categoria = _evento(t, hoy, datos, frag, _tapar(t)) or categoria

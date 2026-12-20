@@ -51,8 +51,8 @@ from .config import ConfigTerreno
 from .entrada import (AYUDA, CODIGO, FUERA, LIMITE, advertencia, completa, elegir_opcion,
                       responde, revisar_intencion, seleccion_incierta)
 from .normalizador import (EstadoNormalizacion, Normalizador, Resultado, describir_lote, elemento_del_lote,
-                           piso_del_lote)
-from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, extraer, normalizar
+                           nombre, piso_del_lote)
+from .reporte import CATEGORIAS_EVENTO, Categoria, Extractor, MensajeTerreno, _tapar, extraer, normalizar
 
 log = logging.getLogger(__name__)
 MAX_OPCIONES = 3
@@ -421,6 +421,20 @@ class SesionTerreno:
         if reporte.ambiguedades and reporte.categoria in CATEGORIAS_EVENTO:
             return aviso("Hay datos contradictorios. Envía un solo incidente con fechas claras.")
         if reporte.categoria == Categoria.DESCONOCIDA:
+            if (reporte.material is not None and (reporte.piso or reporte.elemento) and not reporte.ambiguedades
+                    and not re.search(r"\d", _tapar(normalizar(analizado.texto)))  # sin fechas mal escritas
+                    and re.search(r"\b(?:llega\w*|viene\w*|vendria\w*|despach\w*|entreg\w*)\b",
+                                  normalizar(analizado.texto))):
+                # Mensaje cortado («el hormigón del sexto piso llega con una semana…»): el lote se reconoce,
+                # el hecho no. Se pregunta el dato, sin suponer que es un atraso.
+                que = (f"el {nombre(reporte.material)}" + (f" de {reporte.elemento.value}" if reporte.elemento else "")
+                       + (f" del piso {reporte.piso}" if reporte.piso else ""))
+                self.pendientes[mensaje.remitente] = (analizado.texto, "fecha", [])
+                pregunta = f"¿Qué pasa con {que}? ¿Cuántos días de atraso trae o qué día llega?"
+                return RespuestaChat(estado="falta_dato", mensaje_id=mensaje.mensaje_id,
+                                     resumen="Falta el atraso o la fecha de entrega.", preguntas=[pregunta],
+                                     texto="Falta el atraso o la fecha de entrega.\n" + pregunta,
+                                     interpretado=combinado)
             return aviso(FUERA)
         if reporte.categoria not in CATEGORIAS_EVENTO and reporte.material is None:
             if not reporte.ambiguedades and not re.search(

@@ -177,3 +177,23 @@ def test_respuesta_en_7_dias_mas_es_fecha_desde_hoy():
 def normalizar_texto(t):
     from .reporte import normalizar
     return normalizar(t or "")
+
+
+# ------------------------------------------------------------------ mensaje cortado y rango de días
+def test_lluvia_lunes_y_martes_son_dos_dias():
+    r = extraer("va a llover el lunes y martes")
+    assert r.categoria == Categoria.CLIMA and (r.fin - r.inicio).days == 2
+
+
+@pytest.mark.slow
+def test_mensaje_cortado_pregunta_dias_o_fecha():
+    p, r = conversar("el hormigón del sexto piso llega con una semana…", "el 13 de agosto")
+    assert p.estado == "falta_dato" and "días de atraso" in p.preguntas[0] and "piso 6" in p.preguntas[0]
+    assert "No identifiqué" not in p.texto
+    assert r.lote_id == "HO-P6" and "13 ago" in r.resumen and "no hay atraso" not in r.texto
+
+
+@pytest.mark.slow
+def test_mensaje_cortado_acepta_7_dias_mas():
+    _, r = conversar("el hormigón del sexto piso llega con una semana…", "7 días más")
+    assert r.lote_id == "HO-P6" and "(7 días de atraso)" in r.resumen
