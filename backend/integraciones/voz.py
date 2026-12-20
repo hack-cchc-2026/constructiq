@@ -20,7 +20,8 @@ frase: la primera suena mientras se generan las siguientes.
 Variables de entorno (todas opcionales):
     CONSTRUCTIQ_VOZ_MODELO          large-v3-turbo (o small, large-v3, o una carpeta local del modelo)
     CONSTRUCTIQ_VOZ_MODELO_PARCIAL  small; vacío desactiva el texto en vivo
-    CONSTRUCTIQ_VOZ_DISPOSITIVO     auto | cpu | cuda          (auto usa la GPU si la hay)
+    CONSTRUCTIQ_VOZ_DISPOSITIVO     auto | cpu | cuda          (auto usa la GPU si la hay y, si CUDA falla
+                                                               al cargar o transcribir, vuelve a la CPU)
     CONSTRUCTIQ_VOZ_COMPUTO         int8 en CPU, float16 en GPU si no se indica
     CONSTRUCTIQ_VOZ_HILOS           hilos de CPU (0 = los que decida CTranslate2)
     CONSTRUCTIQ_VOZ_MAX_S           duración máxima de una nota, en segundos (120)
@@ -65,6 +66,15 @@ class VozNoDisponible(RuntimeError):
 
 class AudioInvalido(ValueError):
     """El archivo no es un audio legible, está vacío o excede la duración máxima."""
+
+
+# Errores de la GPU que no dependen del audio: faltan las DLL de CUDA (cublas64_12.dll, cudnn), no
+# hay memoria en la GPU, o el driver no sirve. Con ``auto`` se vuelve a la CPU en vez de fallar.
+_ERROR_CUDA = re.compile(r"cuda|cublas|cudnn|cufft|curand|nvrtc|out of memory", re.IGNORECASE)
+
+
+def es_error_cuda(error: BaseException) -> bool:
+    return bool(_ERROR_CUDA.search(f"{type(error).__name__}: {error}"))
 
 
 class Transcripcion(BaseModel):
@@ -124,13 +134,26 @@ class TranscriptorWhisper:
     hablar («Adiós.» en una prueba con 1 s de silencio inicial).
     """
 
+    # Si CUDA falló una vez con ``auto``, los demás modelos (texto en vivo y final) cargan en la CPU.
+    cuda_fallida = False
+
     def __init__(self, config: Optional[ConfigVoz] = None, modelo: Optional[str] = None,
                  parcial: bool = False):
         self.config = config or ConfigVoz.desde_entorno()
         self.nombre = modelo or self.config.modelo
         self.parcial = parcial
         self._modelo = None
+        self._dispositivo: Optional[str] = None
         self._lock = Lock()
+
+    def _a_cpu(self, error: BaseException) -> bool:
+        """Con ``auto``, un error de CUDA deja el modelo en la CPU. Devuelve si hay que reintentar."""
+        if self.config.dispositivo != "auto" or self._dispositivo == "cpu" or not es_error_cuda(error):
+            return False
+        log.warning("CUDA falló con el modelo de voz %s (%s): vuelve a la CPU", self.nombre, error)
+        TranscriptorWhisper.cuda_fallida = True
+        self._modelo, self._dispositivo = None, None
+        return True
 
     def _cargar(self):
         if self._modelo is not None:
@@ -144,14 +167,21 @@ class TranscriptorWhisper:
         c = self.config
         dispositivo = c.dispositivo
         if dispositivo == "auto":
-            dispositivo = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
-        computo = c.computo or ("float16" if dispositivo == "cuda" else "int8")
+            usar_gpu = not TranscriptorWhisper.cuda_fallida and ctranslate2.get_cuda_device_count() > 0
+            dispositivo = "cuda" if usar_gpu else "cpu"
+        # En la CPU de respaldo, int8 aunque se haya pedido float16 para la GPU.
+        computo = ("int8" if dispositivo == "cpu" and c.dispositivo == "auto" and c.computo == "float16"
+                   else c.computo or ("float16" if dispositivo == "cuda" else "int8"))
         t0 = time.perf_counter()
         try:
             self._modelo = WhisperModel(self.nombre, device=dispositivo, compute_type=computo, cpu_threads=c.hilos)
         except Exception as error:  # descarga fallida, modelo inexistente, sin memoria
+            self._dispositivo = dispositivo
+            if self._a_cpu(error):
+                return self._cargar()
             log.exception("No se pudo cargar el modelo de voz %s", self.nombre)
             raise VozNoDisponible("No se pudo cargar el modelo de voz. Escribe el mensaje.") from error
+        self._dispositivo = dispositivo
         log.info("Modelo de voz %s cargado en %.1f s (%s, %s)", self.nombre, time.perf_counter() - t0,
                  dispositivo, computo)
         return self._modelo
@@ -166,25 +196,40 @@ class TranscriptorWhisper:
     def transcribir(self, audio: Audio) -> Transcripcion:
         if audio is None or len(audio) == 0:
             raise AudioInvalido("El audio llegó vacío.")
+        with self._lock:
+            try:
+                return self._transcribir(audio)
+            except Exception as error:
+                # CUDA puede fallar recién al transcribir (falta cublas64_12.dll): con «auto», se
+                # recarga el modelo en la CPU y se transcribe de nuevo el mismo audio.
+                causa = error.__cause__ if isinstance(error, AudioInvalido) and error.__cause__ else error
+                if self._a_cpu(causa):
+                    return self._transcribir(audio)
+                if self._dispositivo == "cuda" and es_error_cuda(causa):
+                    log.error("CUDA falló con el modelo de voz %s y el dispositivo es «cuda»: %s", self.nombre, causa)
+                    raise VozNoDisponible("La GPU no pudo transcribir la nota (CUDA). Escribe el mensaje.") from causa
+                raise
+
+    def _transcribir(self, audio: Audio) -> Transcripcion:
         entrada = io.BytesIO(audio) if isinstance(audio, (bytes, bytearray)) else audio
         if self.parcial:
             opciones = dict(beam_size=1, condition_on_previous_text=False, vad_filter=True)
         else:
             opciones = dict(beam_size=5, vad_filter=True)
-        with self._lock:
-            modelo = self._cargar()
-            t0 = time.perf_counter()
-            try:
-                segmentos, info = modelo.transcribe(entrada, language="es", initial_prompt=PROMPT_OBRA, **opciones)
-            except Exception as error:  # PyAV no pudo decodificar el archivo
-                raise AudioInvalido("No se pudo leer el audio. Prueba grabarlo de nuevo.") from error
-            # La duración se conoce antes de decodificar el texto: una nota demasiado larga no se procesa.
-            if not self.parcial and info.duration > self.config.max_s:
-                raise AudioInvalido(f"La nota de voz dura {info.duration:.0f} s; el máximo es "
-                                    f"{self.config.max_s:.0f} s. Graba una más corta.")
-            texto = " ".join(s.text.strip() for s in segmentos).strip()
-            return Transcripcion(texto=texto, duracion_s=round(info.duration, 2),
-                                 proceso_s=round(time.perf_counter() - t0, 2), modelo=self.nombre)
+        modelo = self._cargar()
+        t0 = time.perf_counter()
+        try:
+            segmentos, info = modelo.transcribe(entrada, language="es", initial_prompt=PROMPT_OBRA, **opciones)
+        except Exception as error:  # PyAV no pudo decodificar el archivo
+            raise AudioInvalido("No se pudo leer el audio. Prueba grabarlo de nuevo.") from error
+        # La duración se conoce antes de decodificar el texto: una nota demasiado larga no se procesa.
+        if not self.parcial and info.duration > self.config.max_s:
+            raise AudioInvalido(f"La nota de voz dura {info.duration:.0f} s; el máximo es "
+                                f"{self.config.max_s:.0f} s. Graba una más corta.")
+        # Los segmentos se decodifican al recorrerlos: aquí falla CUDA si faltan sus bibliotecas.
+        texto = " ".join(s.text.strip() for s in segmentos).strip()
+        return Transcripcion(texto=texto, duracion_s=round(info.duration, 2),
+                             proceso_s=round(time.perf_counter() - t0, 2), modelo=self.nombre)
 
 
 def pcm16_a_muestras(datos: bytes):

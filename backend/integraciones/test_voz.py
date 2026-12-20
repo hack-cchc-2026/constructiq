@@ -195,6 +195,81 @@ def test_hablar_no_autorizado_y_sin_voz():
     assert r.status_code == 503 and r.json()["detail"] == "sin kokoro"
 
 
+# ---------------------------------------------------------------- GPU que falla: vuelve a la CPU
+ERROR_CUBLAS = RuntimeError("Library cublas64_12.dll is not found or cannot be loaded")
+
+
+class WhisperFalso:
+    """WhisperModel que en «cuda» carga bien pero falla al decodificar, como sin las DLL de cuBLAS."""
+    cargas: list = []
+
+    def __init__(self, nombre, device, compute_type, cpu_threads):
+        self.device = device
+        WhisperFalso.cargas.append((device, compute_type))
+
+    def transcribe(self, audio, **opciones):
+        def segmentos():
+            if self.device == "cuda":
+                raise ERROR_CUBLAS  # falla al recorrer los segmentos, no al llamar a transcribe
+            yield SimpleNamespace(text=" La grúa no funciona por 5 días ")
+        return segmentos(), SimpleNamespace(duration=3.0)
+
+
+@pytest.fixture
+def gpu_sin_cublas(monkeypatch):
+    WhisperFalso.cargas = []
+    monkeypatch.setattr(TranscriptorWhisper, "cuda_fallida", False)
+    monkeypatch.setitem(sys.modules, "ctranslate2", SimpleNamespace(get_cuda_device_count=lambda: 1))
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=WhisperFalso))
+    return WhisperFalso.cargas
+
+
+def test_auto_vuelve_a_la_cpu_si_cuda_falla_al_transcribir(gpu_sin_cublas, caplog):
+    t = TranscriptorWhisper(ConfigVoz(dispositivo="auto"))
+    with caplog.at_level("WARNING", logger=voz.__name__):
+        r = t.transcribir(b"audio")
+    assert r.texto == "La grúa no funciona por 5 días"
+    assert gpu_sin_cublas == [("cuda", "float16"), ("cpu", "int8")]
+    assert "cublas64_12.dll" in caplog.text and "vuelve a la CPU" in caplog.text
+    # La siguiente nota y los demás modelos (texto en vivo) van directo a la CPU.
+    assert t.transcribir(b"audio").texto and len(gpu_sin_cublas) == 2
+    TranscriptorWhisper(ConfigVoz(dispositivo="auto"), "small", parcial=True).transcribir(b"audio")
+    assert gpu_sin_cublas[-1] == ("cpu", "int8")
+
+
+def test_auto_vuelve_a_la_cpu_si_cuda_falla_al_cargar(gpu_sin_cublas, monkeypatch):
+    class SinDriver(WhisperFalso):
+        def __init__(self, nombre, device, compute_type, cpu_threads):
+            if device == "cuda":
+                raise RuntimeError("CUDA failed with error CUDA driver version is insufficient")
+            super().__init__(nombre, device, compute_type, cpu_threads)
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=SinDriver))
+    assert TranscriptorWhisper(ConfigVoz(dispositivo="auto")).transcribir(b"audio").texto
+    assert gpu_sin_cublas == [("cpu", "int8")]
+
+
+def test_cuda_pedida_explicitamente_no_cambia_de_dispositivo(gpu_sin_cublas):
+    with pytest.raises(VozNoDisponible, match="CUDA"):  # 503 con un mensaje, no un error 500
+        TranscriptorWhisper(ConfigVoz(dispositivo="cuda")).transcribir(b"audio")
+    assert gpu_sin_cublas == [("cuda", "float16")] and not TranscriptorWhisper.cuda_fallida
+
+
+def test_un_error_del_audio_no_cambia_de_dispositivo(gpu_sin_cublas):
+    t = TranscriptorWhisper(ConfigVoz(dispositivo="auto"))
+    t._modelo, t._dispositivo = ModeloFalso(error=ValueError("formato")), "cuda"
+    with pytest.raises(AudioInvalido, match="No se pudo leer"):
+        t.transcribir(b"audio")
+    assert not TranscriptorWhisper.cuda_fallida
+
+
+def test_vivo_no_se_corta_con_un_error_inesperado():
+    final = TranscriptorFalso(error=RuntimeError("cublas64_12.dll is not found"))
+    with cliente_con(final).websocket_connect("/terreno/voz/vivo?remitente=jefe_obra") as ws:
+        ws.send_bytes(b"\x00\x10" * voz.MUESTREO)
+        ws.send_text("fin")
+        assert ws.receive_json() == {"tipo": "error", "detalle": "No se pudo transcribir la nota. Escribe el mensaje."}
+
+
 # ---------------------------------------------------------------- pulsar para hablar (WebSocket)
 UN_SEGUNDO = b"\x00\x10" * voz.MUESTREO  # 1 s de PCM de 16 bits
 

@@ -135,6 +135,9 @@ def crear_router_voz(autorizado: Callable[[str], bool],
                 t = await run_in_threadpool(transcriptor().transcribir, pcm16_a_muestras(bytes(audio)))
             except (VozNoDisponible, AudioInvalido) as error:
                 await ws.send_json({"tipo": "error", "detalle": str(error)})
+            except Exception:  # un error inesperado del modelo no corta la conexión sin respuesta
+                log.exception("Falló la transcripción final")
+                await ws.send_json({"tipo": "error", "detalle": "No se pudo transcribir la nota. Escribe el mensaje."})
             else:
                 if t.texto:
                     await ws.send_json({"tipo": "final", **t.model_dump()})
