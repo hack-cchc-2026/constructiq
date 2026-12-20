@@ -295,6 +295,7 @@ class SesionTerreno:
         # remitente -> (texto analizado, dato preguntado) del último mensaje que quedó con pregunta
         # remitente → (texto analizado, dato que se preguntó, lotes ofrecidos en la pregunta)
         self.pendientes: dict[str, tuple[str, Optional[str], list[str]]] = {}
+        self.preguntas: dict[str, str] = {}  # remitente → última pregunta del chat (contexto del extractor LLM)
         # Condiciones del jefe de obra por propuesta (las hereda la propuesta que la reemplaza).
         self.condiciones: dict[str, FeedbackConstraints] = {}
         # Ajustes e hipótesis: mensaje_id -> (clave de la solicitud, respuesta).
@@ -355,6 +356,34 @@ class SesionTerreno:
             rotulo = None  # «hasta el viernes» ya dice qué responde
         return f"{texto.rstrip(' .')}. {rotulo + ' ' if rotulo else ''}{mensaje.texto.strip()}"
 
+    def _extraer(self, mensaje: MensajeTerreno, analizado: MensajeTerreno, combinado: Optional[str], hoy):
+        """(reporte, mensaje analizado, texto combinado). Con extractor LLM, este ve la pregunta pendiente.
+
+        Si hay una pregunta pendiente y las reglas no supieron combinar la respuesta, el LLM recibe el
+        mensaje anterior más el nuevo (los fragmentos pueden venir de cualquiera de los dos). Si el LLM no
+        está, las reglas analizan el mensaje como siempre.
+        """
+        if not getattr(self.extractor, "acepta_contexto", False):
+            return extraer(analizado, hoy, self.extractor), analizado, combinado
+        from .extractor_llm import Contexto
+        pendiente = self.pendientes.get(mensaje.remitente)
+        ctx, entrada = Contexto(), analizado
+        if pendiente is not None:
+            ctx = Contexto(pregunta=self.preguntas.get(mensaje.remitente), opciones=list(pendiente[2]),
+                           texto_anterior=pendiente[0])
+            if not combinado:
+                entrada = mensaje.model_copy(update={"texto": f"{pendiente[0].rstrip(' .')}. {mensaje.texto.strip()}"})
+        reporte = self.extractor.extraer(entrada, hoy, ctx, respaldo=analizado)
+        if reporte.texto_original == analizado.texto:  # reglas de respaldo o sin pregunta pendiente
+            return reporte, analizado, combinado
+        nuevo = normalizar(mensaje.texto)
+        if entrada is not analizado and reporte.fragmentos and all(f in nuevo for f in reporte.fragmentos.values()):
+            # Todo sale del mensaje nuevo: es un reporte nuevo, no la respuesta a la pregunta.
+            return (reporte.model_validate({**reporte.model_dump(), "texto_original": mensaje.texto}),
+                    mensaje, None)
+        analizado = mensaje.model_copy(update={"texto": reporte.texto_original})
+        return reporte, analizado, reporte.texto_original
+
     def _procesar(self, mensaje: MensajeTerreno) -> RespuestaChat:
         def aviso(motivo):
             pendiente = self.pendientes.get(mensaje.remitente)
@@ -375,7 +404,11 @@ class SesionTerreno:
             return aviso(motivo)
         with self.svc.lock:
             hoy = self.svc.hoy
-        reporte = extraer(analizado, hoy, self.extractor)
+        reporte, analizado, combinado = self._extraer(mensaje, analizado, combinado, hoy)
+        if reporte.evento_no_conectado and reporte.categoria == Categoria.DESCONOCIDA:
+            que = reporte.evento_no_conectado.split(": ", 1)[-1]
+            return aviso(f"Entendí que informas {que}. Todavía no puedo reprogramar ese tipo de novedad "
+                         f"desde el chat, así que no registré cambios.")
         if reporte.ambiguedades and reporte.categoria in CATEGORIAS_EVENTO:
             return aviso("Hay datos contradictorios. Envía un solo incidente con fechas claras.")
         if reporte.categoria == Categoria.DESCONOCIDA:
@@ -400,6 +433,7 @@ class SesionTerreno:
                 previo = self.pendientes.get(mensaje.remitente)
                 if not combinado or previo is None or resultado.falta != previo[1]:
                     self.pendientes[mensaje.remitente] = (analizado.texto, resultado.falta, resultado.opciones)
+                self.preguntas[mensaje.remitente] = " ".join(resultado.preguntas)
             elif resultado.estado != EstadoNormalizacion.falta_dato:
                 self.pendientes.pop(mensaje.remitente, None)
             if resultado.estado != EstadoNormalizacion.listo:

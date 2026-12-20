@@ -111,6 +111,10 @@ class ReporteTerreno(_Base):
     ambiguedades: list[str] = Field(default_factory=list,
                                     description="Lo que el mensaje dice de forma contradictoria")
     extractor: str = ""
+    evento_no_conectado: Optional[str] = Field(
+        None, description="Imprevisto que el extractor reconoce pero el canal aún no reprograma")
+    descartes_llm: list[str] = Field(default_factory=list,
+                                     description="Datos del LLM descartados por no estar respaldados en el texto")
 
     @model_validator(mode="after")
     def _respaldado_por_el_texto(self):

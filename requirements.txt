@@ -6,3 +6,4 @@
 python-multipart==0.0.37
 # WebSocket del texto en vivo (WS /terreno/voz/vivo): uvicorn no acepta WebSockets sin esta librería
 websockets==17.4
+anthropic==2.23.0  # extractor LLM con Claude Haiku (opcional: sin key se usan las reglas)

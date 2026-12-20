@@ -37,6 +37,7 @@ from .gerencia import costo_diario_desde_entorno, crear_router_gerencia, valor_u
 from .msproject import crear_router_msproject
 from .nombres import presentar, presentar_chat
 from .reporte import MensajeTerreno
+from .extractor_llm import extractor_desde_entorno
 from .voz import (ConfigVoz, Locutor, Transcriptor, locutor_por_defecto, precargar_todo,
                   transcriptor_parcial_por_defecto, transcriptor_por_defecto)
 from .voz_api import crear_router_voz
@@ -172,7 +173,8 @@ def nueva_sesion(pisos: Optional[int] = None, fecha: Optional[date] = None,
     svc.escenario_ahorro = EscenarioAhorro.desde_entorno(
         valor_uf=valor_uf_desde_entorno(),
         diario=diario if diario is not None else proyecto.budget.daily_avoidable_cost_clp)
-    return SesionTerreno(Integracion(motor, svc, caso), config, time_budget_s=time_budget_s)
+    return SesionTerreno(Integracion(motor, svc, caso), config, time_budget_s=time_budget_s,
+                         extractor=extractor_desde_entorno(svc))
 
 
 class Reinicio(BaseModel):
