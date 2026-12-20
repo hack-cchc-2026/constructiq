@@ -38,7 +38,7 @@ from backend.abastecimiento.modelos import TipoMaterial
 from constructiq.agents.llm import LLMError
 
 from .entrada import CODIGO, elegir_opcion, seleccion_incierta
-from .reporte import (GRUA, MATERIALES, ELEMENTOS, FENOMENOS, _NUM, _valor, _tapar, Categoria, Elemento, EstadoCertificado, ExtractorReglas,
+from .reporte import (GRUA, MATERIALES, ELEMENTOS, FENOMENOS, _NUM, _SEM, _valor, _tapar, Categoria, Elemento, EstadoCertificado, ExtractorReglas,
                       Fenomeno, MensajeTerreno, ReporteTerreno, normalizar)
 
 log = logging.getLogger(__name__)
@@ -74,7 +74,9 @@ Reglas:
 - Cada valor lleva en "fragmento" el trozo copiado literalmente del texto que lo respalda.
 - El número que va después de «piso», «sector», «nivel» o «número» es el piso o el sector, nunca una \
 fecha ni días de atraso.
-- «Atrasado en 5 días» o «se atrasa 5 días» es dias_atraso = 5, no una fecha.
+- «Atrasado en 5 días» o «se atrasa 5 días» es dias_atraso = 5, no una fecha. «Una semana» = 7 días.
+- «Unos/algunos/varios días» o «la próxima semana» no son un número: omite dias_atraso.
+- Si dice una fecha explícita y una cantidad vaga, usa la fecha. Si fecha y días no cuadran, copia ambos tal cual.
 - Resuelve fechas relativas («mañana», «el jueves», «el 19») contra la fecha de hoy indicada.
 - Si hay una pregunta pendiente, el mensaje nuevo suele responderla: «el de muros del 6» o «sí, ese» \
 eligen una de las opciones ofrecidas (usa su lote_id) y se conservan los datos del mensaje anterior \
@@ -164,6 +166,9 @@ def _dias(texto, trozo, valor):
     # El fragmento debe incluir la unidad y no puede quedar bajo un rótulo de piso o sector.
     for m in re.finditer(r"\b" + _NUM + r"\s+dias?\b", _tapar(texto)):
         if _valor(m[1]) == valor and m[0] in trozo and _coincide(texto, trozo, m[0]):
+            return True
+    for m in re.finditer(r"\b" + _SEM + r"\b", _tapar(texto)):  # «una semana» = 7 días
+        if 7 * _valor(m[1]) == valor and m[0] in trozo and _coincide(texto, trozo, m[0]):
             return True
     return False
 

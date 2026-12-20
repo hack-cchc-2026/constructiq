@@ -130,3 +130,50 @@ def test_atraso_con_fecha_anterior_a_lo_comprometido_pregunta():
     r = s.recibir(MensajeTerreno(mensaje_id="c1", remitente="jefe_obra", texto=texto))
     assert r.estado == "falta_dato" and "no hay atraso" not in r.texto
     assert "¿Cuál es la nueva fecha?" in r.texto and not r.novedad_registrada
+
+
+# ------------------------------------------------------------------ semanas y «N días más»
+@pytest.mark.parametrize("texto,dias", [("el acero viene atrasado una semana", 7),
+                                        ("una semana de atraso en el hormigón del piso 6", 7),
+                                        ("el hormigón viene atrasado dos semanas", 14),
+                                        ("el hormigón del piso 6 se atrasa, son 7 días más", 7)])
+def test_atraso_en_semanas_y_dias_mas(texto, dias):
+    assert extraer(texto).dias_atraso == dias
+
+
+@pytest.mark.parametrize("texto", ["el hormigón del piso 6 llega la próxima semana",
+                                   "el hormigón viene atrasado, llega esta semana",
+                                   "el acero viene atrasado, llega la otra semana"])
+def test_proxima_o_esta_semana_no_son_siete_dias(texto):
+    r = extraer(texto)
+    assert r.dias_atraso is None and r.nueva_fecha_entrega is None
+
+
+def test_en_7_dias_mas_es_fecha_desde_hoy_y_son_7_dias_mas_es_atraso():
+    r = extraer("el hormigón llega en 7 días más")
+    assert r.nueva_fecha_entrega == date(2027, 3, 8) and r.dias_atraso is None
+    r = extraer("el hormigón se atrasa, son 7 días más")
+    assert r.dias_atraso == 7 and r.nueva_fecha_entrega is None
+
+
+def test_grua_por_una_semana():
+    assert extraer("la grúa no funciona por una semana").duracion_dias == 7
+
+
+@pytest.mark.slow
+def test_unos_dias_pregunta_y_acepta_7_dias_mas():
+    p, r = conversar("el hormigón del piso 6 viene con unos días de atraso", "7 días más")
+    assert p.estado == "falta_dato" and "fecha" in p.texto
+    assert r.lote_id == "HO-P6" and "(7 días de atraso)" in r.resumen
+
+
+@pytest.mark.slow
+def test_respuesta_en_7_dias_mas_es_fecha_desde_hoy():
+    p, r = conversar("el hormigón del piso 6 viene con unos días de atraso", "en 7 días más")
+    assert p.estado == "falta_dato"
+    assert "no hay atraso" not in r.texto and "en 7 dias mas" in normalizar_texto(r.interpretado)
+
+
+def normalizar_texto(t):
+    from .reporte import normalizar
+    return normalizar(t or "")

@@ -158,6 +158,8 @@ MESES = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6
          "diciembre": 12}
 
 _NUM = r"(\d{1,2}|" + "|".join(sorted(NUMEROS, key=len, reverse=True)) + r")"
+# Semanas con cantidad explícita: «una semana» = 7 días. «la próxima semana» no es una cantidad.
+_SEM = r"(una|un|dos|tres|cuatro|\d)\s+semanas?"
 _ORD = r"(" + "|".join(sorted(ORDINALES, key=len, reverse=True)) + r")"
 _MES = r"(" + "|".join(MESES) + r")"
 
@@ -285,6 +287,7 @@ def _fecha(ventana: str, hoy: date, max_inicio: Optional[int] = None) -> tuple[O
         (r"(?<!la )\bmanana\b", lambda m: hoy + timedelta(days=1)),
         (r"\b(?:hoy|esta tarde)\b", lambda m: hoy),
         (r"\ben\s+" + _NUM + r"\s+dias?\b", lambda m: hoy + timedelta(days=_valor(m.group(1)))),
+        (r"\ben\s+" + _SEM + r"\b", lambda m: hoy + timedelta(days=7 * _valor(m.group(1)))),
         (r"\b(?:el\s+)?(" + "|".join(DIAS_SEMANA) + r")\b", lambda m: _proximo(hoy, DIAS_SEMANA[m.group(1)])),
         (r"\b(?:el\s+)(\d{1,2})(?:\s+de\s+" + _MES + r")?\b(?!\s*(?:[:.]\d|hrs?|horas|dias?))",
          lambda m: _dia_del_mes(hoy, int(m.group(1)), m.group(2))),
@@ -340,6 +343,8 @@ def _evento(t: str, hoy: date, datos: dict, frag: dict, t_fechas: Optional[str] 
     m = re.search(r"\b(?:por|durante|unos|como)\s+" + _NUM + r"\s+dias?\b", t)
     if m and _valor(m.group(1)):
         datos["duracion_dias"], frag["duracion_dias"] = _valor(m.group(1)), m.group(0)
+    elif (m := re.search(r"\b(?:por|durante|como)\s+" + _SEM + r"\b", t)) and _valor(m.group(1)):
+        datos["duracion_dias"], frag["duracion_dias"] = 7 * _valor(m.group(1)), m.group(0)
 
     # Inicio: un día dicho fuera de "hasta" ("mañana se pronostica lluvia", "desde el lunes"),
     # o el presente ("está parada", "se cayó", "llueve"), que es hoy.
@@ -391,9 +396,15 @@ class ExtractorReglas:
         if m and (h := _hora(m, 1, 2, m.group(3))):
             datos["hora_programada"], frag["hora_programada"] = h, m.group(0)
 
+        # «N días más» es atraso sobre lo comprometido; «en N días más» es una fecha desde hoy.
         m = (re.search(r"\b(?:atras\w*|demor\w*|retras\w*)\s+(?:de\s+|en\s+|unos\s+|como\s+)?"
                        + _NUM + r"\s+dias?\b", t)
-             or re.search(r"\b" + _NUM + r"\s+dias?\s+(?:de\s+)?(?:atraso|demora|retraso|tarde)\b", t))
+             or re.search(r"(?<!en )\b" + _NUM + r"\s+dias?\s+(?:de\s+)?(?:atraso|demora|retraso|tarde|mas)\b", t))
+        semanas = None if m else (
+            re.search(r"\b(?:atras\w*|demor\w*|retras\w*)\s+(?:de\s+|en\s+|como\s+)?" + _SEM + r"\b", t)
+            or re.search(r"(?<!en )\b" + _SEM + r"\s+(?:de\s+)?(?:atraso|demora|retraso|tarde|mas)\b", t))
+        if semanas:
+            datos["dias_atraso"], frag["dias_atraso"] = 7 * _valor(semanas.group(1)), semanas.group(0)
         if m:
             dias = _valor(m.group(1))
             if dias:
